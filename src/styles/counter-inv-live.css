@@ -1,0 +1,9 @@
+/* src/styles/counter-inv-live.css
+ *
+ * Inventory while it is being entered (`invl-`): a ring per place.
+ */
+.invl-p { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 8px; margin: 2px 0 8px }
+.invl-p > div { display: grid; justify-items: center; gap: 7px; min-width: 0; padding: 14px 4px 11px; border-radius: 18px; background: var(--ct-sunk); font-size: 15px; font-weight: 600; line-height: 1.25; text-align: center }
+.invl-p small { display: block; font-size: 13px; font-weight: 400; color: var(--ct-ink-2) }
+.invl-p .cks-ring circle:first-child { stroke: var(--ct-line-strong) }
+@media (max-width: 350px) { .invl-p { grid-template-columns: repeat(2, minmax(0, 1fr)) } }

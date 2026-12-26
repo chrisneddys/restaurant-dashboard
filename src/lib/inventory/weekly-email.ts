@@ -281,7 +281,7 @@ function cardHtml(card: StoreCard, index: number, baseUrl: string): string {
     if (card.items.length === 0) rows.push(row(`<span style="font-size:14px;color:${EMAIL.ink2}">Nothing is missing a lot or over-ordered.</span>`))
   }
   if (baseUrl) {
-    const href = esc(`${baseUrl}/dashboard/count/store/${encodeURIComponent(store.id)}`)
+    const href = esc(`${baseUrl}/dashboard/count?store=${encodeURIComponent(store.id)}`)
     rows.push(row(`<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="background:${c};border-radius:8px"><a href="${href}" style="display:inline-block;padding:9px 16px;font-family:${FONT};font-size:15px;font-weight:bold;color:${WHITE};text-decoration:none">Open ${esc(store.name)}</a></td></tr></table>`, "14px 0 0"))
   }
   return `<tr><td style="padding:0 14px 14px;background:${WHITE}">
@@ -364,7 +364,7 @@ function movesHtml(moves: ReadonlyArray<EmailMove>, hints: ReadonlyArray<MoveHin
     ...moves.map((m) => line(hex(m.to), `<b>${esc(m.name)}:</b> ${esc(`${m.words}, ${m.from.name} to ${m.to.name} (${m.day}${m.by ? `, ${m.by}` : ""})`)}`)),
     ...hints.map((h) => {
       const link = baseUrl
-        ? ` <a href="${esc(`${baseUrl}/dashboard/count/store/${encodeURIComponent(h.from.id)}`)}" style="color:${EMAIL.ink};text-decoration:underline">Answer in the app</a>`
+        ? ` <a href="${esc(`${baseUrl}/dashboard/count?store=${encodeURIComponent(h.from.id)}&tab=moves`)}" style="color:${EMAIL.ink};text-decoration:underline">Answer in the app</a>`
         : " Answer in the app."
       return line(EMAIL.bad, `<b>Did this move?</b> ${esc(hintEmailWords(h))}${link}`)
     }),
@@ -381,7 +381,7 @@ function movesText(moves: ReadonlyArray<EmailMove>, hints: ReadonlyArray<MoveHin
   return [
     MOVES_TITLE.toUpperCase(),
     ...moves.map((m) => `- ${emailMoveWords(m)}`),
-    ...hints.map((h) => `- Did this move? ${hintEmailWords(h)} Answer in the app${baseUrl ? `: ${baseUrl}/dashboard/count/store/${encodeURIComponent(h.from.id)}` : "."}`),
+    ...hints.map((h) => `- Did this move? ${hintEmailWords(h)} Answer in the app${baseUrl ? `: ${baseUrl}/dashboard/count?store=${encodeURIComponent(h.from.id)}&tab=moves` : "."}`),
     "",
   ]
 }
@@ -430,7 +430,7 @@ ${movesHtml(moves, hints, stores, baseUrl)}
     "",
     ...cards.flatMap((c) => [
       ...cardText(c),
-      ...(baseUrl ? [`Open ${c.row.store.name}: ${baseUrl}/dashboard/count/store/${encodeURIComponent(c.row.store.id)}`] : []),
+      ...(baseUrl ? [`Open ${c.row.store.name}: ${baseUrl}/dashboard/count?store=${encodeURIComponent(c.row.store.id)}`] : []),
       "",
     ]),
     ...movesText(moves, hints, baseUrl),

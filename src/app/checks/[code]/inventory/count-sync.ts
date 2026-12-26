@@ -1,6 +1,8 @@
+import type { Far } from "@/lib/checks/count-far"
 import type { CrewCountView } from "@/lib/checks/count-view"
 import type { ChangeWhy } from "@/lib/inventory/count-changes"
 import type { CountWeekPick } from "@/lib/inventory/count-week"
+import { sameValues } from "@/components/count-flow/numbers"
 import { pickedWeek, requestIdFor, withUnanswered, type CountApi, type CountSaveLike, type CountSaveResult } from "@/components/count-flow/api"
 
 /**
@@ -65,7 +67,12 @@ export type SyncState = {
 
 type Stored = { v: 1; endDay: string | null; countId: string | null; pick: CountWeekPick | null; pending: Record<string, Pending>; kept: Record<string, Kept>; finishing: boolean }
 type Box = Pick<Storage, "getItem" | "setItem" | "removeItem">
-type Hooks = { onSignedOut: () => void; onBack: (items: number, sent: boolean) => void }
+type Hooks = {
+  onSignedOut: () => void
+  onBack: (items: number, sent: boolean) => void
+  /** An item entered for the first time is on the server. */
+  onFirst: (item: string, values: number[], countId: string) => void
+}
 
 const keyFor = (code: string) => `inventory.${code}`
 
@@ -115,11 +122,15 @@ async function answered<T>(call: Promise<T>, ms: number): Promise<T> {
   }
 }
 
-/** The crew routes, with "the server is having trouble, try again" told apart from a refusal. */
+/** The calls the screens need, from the crew routes or the owner's actions, with "the server is having trouble, try again" told apart from a refusal. */
 export type CrewCountApi = Omit<CountApi, "save" | "change" | "finish"> & {
   save: (i: Parameters<CountApi["save"]>[0]) => Promise<CountSaveResult & { again?: boolean }>
   change: (i: Parameters<NonNullable<CountApi["change"]>>[0]) => Promise<CountSaveLike & { again?: boolean }>
   finish: (countId: string) => Promise<Awaited<ReturnType<CountApi["finish"]>> & { again?: boolean }>
+  /** Whether what was just saved is far from last time: one word, never an amount. */
+  far?: (countId: string, item: string, values: number[]) => Promise<Far | null>
+  /** Tells the owner more of an item is needed. False when that did not go through. Left out for the owner. */
+  ask?: (item: string) => Promise<boolean>
 }
 
 export class CountSync {
@@ -138,6 +149,12 @@ export class CountSync {
   /** Ids that have been sent at least once: they may have landed even with no answer. */
   private tried = new Set<string>()
   private wasOffline = false
+  /** Asks for a finished inventory to go by itself: whether nobody touched the phone since, and for how long the server must have been still. */
+  private alone: { quiet: () => boolean; still: number } | null = null
+  /** When a read last found the server holding something this phone did not know. */
+  private changedAt = 0
+  /** The inventory this page sent as it was being closed. */
+  private left: string | null = null
   /** The week was read again since the signal went. */
   private weekChecked = false
 
@@ -213,6 +230,9 @@ export class CountSync {
 
   start() {
     this.live = true
+    // The owner's page knows a sent week only by who and when: what was sent, and what can be changed on it, is asked for.
+    const { weekDone } = this.state.view
+    if (weekDone && !weekDone.countId) this.wantRefresh = true
     void this.run()
   }
   stop() {
@@ -266,6 +286,33 @@ export class CountSync {
     this.tries = 0
     void this.run()
   }
+  /** Every item is on the server and nothing here is waiting or turned down. */
+  private whole(): string | null {
+    const { view, server, countId, pending, kept, finishing } = this.state
+    const ok = !finishing && !view.weekDone && !Object.keys(pending).length && !Object.keys(kept).length && view.items.length > 0 && view.items.every((i) => server[i.id])
+    return ok ? countId : null
+  }
+  /**
+   * Sends a finished inventory nobody is touching. The server is read first:
+   * it goes only if it is still whole and no other phone changed it in the
+   * last `still` ms. Anything else, no signal included, sends nothing.
+   */
+  sendAlone(quiet: () => boolean, still: number) {
+    if (!this.whole()) return
+    this.alone = { quiet, still }
+    void this.run()
+  }
+  /**
+   * The page is closing on a finished inventory. There is no time to read the
+   * server or to hear its answer, and nothing is left on the phone to send
+   * later: opened again, it is either sent or as it was.
+   */
+  sendLeaving() {
+    const id = this.whole()
+    if (!id) return
+    this.left = id
+    this.api.finish(id).catch(() => {})
+  }
   pickWeek(to: CountWeekPick) {
     this.set({ weekError: "" })
     if (!this.state.countId && !this.running) return this.set({ pick: to, view: { ...this.state.view, week: pickedWeek(this.state.view.week, to) } })
@@ -310,6 +357,10 @@ export class CountSync {
           await this.sendWeek(this.wantWeek)
         } else if (this.state.finishing) {
           if (!(await this.sendFinish())) return this.later()
+        } else if (this.alone) {
+          const { quiet, still } = this.alone
+          this.alone = null
+          if ((await this.read()) && quiet() && this.whole() && Date.now() - this.changedAt >= still) this.set({ finishing: true, finishError: "" })
         } else if (this.wantRefresh) {
           this.wantRefresh = false
           await this.read()
@@ -325,6 +376,7 @@ export class CountSync {
       if (!(e instanceof NoAnswer)) throw e
       // The next try finds out whether the signal is back, even with nothing left to send.
       this.wantRefresh = true
+      this.alone = null
       this.lostSignal()
       this.later()
     } finally {
@@ -405,6 +457,7 @@ export class CountSync {
         ? { view: { ...view, items: view.items.map((i) => (i.id === item ? { ...i, changed: true, sent: i.changed ? (i.sent ?? null) : p.was } : i)) } }
         : {}),
     })
+    if (mine && p.kind === "save" && p.was === null && p.values && this.state.countId) this.hooks.onFirst?.(item, p.values, this.state.countId)
   }
 
   private turnedDown(item: string, p: Pending, why: Kept["why"], error?: string) {
@@ -490,21 +543,28 @@ export class CountSync {
     return true
   }
 
-  /** Reads the list again: other people's work, and whether it was sent. */
-  private async read() {
+  /** Reads the list again: other people's work, and whether it was sent. True when the server answered with it. */
+  private async read(): Promise<boolean> {
     const v = await answered(this.api.refresh(), SAVE_WAIT_MS)
-    if (!this.live) return
+    if (!this.live) return false
     this.gotAnswer()
-    if (v === "signed-out") return this.signedOut()
-    if (!v) return
+    if (v === "signed-out") {
+      this.signedOut()
+      return false
+    }
+    if (!v) return false
+    const server = serverOf(v)
+    if (v.items.some((i) => !sameValues(server[i.id], this.state.server[i.id]))) this.changedAt = Date.now()
+    const own = this.left !== null && v.weekDone?.countId === this.left && !this.state.sentAt ? this.sentNow() : null
     const { countId, pick, sentAt, pending } = this.state
     const gone = Boolean(countId) && v.countId !== countId
     // The week turned over, or someone sent it, with numbers still waiting here: `send` finds out item by item.
     this.set({
       view: v.countId ? v : { ...v, week: pickedWeek(v.week, pick) },
-      server: serverOf(v),
+      server,
       countId: v.countId ?? (Object.values(pending).some((p) => p.kind === "save") ? countId : null),
-      ...(gone && v.weekDone && !sentAt ? { closedByOther: true } : {}),
+      ...(own ? { sentAt: own } : gone && v.weekDone && !sentAt ? { closedByOther: true } : {}),
     })
+    return true
   }
 }

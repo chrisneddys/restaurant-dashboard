@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs"
 import { countNameEs, findKey, nameMatch, nameMatches, unitEs } from "@/lib/checks/count-words"
 import { countName } from "@/lib/checks/count-view"
 import { COUNT_TEXT } from "@/components/count-flow/text"
-import { holdsOf, nameOf, summary, unitOf } from "@/components/count-flow/numbers"
+import { holdsOf, nameOf, unitOf } from "@/components/count-flow/numbers"
+import { CREW_TEXT, sayValues } from "@/app/checks/[code]/inventory/words"
 import type { CrewCountItem } from "@/lib/checks/count-view"
 
 /**
@@ -73,9 +74,9 @@ describe("box labels", () => {
 
   it("says what was counted in the page's language, falling back box by box", () => {
     const coke = item("Mexican Coke", ["Cases", "Bottles", "Thingamabobs"])
-    expect(summary(coke, [2, 1, 3], COUNT_TEXT.es)).toBe("2 Cajas · 1 Botella · 3 Thingamabobs")
-    expect(summary(coke, [1, 4, 0], COUNT_TEXT.en)).toBe("1 Case · 4 Bottles")
-    expect(summary(coke, [0, 0, 0], COUNT_TEXT.es)).toBe("Nada")
+    expect(sayValues(coke, [2, 1, 3], COUNT_TEXT.es)).toBe("2 cajas, 1 botella, 3 thingamabobs")
+    expect(sayValues(coke, [1, 4, 0], COUNT_TEXT.en)).toBe("1 case, 4 bottles")
+    expect(sayValues(coke, [0, 0, 0], COUNT_TEXT.es)).toBe(COUNT_TEXT.es.noneBtn)
     expect(unitOf(coke, "Cases", 1, COUNT_TEXT.es)).toBe("Caja")
   })
 
@@ -121,13 +122,12 @@ describe("every string is in both languages", () => {
   it("has the same keys in English and Spanish", () => {
     const keys = (o: object) => Object.keys(o).sort()
     expect(keys(COUNT_TEXT.es)).toEqual(keys(COUNT_TEXT.en))
-    expect(keys(COUNT_TEXT.es.rooms)).toEqual(keys(COUNT_TEXT.en.rooms))
-    expect(keys(COUNT_TEXT.es.areas)).toEqual(keys(COUNT_TEXT.en.areas))
+    expect(keys(CREW_TEXT.es)).toEqual(keys(CREW_TEXT.en))
   })
 
   it("keeps the count screens free of words written in place", () => {
-    for (const f of ["item-screen", "list", "find", "review", "boxes"]) {
-      const src = readFileSync(`src/components/count-flow/${f}.tsx`, "utf8")
+    for (const f of ["item-screen", "syrup-screen", "keypad", "leave", "lists", "moments", "parts", "crew-count"]) {
+      const src = readFileSync(`src/app/checks/[code]/inventory/${f}.tsx`, "utf8")
       // A JSX text node with letters in it is a string that skipped COUNT_TEXT.
       expect(src.match(/>\s*[A-Za-z][A-Za-z ]{3,}\s*</g) ?? [], f).toEqual([])
     }

@@ -16,7 +16,7 @@ import {
 } from "@/lib/counter/count-layers"
 import { plainName } from "@/lib/counter/plain-names"
 import { shelfWords, shownUnit, recipeUnitWords } from "@/lib/counter/shown-unit"
-import type { DisplayUnit } from "@/lib/counter/inventory-plain"
+import { storeAccent, type DisplayUnit } from "@/lib/counter/inventory-plain"
 import { clock, shortDay, weekdayDay } from "@/lib/counter/when"
 import { shortStoreName } from "@/lib/checks/names"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
@@ -29,6 +29,8 @@ import { loadItemFlows } from "./item-flow"
 import type { SectionData } from "@/lib/counter/section-data"
 import { weekCounts, weekDoneView, weekTargetOf } from "@/lib/inventory/count-core"
 import type { CountWeekView } from "@/lib/inventory/count-week"
+import { byWalk } from "@/lib/inventory/walk-order"
+import { placeOf, placesFor, type Place, type StoredPlace } from "@/lib/inventory/places"
 
 /**
  * Count & waste — the weekly count walk, the waste log, the report and the
@@ -58,6 +60,8 @@ export function dayLabel(d: Date): string {
 export type ItemRow = {
   id: string
   area: string
+  /** Where it stands on the walk (`byWalk`). Rows from `countItems` already come in that order. */
+  sortOrder?: number
   layers: unknown
   canonicalIngredientId: string
   /** `category` is the supplier category ("Produce"); Not accounted for reads it to know where trim can apply. */
@@ -73,19 +77,18 @@ export const countItems = cache(async (accountId: string): Promise<ItemRow[]> =>
     select: {
       id: true,
       area: true,
+      sortOrder: true,
       layers: true,
       canonicalIngredientId: true,
       canonicalIngredient: { select: { name: true, recipeUnit: true, costPerRecipeUnit: true, category: true, photoBlobPathname: true, yieldNote: true } },
     },
   })
-  const areaIdx = (a: string) => {
-    const i = COUNT_AREAS.findIndex((x) => x.id === a)
-    return i < 0 ? 99 : i
-  }
   // Rows saved under the first four sections ("walk_in") read as today's six.
-  const named = rows.map((r) => ({ ...r, area: normalizeArea(r.area) }))
-  // Stable sort keeps sortOrder within an area; areas walk in COUNT_AREAS order.
-  return named.sort((a, b) => areaIdx(a.area) - areaIdx(b.area))
+  // Sorted by the name the crew see, which is what decides a soda's place.
+  return rows
+    .map((r) => ({ row: { ...r, area: normalizeArea(r.area) }, name: plainName(r.canonicalIngredient.name) }))
+    .sort((a, b) => byWalk({ area: a.row.area, name: a.name, sortOrder: a.row.sortOrder ?? 0 }, { area: b.row.area, name: b.name, sortOrder: b.row.sortOrder ?? 0 }))
+    .map((r) => r.row)
 })
 
 /** What each listed ingredient is said in, from every place it is kept: the unit its amounts show in, and the recipe's own for a little. */
@@ -130,6 +133,7 @@ export type WalkItem = {
 export type StoreCard = {
   id: string
   name: string
+  accent: string
   /** Items saved on this store's open count, or null when none is open. */
   inProgress: number | null
   lastFinished: string | null
@@ -216,9 +220,9 @@ export function getCountWalkSectionPromises(opts: { accountId: string; storeId?:
         return {
           stores,
           picked: stores.some((s) => s.id === opts.storeId) || stores.length === 1,
-          storeCards: stores.map((s) => {
+          storeCards: stores.map((s, i) => {
             const at = lastAllBy.get(s.id)
-            return { id: s.id, name: s.name, inProgress: openBy.get(s.id) ?? null, lastFinished: at ? dayLabel(at) : null }
+            return { id: s.id, name: s.name, accent: storeAccent(i), inProgress: openBy.get(s.id) ?? null, lastFinished: at ? dayLabel(at) : null }
           }),
           store,
           count: open ? { id: open.id, started: open.startedAt.toISOString() } : null,
@@ -927,20 +931,35 @@ export type SetupItem = {
   id: string
   ingredientId: string
   name: string
+  /** As the bills say it. */
+  rawName: string
+  hasPhoto: boolean
   area: string
+  place: Place
+  /** Where it can be moved to. */
+  places: StoredPlace[]
   unit: string
   /** The unit in words: "slices" for an item counted one by one. */
   unitWord: string
   units: string[]
-  cost: number | null
   layers: Layer[]
   /** What the app says this item in when no box is picked: "sleeves". */
   said: string
 }
+export type SetupOption = {
+  id: string
+  name: string
+  fullName: string
+  spend: number
+  /** A recipe uses it. One that is not on the list is never entered, so nothing can say if it is missing. */
+  inRecipes: boolean
+  places: StoredPlace[]
+}
 export type SetupData = {
+  /** In the order the crew walk. */
   items: SetupItem[]
   /** Ingredients that can be added, biggest 60-day spend first. */
-  options: Array<{ id: string; name: string; fullName: string; spend: number }>
+  options: SetupOption[]
 }
 export type SetupSections = { setup: SectionData<SetupData> }
 
@@ -953,7 +972,7 @@ export function getCountSetupSectionPromises(opts: { accountId: string }): Strea
           countItems(opts.accountId),
           prisma.canonicalIngredient.findMany({
             where: { accountId: opts.accountId, recipeUnit: { not: null } },
-            select: { id: true, name: true, recipeUnit: true },
+            select: { id: true, name: true, recipeIngredients: { select: { id: true }, take: 1 } },
             orderBy: { name: "asc" },
           }),
           prisma.invoiceLineItem.groupBy({
@@ -967,21 +986,28 @@ export function getCountSetupSectionPromises(opts: { accountId: string }): Strea
           items: items.flatMap((it) => {
             const unit = it.canonicalIngredient.recipeUnit
             if (!unit) return []
+            const name = plainName(it.canonicalIngredient.name)
             return [{
               id: it.id,
               ingredientId: it.canonicalIngredientId,
-              name: plainName(it.canonicalIngredient.name),
+              name,
+              rawName: it.canonicalIngredient.name,
+              hasPhoto: it.canonicalIngredient.photoBlobPathname != null,
               area: it.area,
+              place: placeOf({ area: it.area, name }),
+              places: placesFor(name),
               unit,
               unitWord: recipeUnitWords({ name: it.canonicalIngredient.name, recipeUnit: unit }).noun,
               units: unitChoices(unit),
-              cost: it.canonicalIngredient.costPerRecipeUnit,
               layers: layersFor(it.layers, unit),
               said: shownUnit({ name: it.canonicalIngredient.name, recipeUnit: unit, layers: [layersFor(it.layers, unit).map((l) => ({ ...l, say: false }))] }).noun,
             }]
           }),
           options: ings
-            .map((i) => ({ id: i.id, name: plainName(i.name), fullName: i.name, spend: spendBy.get(i.id) ?? 0 }))
+            .map((i): SetupOption => {
+              const name = plainName(i.name)
+              return { id: i.id, name, fullName: i.name, spend: spendBy.get(i.id) ?? 0, inRecipes: i.recipeIngredients.length > 0, places: placesFor(name) }
+            })
             .sort((a, b) => b.spend - a.spend || a.name.localeCompare(b.name)),
         }
       }, { retryAction: "count.setup" }),

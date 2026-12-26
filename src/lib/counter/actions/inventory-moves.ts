@@ -132,7 +132,7 @@ export async function recordMove(raw: z.input<typeof RecordInput>): Promise<Move
     const qty = shelfTotal(layers, input.values)
     if (!(qty > 0)) {
       const typed = unconverted(layers, input.values)
-      return { ok: false, error: typed ? `${typed} has no size yet, so how much moved is not known. Add the size in Sizes and list.` : NONE }
+      return { ok: false, error: typed ? `${typed} has no size yet, so how much moved is not known. Add the size in Items & sizes.` : NONE }
     }
     if (typeof at === "string") return { ok: false, error: at }
     const parts = layers.flatMap((l, i) => (input.values[i] > 0 && !l.unsized ? [{ label: l.label, qty: input.values[i] }] : []))

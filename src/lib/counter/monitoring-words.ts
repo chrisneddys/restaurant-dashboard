@@ -238,7 +238,16 @@ const PAGE_NAMES: Record<string, string> = {
   "/dashboard/admin/monitoring": "Monitoring",
   "/dashboard/admin/monitoring/usage": "Usage",
   "/m/monitoring/usage": "Usage on the phone",
+  "/dashboard/count": "Inventory, This week",
+  "/m/count": "Inventory, This week on the phone",
+  "/dashboard/count/setup": "Items & sizes",
+  "/m/count/setup": "Items & sizes on the phone",
   "/m/count/walk": "Count walk on the phone",
+  "/dashboard/count/history": "Inventory history",
+  "/m/count/history": "Inventory history on the phone",
+  "/dashboard/count/order": "Inventory, To order",
+  "/m/count/order": "Inventory, To order on the phone",
+  // Gone since 2026-12-26; kept for the days recorded under it.
   "/m/count/store/[storeId]": "Inventory for one store on the phone",
   "/dashboard/checks/checklists": "Store checklists",
 }

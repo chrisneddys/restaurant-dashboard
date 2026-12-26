@@ -1,16 +1,18 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import { IntentLink as Link } from "@/components/counter/shell/intent-link"
-import { PageHead, Section, useCounterTransition, usePageChrome } from "@/components/counter"
+import { LoadingBlock, PageHead, Section, useCounterTransition, usePageChrome } from "@/components/counter"
 import { PageTabs } from "@/components/counter/ui"
 import {
   MatcherDiveBlock,
   MatcherHeadBlock,
-  MatcherLeftoversBlock,
   MatcherShelfBlock,
 } from "@/components/counter/matcher/matcher-ui"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { MatcherSections } from "@/lib/counter/adapters/matcher"
+
+const MatcherLeftoversBlock = dynamic(() => import("@/components/counter/matcher/matcher-leftovers").then((m) => m.MatcherLeftoversBlock), { loading: () => <LoadingBlock /> })
 
 /**
  * The Matcher shelf, on the desk: the answer, then two tabs. "Shelf" is the

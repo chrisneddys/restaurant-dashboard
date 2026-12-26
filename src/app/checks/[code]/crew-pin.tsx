@@ -1,6 +1,7 @@
-import { useEffect, useEffectEvent, useState, type FormEvent } from "react"
-import { saidIn, type Lang, type Tx } from "./crew-strings"
-import { Icon } from "./crew-bits"
+import { useState, type FormEvent } from "react"
+import { PinPad, PinTop, type PinAnswer } from "@/components/crew-pin/pin-pad"
+import { saidIn, setLang, type Lang, type Tx } from "./crew-strings"
+import { Icon, LangToggle } from "./crew-bits"
 
 export type Who = { pass: string; name: string; firstName: string; startedAt: number; kind?: string }
 
@@ -9,25 +10,27 @@ export function Pin({
   t,
   lang,
   kind,
+  what,
+  store,
+  onBack,
   onOk,
 }: {
   code: string
   t: Tx
   lang: Lang
   kind: string
+  /** The check's own name and the store's, said over the dots. */
+  what: string
+  store: string
+  onBack: () => void
   /** Opens the check. The dots stay green until it is ready. */
   onOk: (w: Who) => Promise<void>
 }) {
-  const [digits, setDigits] = useState("")
   const [error, setError] = useState("")
-  const [shake, setShake] = useState(false)
-  const [state, setState] = useState<"typing" | "checking" | "ok">("typing")
   const [forgot, setForgot] = useState(false)
+  const langSwitch = <LangToggle lang={lang} setLang={setLang} />
 
-  const submit = async (pin: string) => {
-    setState("checking")
-    setError("")
-    let who: Who | null = null
+  const ask = async (pin: string): Promise<PinAnswer> => {
     try {
       const res = await fetch(`/api/checks/${encodeURIComponent(code)}/pin`, {
         method: "POST",
@@ -35,79 +38,33 @@ export function Pin({
         body: JSON.stringify({ pin, kind }),
       })
       const body = await res.json().catch(() => ({}))
-      if (res.ok) who = body as Who
-      else {
-        setError(body.error ?? t.offline)
-        setShake(true)
-      }
+      if (res.ok) return () => onOk(body as Who)
+      setError(body.error ?? t.offline)
+      return "refused"
     } catch {
       setError(t.offline)
+      return "offline"
     }
-    if (who) {
-      setState("ok")
-      await onOk(who)
-      return
-    }
-    setDigits("")
-    setState("typing")
   }
 
-  // The fourth digit sends the PIN. Sent from here, never from inside a
-  // state updater: React may run an updater twice, and that was two requests.
-  const press = (d: string) => {
-    if (state !== "typing" || digits.length >= 4) return
-    setError("")
-    setShake(false)
-    const next = digits + d
-    setDigits(next)
-    if (next.length === 4) void submit(next)
+  if (forgot) {
+    return (
+      <>
+        <PinTop lang={lang} langSwitch={langSwitch} onBack={() => setForgot(false)} />
+        <ForgotPin code={code} t={t} onBack={() => setForgot(false)} />
+      </>
+    )
   }
-  const erase = () => {
-    if (state === "typing") setDigits((c) => c.slice(0, -1))
-  }
-
-  const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (forgot) return
-    if (/^\d$/.test(e.key)) press(e.key)
-    else if (e.key === "Backspace") erase()
-  })
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => onKey(e)
-    window.addEventListener("keydown", key)
-    return () => window.removeEventListener("keydown", key)
-  }, [])
-
-  if (forgot) return <ForgotPin code={code} t={t} onBack={() => setForgot(false)} />
-
   return (
-    <div className="crw__pad crw__pin crw__in">
-      <h1 className="crw__disp">{t.enterPin}</h1>
-      <p className="crw__mut">{t.pinHelp}</p>
-      <div className={`crw__dots${shake ? " err" : ""}${state === "ok" ? " ok" : ""}`} aria-label={lang === "es" ? `${digits.length} de 4 dígitos` : `${digits.length} of 4 digits entered`} role="status">
-        {[0, 1, 2, 3].map((i) => (
-          <i key={i} className={i < digits.length ? "f" : ""} />
-        ))}
-      </div>
-      <div className="crw__err" role="alert">
-        {state === "typing" ? saidIn(error, lang) : t.checking}
-      </div>
-      <div className="crw__keys">
-        {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
-          <button key={d} type="button" onClick={() => press(d)} aria-label={d}>
-            {d}
-          </button>
-        ))}
-        <button type="button" className="x" onClick={() => setForgot(true)}>
-          {t.forgot}
-        </button>
-        <button type="button" onClick={() => press("0")} aria-label="0">
-          0
-        </button>
-        <button type="button" className="x" onClick={erase}>
-          {t.del}
-        </button>
-      </div>
-    </div>
+    <PinPad
+      {...{ lang, langSwitch, what, store, onBack }}
+      help={t.pinHelp}
+      message={saidIn(error, lang)}
+      forgot={t.forgot}
+      onForgot={() => setForgot(true)}
+      onType={() => setError("")}
+      onPin={ask}
+    />
   )
 }
 

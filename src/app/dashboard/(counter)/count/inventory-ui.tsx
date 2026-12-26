@@ -4,7 +4,6 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, u
 import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { ModalDialog, PAGE_TITLE_ID, PhoneSheet, StoreBar, useOnPhone, usePageChrome, useSurfaceHref, type StoreBarProps } from "@/components/counter"
-import type { PlainStore } from "@/lib/counter/adapters/inventory-plain"
 
 export { Photo } from "./photo"
 
@@ -54,7 +53,7 @@ export function ScreenSays({ meta, figures }: ScreenSays) {
   return null
 }
 
-const ANIMATED = ".ih-rise, .ih-days__bar i, .ip-bar i, article.ip-store"
+const ANIMATED = ".ih-rise, .ih-days__bar i"
 
 /**
  * Blocks rise and bars and rings grow once in a visit, the first time a
@@ -152,39 +151,6 @@ export function Rise({ i = 0, className, children }: { i?: number; className?: s
     <div className={className ? `ih-rise ${className}` : "ih-rise"} style={{ "--i": i } as CSSProperties}>
       {children}
     </div>
-  )
-}
-
-/** A store's own colour as a small square beside its name: the one place a store colour shows. */
-export function StoreSquare({ accent }: { accent: string }) {
-  return <i className="ih-sq" style={{ "--c": accent } as CSSProperties} aria-hidden="true" />
-}
-
-/**
- * All and each store, as one segmented control (the store bar's look, the
- * wireframe the owner approved 2026-12-18). Not `StoreBar` itself: that one
- * moves `?store=` on the page it is on without asking the server, and a
- * store's screen is its own address (`/count/store/<id>`), so picking here is
- * a link to that address and All is the home. `current` null lights All.
- * `stores` null holds the control's place while the list loads.
- */
-export function StorePicks({ stores, current }: { stores: ReadonlyArray<PlainStore> | null; current: string | null }) {
-  const to = useInv()
-  const tab = useSearchParams().get("tab")
-  const keep = tab && tab !== "adds" ? tab : null
-  if (stores && stores.length < 2) return null
-  return (
-    <nav className="ih-seg" aria-label="Pick a store">
-      <Link href={to(HOME, { store: null })} aria-current={current === null ? "page" : undefined}>All</Link>
-      {stores === null
-        ? [0, 1, 2].map((i) => <span key={i} className="ih-seg__hold" aria-hidden="true" />)
-        : stores.map((s) => (
-            <Link key={s.id} href={to(`${HOME}/store/${s.id}`, { store: null, tab: keep })} aria-current={s.id === current ? "page" : undefined}>
-              <StoreSquare accent={s.accent} />
-              {s.name}
-            </Link>
-          ))}
-    </nav>
   )
 }
 

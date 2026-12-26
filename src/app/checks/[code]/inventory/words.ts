@@ -1,16 +1,40 @@
 import type { CrewCountItem } from "@/lib/checks/count-view"
-import { FRACTIONS, fmt, sayNumber, unitOf } from "@/components/count-flow/numbers"
+import { sayNumber, unitOf } from "@/components/count-flow/numbers"
 import type { CountText, Lang } from "@/components/count-flow/text"
 
 /**
- * The words only the crew phone's inventory says, beside the ones it shares
- * with the owner's (`COUNT_TEXT`). Spanish as the kitchen says it.
+ * The words of the inventory screens themselves, beside the ones their pages
+ * say too (`COUNT_TEXT`). Spanish as the kitchen says it.
  */
 const items = (n: number) => (n === 1 ? "1 item" : `${n} items`)
 const articulos = (n: number) => (n === 1 ? "1 artículo" : `${n} artículos`)
+/** "Coke", "Coke and Sprite", "Coke, Sprite and Fanta". */
+const listed = (names: string[], and: string) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} ${and} ${names[names.length - 1]}` : (names[0] ?? ""))
 
 export const CREW_TEXT = {
   en: {
+    turn: (n: string) => (n ? `${n}, it’s your turn to do inventory.` : "Time to do inventory."),
+    forWeek: (day: string) => `for the week ending ${day}`,
+    nItems: items,
+    seeList: "See the list",
+    placeDone: (place: string) => `${place} done`,
+    syrups: "Syrup boxes",
+    flavors: (n: number) => `${n} flavors`,
+    syrupHelp: "Count the boxes, even open ones",
+    syrupNone: "Enter the boxes, or press Save again if there are none.",
+    syrupLeft: (names: string[]) => `${listed(names, "and")}: none left? Press Save again.`,
+    half: "Half a box",
+    part: "Part of one",
+    point: "Point",
+    addIt: "Add it",
+    farLess: "A lot less than last time.",
+    farMore: "A lot more than last time.",
+    farAsk: "Is it right?",
+    askMore: "Ask for more",
+    asked: "Asked",
+    askedSay: "Your manager will see it",
+    askFailed: "That didn’t go through. Try again when you have signal.",
+    sendsAlone: "If you leave it here, it sends by itself.",
     weekFor: "This inventory is for the week ending ",
     left: (n: number) => `${n} left`,
     done: "Done",
@@ -21,13 +45,9 @@ export const CREW_TEXT = {
     of: (a: number, b: number) => `${a} of ${b}`,
     check: "Check",
     shelfHint: "Count what is on the shelf",
-    openOne: "Open one? How full",
     less: "One less",
     more: "One more",
     tapToType: "Tap to type a number",
-    point: "Point",
-    closePad: "Close the number pad",
-    addNext: "Add it and next",
     nowIs: "Now it is ",
     addTo: "Add to what you entered",
     addToNow: "Add to what it has now",
@@ -53,7 +73,6 @@ export const CREW_TEXT = {
     thanks: (n: string) => (n ? `Thanks, ${n}. Your manager can see it now.` : "Thanks. Your manager can see it now."),
     store: "Store",
     sent: "Sent",
-    finished: "Finished",
     items: "Items",
     nextInv: "Next inventory",
     openNow: "Open now",
@@ -70,6 +89,28 @@ export const CREW_TEXT = {
     showAll: (n: number) => `Show all ${n}`,
   },
   es: {
+    turn: (n: string) => (n ? `${n}, te toca hacer el inventario.` : "Hay que hacer el inventario."),
+    forWeek: (day: string) => `de la semana que termina el ${day}`,
+    nItems: articulos,
+    seeList: "Ver la lista",
+    placeDone: (place: string) => `${place} listo`,
+    syrups: "Cajas de jarabe",
+    flavors: (n: number) => `${n} sabores`,
+    syrupHelp: "Cuenta las cajas, también las abiertas",
+    syrupNone: "Anota las cajas, o toca Guardar otra vez si no hay.",
+    syrupLeft: (names: string[]) => `${listed(names, "y")}: ¿no queda? Toca Guardar otra vez.`,
+    half: "Media caja",
+    part: "Una parte",
+    point: "Punto",
+    addIt: "Sumar",
+    farLess: "Mucho menos que la última vez.",
+    farMore: "Mucho más que la última vez.",
+    farAsk: "¿Está bien?",
+    askMore: "Pedir más",
+    asked: "Pedido",
+    askedSay: "Tu gerente lo verá",
+    askFailed: "No se envió. Intenta otra vez cuando haya señal.",
+    sendsAlone: "Si la dejas así, se envía sola.",
     weekFor: "Este inventario es de la semana que termina el ",
     left: (n: number) => (n === 1 ? "1 falta" : `${n} faltan`),
     done: "Listo",
@@ -80,13 +121,9 @@ export const CREW_TEXT = {
     of: (a: number, b: number) => `${a} de ${b}`,
     check: "Revisar",
     shelfHint: "Cuenta lo que hay en el estante",
-    openOne: "¿Uno abierto? Qué tan lleno",
     less: "Uno menos",
     more: "Uno más",
     tapToType: "Toca para escribir un número",
-    point: "Punto",
-    closePad: "Cerrar el teclado",
-    addNext: "Sumar y seguir",
     nowIs: "Ahora son ",
     addTo: "Sumar a lo que anotaste",
     addToNow: "Sumar a lo que tiene ahora",
@@ -112,7 +149,6 @@ export const CREW_TEXT = {
     thanks: (n: string) => (n ? `Gracias, ${n}. Tu gerente ya lo puede ver.` : "Gracias. Tu gerente ya lo puede ver."),
     store: "Tienda",
     sent: "Enviado",
-    finished: "Terminado",
     items: "Artículos",
     nextInv: "Próximo inventario",
     openNow: "Ya está abierto",
@@ -136,12 +172,6 @@ export type CrewText = (typeof CREW_TEXT)[Lang]
 export function sayValues(item: CrewCountItem, values: ReadonlyArray<number>, t: CountText): string {
   const parts = item.boxes.flatMap((b, i) => ((values[i] ?? 0) > 0 ? [`${sayNumber(values[i])} ${unitOf(item, b.label, values[i], t).toLowerCase()}`] : []))
   return parts.length ? parts.join(", ") : t.noneBtn
-}
-
-/** What a box's big number reads: what was typed, with the quarter beside it. */
-export function sayTyped(typed: string, frac: number): string {
-  const mark = FRACTIONS.find((f) => f.v === frac)?.label ?? ""
-  return mark ? (typed && typed !== "0" ? typed : "") + mark : typed || fmt(0)
 }
 
 /** "4:38 pm" on this phone's clock. */

@@ -2,7 +2,6 @@ import { prisma } from "@/lib/prisma"
 import { getAccountStoreRows } from "@/lib/account-stores"
 import { shortStoreName } from "@/lib/checks/names"
 import { count, money } from "@/lib/counter/format"
-import { rangeLabel, type DateRange } from "@/lib/counter/date-range"
 import {
   classify,
   guardSection,
@@ -30,7 +29,8 @@ import { countWeekOf } from "@/lib/inventory/count-week"
 
 
 /**
- * Stock counts — `P.counts` and `P.countsession`
+ * One inventory's page — `P.countsession` (the list, `P.counts`, is Inventory's
+ * History now: `adapters/inventory-history.ts`)
  * (`docs/counter/counter-prototype.html`).
  *
  * "Every count session, who did it, and what it found."
@@ -75,147 +75,20 @@ import { countWeekOf } from "@/lib/inventory/count-week"
  *
  * What CAN always be stated is what was counted and what it is worth: 9 of the
  * 10 lines carry a `costPerRecipeUnit` and price out.
- *
- * ## Four sessions, none finished, all the developer's
- *
- * The account holds 4 `StockCount` rows: two `IN_PROGRESS`, two `ABANDONED`,
- * **none ever `COMPLETED`**. All four were created on 8 and 12 May — two
- * sittings four days apart — and every one is `countedByUserId` = the
- * DEVELOPER account, not the owner. One of them is against Glendale, a store
- * that has never opened.
- *
- * Read together that is not a thin dataset, it is a feature that was tried
- * twice in May and never used since. The page says so, because a list of four
- * rows that does not say it invites a reader to think counting is happening.
  */
 
-/** Rows on the phone's list. */
-const PHONE_ROWS = 4
-
-export interface CountsHeadline {
-  cells: FigureProps[]
-  phoneCells: FigureProps[]
-}
-
-export interface CountsSessions {
-  rows: Row[]
-  phoneRows: MListRow[]
-  meta: string
-  note: string
-}
-
-/**
- * `P.counts`' "Variance by session", which is a chart there and a paragraph
- * here — see the file docblock for why there is no series to draw.
- *
- * It was a `.kv` of four absences ("Lines with an expected quantity — 0",
- * "Calibration rows — 0") until the page was measured against its design,
- * which has no `.kv` on it. Four rows that all read zero are a sentence
- * formatted as a table, and the sentence says more: it can name the column and
- * the table the zeros come from. Every figure that was in the list is still
- * here.
- */
+/** Why there is, or is not, a short or over figure, and the four counts behind it (`P.countsession`'s `.kv`). */
 export interface CountsVariance {
   /** Owed and named: what the section would show, and why it cannot. */
   lead: string
-  /**
-   * The same four absences as `rows`, as a sentence.
-   *
-   * `P.counts` draws a CHART here and `P.countsession` draws a `.kv`, so the
-   * two pages that share this section want the same facts in different shapes.
-   * The count list renders this line; the session page renders `rows`. Four
-   * rows that all read zero are a sentence wearing a table's clothes on a page
-   * whose design has no `.kv` at all — and the sentence can name the column
-   * and the table the zeros come from, which a two-column list cannot.
-   */
-  absences: string
   rows: KvRow[]
   note: string
   meta: string
 }
 
-/**
- * `P.counts`'s "The count in progress" — the open session, named.
- *
- * The prototype's copy is "Marisol started at 9:04pm and is in the walk-in.
- * Two lines are short so far, worth $61.40". Ours can say who and when and how
- * far, because those are recorded; it cannot say "short so far", because short
- * is a variance and no count in this account has ever been COMPLETED to
- * measure one against.
- */
-export interface CountsProgress {
-  lead: string
-  meta: string
-  /** The button: carry on the open one, or start one. Both open the same walk. */
-  act: string
-  href: string
-  note: string
-}
-
-export interface StockCountsSections {
-  headline: SectionData<CountsHeadline>
-  sessions: SectionData<CountsSessions>
-  variance: SectionData<CountsVariance>
-  progress: SectionData<CountsProgress>
-}
-
-/**
- * The open session. Two are IN_PROGRESS in this account; the newest is the one
- * a reader means by "the count in progress", and the other is named in the
- * note rather than hidden.
- */
 const WALK = "/dashboard/count/walk"
 /** How long an open inventory can still be carried on in the walk (`getCountWalkSectionPromises`). */
 const CARRY_ON_DAYS = 7
-
-function progressOf(d: Data): CountsProgress {
-  // `startedAt` is nullable, and a session with no start cannot be described
-  // as "opened at" anything — it is excluded rather than dated from null.
-  const open = d.sessions
-    .filter((x) => x.status === "IN_PROGRESS" && x.startedAt !== null)
-    .sort((a, b) => (b.startedAt as Date).getTime() - (a.startedAt as Date).getTime())
-  const it = open[0]
-
-  if (it === undefined) {
-    const finished = d.sessions.some((x) => x.status === "COMPLETED")
-    return {
-      lead: "No inventory is open right now.",
-      meta: "nothing in progress",
-      act: "Start an inventory",
-      href: WALK,
-      note: d.sessions.length === 0
-        ? "No inventory has been started yet. Next step: do one inventory from Inventory."
-        : finished
-          ? "Start the next inventory from Inventory when it is due."
-          : "No inventory has been finished yet. Next step: finish one inventory from Inventory.",
-    }
-  }
-
-  const startedAt = it.startedAt as Date
-  const days = Math.floor((Date.now() - startedAt.getTime()) / 864e5)
-  return {
-    lead:
-      `${it.by} opened this inventory on ${DT(startedAt)} at ${it.store} and has entered ` +
-      `${count(it.lines)} item${it.lines === 1 ? "" : "s"}` +
-      (it.value > 0 ? `, worth ${money(it.value)}` : "") +
-      `. It has been open ${count(days)} day${days === 1 ? "" : "s"}.`,
-    meta: `${count(it.lines)} item${it.lines === 1 ? "" : "s"} so far`,
-    // The walk picks up an inventory opened in the last 7 days; after that it starts fresh.
-    act: days < CARRY_ON_DAYS ? "Carry on the inventory" : "Start a new inventory",
-    href: `${WALK}?store=${it.storeId}`,
-    note:
-      (open.length > 1 ? `${count(open.length)} inventories are not finished. ` : "") +
-      (days < CARRY_ON_DAYS
-        ? `Finish it to see what is short or over.`
-        : `It is more than ${CARRY_ON_DAYS} days old, so it can't be carried on. Start a new one.`),
-  }
-}
-
-interface StockCountsInput {
-  storeId: string | null
-  accountId: string
-  range: DateRange
-}
 
 /* -- loading ---------------------------------------------------------- */
 
@@ -257,32 +130,17 @@ interface Session {
 
 interface Data {
   sessions: Session[]
-  /** Every line in SCOPE, for the "what was counted" figures — see `scope`. */
+  /** Every line in SCOPE, for the "what was counted" figures — every inventory of the account. */
   lines: CountedLine[]
   linesWithEstimate: number
   modelStateRows: number
-  rangeLabel: string
-  /**
-   * What "here" means in this page's copy: "this store" when the switcher has
-   * one picked, "this account" otherwise.
-   *
-   * Every figure on this page is scoped by `loadCounts`'s store filter, and
-   * the sentences that explain a missing variance are factual claims an owner
-   * would act on. Saying "no count on this account has ever closed" while
-   * Hollywood is picked and Culver City closed three last month is not a
-   * loose phrasing — it is a false statement about the other store, in the
-   * one sentence whose job is to say why there is nothing to show.
-   */
-  scope: "this store" | "this account"
 }
 
-async function loadCounts(input: StockCountsInput): Promise<Data> {
-  const { accountId, storeId, range } = input
-
+/** Every inventory of the account with its lines: one inventory's page picks its own out of these. */
+async function loadCounts(accountId: string): Promise<Data> {
   // The request's one store read (`@/lib/account-stores`: every store of the
-  // account, inactive too, as this always counted), narrowed to the picked
-  // store. It also names the stores, so the counts need no `store` relation read.
-  const stores = (await getAccountStoreRows(accountId)).filter((s) => !storeId || s.id === storeId)
+  // account, inactive too, as this always counted). It also names the stores, so the counts need no `store` relation read.
+  const stores = await getAccountStoreRows(accountId)
   const storeIds = stores.map((s) => s.id)
   const storeNameOf = new Map(stores.map((s) => [s.id, s.name]))
 
@@ -382,8 +240,6 @@ async function loadCounts(input: StockCountsInput): Promise<Data> {
       0,
     ),
     modelStateRows,
-    rangeLabel: rangeLabel(range, "custom"),
-    scope: storeId === null ? "this account" : "this store",
   }
 }
 
@@ -400,123 +256,6 @@ const STATUS_LABEL: Record<string, string> = {
 }
 
 /* -- sections --------------------------------------------------------- */
-
-/**
- * The strip. `Median duration` and `Shrink` both go.
- *
- * Duration needs a start and an end, and **no count in this account has a
- * `completedAt`** — all four are in progress or abandoned, so every duration
- * would be open-ended. Shrink needs a variance, which §"variance" explains
- * cannot exist here.
- *
- * What replaces them is the fact those absences share: the sessions were
- * started and left.
- */
-function headlineOf(d: Data): CountsHeadline {
-  const completed = d.sessions.filter((s) => s.status === "COMPLETED").length
-  const open = d.sessions.filter((s) => s.status === "IN_PROGRESS").length
-  const counted = d.lines.length
-  const value = d.lines.reduce((t, l) => t + (l.value ?? 0), 0)
-  const newest = d.sessions[0]?.countedAt ?? null
-
-  const sessionsCell: FigureProps = {
-    label: "Inventories",
-    value: count(d.sessions.length),
-    delta:
-      d.sessions.length === 0
-        ? "none ever started"
-        : completed === 0
-          ? "none finished yet"
-          : `${count(completed)} finished`,
-    deltaTone: completed === 0 && d.sessions.length > 0 ? "is-down" : "is-flat",
-  }
-  const valueCell: FigureProps = {
-    label: "Value of everything entered",
-    value: money(value),
-    delta:
-      counted === 0
-        ? "nothing entered"
-        : `${count(counted)} ${counted === 1 ? "item" : "items"} entered, all time`,
-    deltaTone: counted === 0 ? "is-down" : "is-flat",
-  }
-
-  return {
-    cells: [
-      {
-        label: "Last inventory",
-        value: newest === null ? "—" : D(newest),
-        delta:
-          newest === null
-            ? "never"
-            : `${count(Math.floor((Date.now() - newest.getTime()) / 86_400_000))} days ago`,
-        deltaTone: "is-down",
-      },
-      sessionsCell,
-      {
-        label: "Still open",
-        value: count(open),
-        delta: open === 0 ? "nothing in progress" : "not finished yet",
-        deltaTone: open > 0 ? "is-down" : "is-flat",
-      },
-      valueCell,
-    ],
-    phoneCells: [sessionsCell, valueCell],
-  }
-}
-
-/**
- * The sessions, without the three columns that need a variance.
- *
- * `Short`, `Over` and `$ variance` are the prototype's last three, and all
- * three subtract a counted quantity from an expected one that was never
- * recorded. They are dropped rather than printed as em-dashes on every row —
- * a column of dashes is a column that says "we tried", and this one was never
- * possible.
- *
- * `Duration` goes for the same reason as the strip cell: nothing has a
- * `completedAt` to measure to.
- */
-function sessionsOf(d: Data): CountsSessions {
-  return {
-    rows: d.sessions.map((s) => ({
-      key: s.id,
-      href: `/dashboard/operations/inventory/counts/${s.id}`,
-      cells: {
-        counted: DT(s.countedAt),
-        store: s.store,
-        by: s.by,
-        lines: s.lines === 0 ? { v: "none", cls: "hot" } : count(s.lines),
-        value: s.lines === 0 ? "—" : money(s.value),
-        status:
-          s.status === "COMPLETED"
-            ? STATUS_LABEL[s.status]
-            : { v: STATUS_LABEL[s.status] ?? "Not finished", cls: "hot" },
-      },
-    })),
-    phoneRows: d.sessions.slice(0, PHONE_ROWS).map((s) => ({
-      key: s.id,
-      href: `/dashboard/operations/inventory/counts/${s.id}`,
-      title: `${D(s.countedAt)} · ${s.store}`,
-      detail: `${s.by} · ${s.lines === 0 ? "nothing entered" : `${count(s.lines)} ${s.lines === 1 ? "item" : "items"}`}`,
-      value: s.lines === 0 ? "—" : money(s.value),
-      note: STATUS_LABEL[s.status] ?? "Not finished",
-      noteTone: s.status === "COMPLETED" ? "up" : "down",
-    })),
-    meta:
-      d.sessions.length === 0
-        ? "none yet"
-        : `${count(d.sessions.length)} · all time`,
-    note:
-      d.sessions.length === 0
-        ? `No inventory has ever been started on ${d.scope}.`
-        : `Short and over show up once an inventory can be compared with the one before it` +
-          `. Open one to see it. ` +
-          `Value is what was entered at the last price we paid.` +
-          (d.sessions.some((x) => x.unpriced > 0)
-            ? ` Items with no price are left out, so the real total is higher.`
-            : ""),
-  }
-}
 
 /**
  * Variance — stated when there is one, and precisely accounted for when not.
@@ -545,14 +284,10 @@ function varianceOf(d: Data): CountsVariance {
       : `Short or over is what was entered against what should have been there, worked out ` +
         `from the last finished inventory. ` +
         (completed === 0
-          ? `No inventory on ${d.scope} has been finished yet. Next step: finish one inventory; the ` +
+          ? `No inventory on this account has been finished yet. Next step: finish one inventory; the ` +
             `inventory after it will show what is short or over.`
           : `None of these inventories had a finished inventory before it to compare with. The next ` +
             `inventory will.`),
-    absences:
-      `${count(d.lines.length)} items entered, ${count(d.linesWithEstimate)} of them with an ` +
-      `expected amount. ${count(completed)} of ${count(d.sessions.length)} inventories on ${d.scope} ` +
-      `finished.`,
     rows: [
       { label: "Items entered", value: count(d.lines.length) },
       {
@@ -577,28 +312,6 @@ function varianceOf(d: Data): CountsVariance {
         `two figures above differ.`
       : `Expected amounts are left blank until a store has a finished inventory, rather than ` +
         `guessed. Finish an inventory and the next one fills them in.`,
-  }
-}
-
-/* -- assembly --------------------------------------------------------- */
-
-export function getStockCountsSectionPromises(
-  input: StockCountsInput,
-): StreamedSections<StockCountsSections> {
-  const dataP = classify(() => loadCounts(input), {
-    retryAction: "retryStockCounts",
-    isEmpty: () => false,
-    emptyReason: "no_match",
-  })
-
-  const s = <T,>(f: (d: Data) => T) =>
-    guardSection(dataP.then((sd) => mapReady(sd, f)), "retryStockCounts")
-
-  return {
-    headline: s(headlineOf),
-    sessions: s(sessionsOf),
-    variance: s(varianceOf),
-    progress: s(progressOf),
   }
 }
 
@@ -721,7 +434,7 @@ function sessionWorkOf(session: Session, lines: CountedLine[]): CountSessionWork
         `${lines.length === 0 ? "nothing was ever entered in it" : "left before it was finished"}. ` +
         `Its numbers are not used anywhere, and the next inventory is compared with the last finished one instead.`,
       act: "See every inventory",
-      href: "/dashboard/operations/inventory/counts",
+      href: "/dashboard/count/history",
     })
   }
 
@@ -841,7 +554,7 @@ async function loadSession(
   units: (l: CountedLine) => { shown: DisplayUnit; use: DisplayUnit } | null
 } | null> {
   const { countId, accountId } = input
-  const all = await loadCounts({ accountId, storeId: null, range: { start: new Date(), end: new Date() } })
+  const all = await loadCounts(accountId)
   const session = all.sessions.find((s) => s.id === countId)
   if (!session) return null
   // `loadCounts` flattens every line in the account; re-narrow to this one by
@@ -1199,7 +912,7 @@ async function loadCountEntry(
             `This store has no finished inventory yet, so short or over will show from the next one on.`
           : saving +
             `Short or over can't be shown for this one: the items were not on the last finished inventory, ` +
-            `or their case sizes are not set. Set them in Sizes & list.`,
+            `or their case sizes are not set. Set them in Items & sizes.`,
   }
 }
 

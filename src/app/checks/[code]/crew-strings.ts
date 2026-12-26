@@ -6,7 +6,6 @@ export type Lang = "en" | "es"
 export const T = {
   en: {
     off: "Switched off",
-    enterPin: "Enter your PIN",
     forgot: "Forgot?",
     forgotTitle: "Forgot your PIN?",
     forgotLead: "Type the phone number Harri has for you. We'll email your PIN to you.",
@@ -24,8 +23,6 @@ export const T = {
       send: "We couldn't send the email. Ask your manager for your PIN.",
       gone: "This QR code is no longer in use.",
     } as Record<string, string>,
-    del: "Delete",
-    checking: "Checking…",
     hi: (n: string) => `Hi ${n}`,
     takePhoto: "Take the photo",
     how: "How",
@@ -181,7 +178,6 @@ export const T = {
   },
   es: {
     off: "Apagada",
-    enterPin: "Escribe tu PIN",
     forgot: "¿Lo olvidaste?",
     forgotTitle: "¿Olvidaste tu PIN?",
     forgotLead: "Escribe el número de teléfono que Harri tiene para ti. Te enviaremos tu PIN por correo.",
@@ -199,8 +195,6 @@ export const T = {
       send: "No pudimos enviar el correo. Pídele tu PIN a tu gerente.",
       gone: "Este código QR ya no se usa.",
     } as Record<string, string>,
-    del: "Borrar",
-    checking: "Revisando…",
     hi: (n: string) => `Hola ${n}`,
     takePhoto: "Tomar la foto",
     how: "Cómo",

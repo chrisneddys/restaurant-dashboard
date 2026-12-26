@@ -12,7 +12,6 @@ import {
   packLayers,
   guessArea,
   normalizeArea,
-  storedAreasFor,
   layersFor,
   resolveLayers,
 } from "@/lib/counter/count-layers"
@@ -348,9 +347,10 @@ const AREA = z.preprocess(
   z.enum(COUNT_AREAS.map((a) => a.id) as [string, ...string[]]),
 )
 
-async function nextSort(accountId: string, area: string): Promise<number> {
+/** After everything on the list, so it lands last in its place whichever way that place is numbered (`byWalk`). */
+async function nextSort(accountId: string): Promise<number> {
   const last = await prisma.countItem.findFirst({
-    where: { accountId, area, active: true },
+    where: { accountId, active: true },
     orderBy: { sortOrder: "desc" },
     select: { sortOrder: true },
   })
@@ -367,7 +367,7 @@ export async function addCountItem(input: { ingredientId: string; area: string }
     })
     if (!ing) return { ok: false, error: "That ingredient isn't on your account" }
     if (!ing.recipeUnit) return { ok: false, error: `${ing.name} needs a recipe unit first (Ingredients page)` }
-    const sortOrder = await nextSort(owner.accountId, area)
+    const sortOrder = await nextSort(owner.accountId)
     const row = await prisma.countItem.upsert({
       where: { accountId_canonicalIngredientId_area: { accountId: owner.accountId, canonicalIngredientId: ing.id, area } },
       create: { accountId: owner.accountId, canonicalIngredientId: ing.id, area, sortOrder, layers: packLayers({ recipeUnit: ing.recipeUnit, recipeUnitsPerCase: ing.recipeUnitsPerCase, innerPacksPerCase: ing.innerPacksPerCase }) as unknown as Prisma.InputJsonValue },
@@ -410,11 +410,11 @@ export async function saveCountItemSetup(input: z.input<typeof LayersInput>): Pr
     const clash = v.area === item.area ? undefined : others.find((o) => o.area === v.area)
     if (clash?.active) return { ok: false, error: "It's already on the list in that area" }
 
-    // Sizes & list is the one place a size is set, so everything else that
+    // Items & sizes is the one place a size is set, so everything else that
     // keeps a copy (the same item in another area, orders, what came in, what
     // a bill's price means) follows it, in one transaction.
     const copies = packCopies({ before: layersFor(item.layers, unit), after: r.layers, recipeUnit: unit, ingredient: item.canonicalIngredient })
-    const sort = v.area === item.area ? null : await nextSort(owner.accountId, v.area)
+    const sort = v.area === item.area ? null : await nextSort(owner.accountId)
     const repriced = await savePack(owner.accountId, item.canonicalIngredientId, copies, [
       ...(clash ? [prisma.countItem.delete({ where: { id: clash.id } })] : []),
       ...others.flatMap((o) => {
@@ -428,32 +428,6 @@ export async function saveCountItemSetup(input: z.input<typeof LayersInput>): Pr
     ])
     revalidateCount()
     return { ok: true, message: repriced ? "Saved. What it costs in recipes was worked out again." : "Saved. Prices, orders and inventory all use it." }
-  } catch (err) {
-    return fail(err)
-  }
-}
-
-/** Moves an item one place up or down the walk within its area. */
-export async function moveCountItem(input: { id: string; dir: "up" | "down" }): Promise<ActionResult> {
-  try {
-    const owner = await requireOwner()
-    const item = await prisma.countItem.findFirst({
-      where: { id: input.id, accountId: owner.accountId },
-      select: { id: true, area: true },
-    })
-    if (!item) return { ok: false, error: "That item isn't on your inventory list" }
-    const list = await prisma.countItem.findMany({
-      where: { accountId: owner.accountId, area: { in: storedAreasFor(item.area) }, active: true },
-      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-      select: { id: true },
-    })
-    const i = list.findIndex((x) => x.id === item.id)
-    const j = input.dir === "up" ? i - 1 : i + 1
-    if (i < 0 || j < 0 || j >= list.length) return { ok: true }
-    ;[list[i], list[j]] = [list[j], list[i]]
-    await prisma.$transaction(list.map((x, k) => prisma.countItem.update({ where: { id: x.id }, data: { sortOrder: (k + 1) * 10 } })))
-    revalidateCount()
-    return { ok: true }
   } catch (err) {
     return fail(err)
   }

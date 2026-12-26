@@ -13,7 +13,7 @@ import { computeReorderRecommendation, type ReorderStatus } from "@/lib/inventor
  *     recipes, for the next 14 days, or, with no forecast, the last 14 days of
  *     sales through recipes;
  *   - lead time: the vendor's measured median days from invoices;
- *   - case size: the box on Sizes & list, or `recipeUnitsPerCase` on the
+ *   - case size: the box on Items & sizes, or `recipeUnitsPerCase` on the
  *     ingredient when the list has no sized box.
  *
  * The order covers the days until it arrives (lead time), the days it should

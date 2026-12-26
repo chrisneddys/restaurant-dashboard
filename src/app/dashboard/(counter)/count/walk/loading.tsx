@@ -1,15 +1,15 @@
 "use client"
 
 import { Section } from "@/components/counter"
-import { CountHead } from "../count-ui"
+import { InvHead } from "../kit/inv-head"
 import { loading } from "@/lib/counter/section-data"
 
 /** Mirrors the top of the real page: same sections, order and bare flags. */
 export default function Loading() {
   return (
     <>
-      <CountHead title="Count" sub="Loading" />
-      <Section bare title="Count" data={loading()}>
+      <InvHead />
+      <Section bare title="Inventory" data={loading()}>
         {() => null}
       </Section>
     </>

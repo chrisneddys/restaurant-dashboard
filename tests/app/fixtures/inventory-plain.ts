@@ -3,7 +3,9 @@
  * Hollywood's last week with one item of each kind, and what opens lazily
  * (an item's weeks, Past weeks, one sheet). Figures are in the item's unit.
  */
-import type { HomeCards, ItemDetail, PastWeek, PlainRow, PlainWeek, Sheet, StoreHead } from "@/lib/counter/adapters/inventory-plain"
+import type { ItemDetail, PlainRow, PlainWeek, Sheet } from "@/lib/counter/adapters/inventory-plain"
+import type { BoardCell } from "@/lib/counter/inventory-board"
+import type { LiveView, ThisWeek } from "@/lib/counter/this-week"
 import { barShares, tallyOf, type DisplayUnit, type PlainFigures, type WhoDid } from "@/lib/counter/inventory-plain"
 
 export const GL = { id: "s_gl", name: "Glendale", accent: "var(--ct-store-1)" }
@@ -32,7 +34,7 @@ export const ROWS: PlainRow[] = [
     figs({ tag: "missing", start: 100, bought: 480, had: 580, sold: 430, left: 120, missing: 30, dollars: 15 })),
   row("i_fries", "Fries", FRIES, figs({ tag: "over", start: 60, bought: 200, had: 260, sold: 90, left: 165, missing: 5 })),
   row("i_coke", "Mexican Coke", COKE, figs({ tag: "ok", start: 24, bought: 48, had: 72, sold: 46, left: 25, missing: 1 })),
-  row("i_lettuce", "Lettuce", null, figs({ tag: "cant", reason: "Lettuce has no size yet. Add one in Sizes and list.", start: null, bought: null, had: null, sold: null, left: null, missing: null })),
+  row("i_lettuce", "Lettuce", null, figs({ tag: "cant", reason: "Lettuce has no size yet. Add one in Items & sizes.", start: null, bought: null, had: null, sold: null, left: null, missing: null })),
 ]
 
 export function plainWeek(rows: PlainRow[] = ROWS): PlainWeek {
@@ -59,39 +61,42 @@ export function plainWeek(rows: PlainRow[] = ROWS): PlainWeek {
   }
 }
 
-export function storeHead(): StoreHead {
+/**
+ * This week, opened on the week ending Dec 13: Glendale was not counted,
+ * Hollywood is judged, and it was Van Nuys' first. The week before has
+ * Hollywood only; this one is being entered at Glendale.
+ */
+export function thisWeek(week: PlainWeek = plainWeek()): ThisWeek {
+  const none: BoardCell = { kind: "none" }
+  const judged = (countId: string, who: WhoDid, tally: PlainWeek["tally"]): BoardCell => ({ kind: "done", countId, who, tally })
+  const weekOf = (key: string, end: string, cells: Record<string, BoardCell>, current = false) => ({ key, end, endLong: `Sun ${end}`, current, cells, look: [] as ThisWeek["weeks"][number]["look"] })
+  const last = weekOf("2026-12-07", "Dec 13", { [GL.id]: none, [HW.id]: judged(week.countId, MARIA, week.tally), [VN.id]: { kind: "first", countId: "c_vn_1", who: JOSE } })
+  last.look = [{ id: "i_buns", name: "Burger buns", rawName: "Burger buns", hasPhoto: false, storeId: HW.id, amount: "80 buns", dollars: 40 }]
   return {
-    store: HW,
-    stores: STORES,
-    week: { countId: "c_hw_2", label: "Dec 7 to Dec 13", who: MARIA, latest: true },
-    older: "c_hw_1",
-    newer: null,
-    last: { ...MARIA, id: "c_hw_2", storeId: HW.id, flowAt: MARIA.at },
+    stores: STORES.map((s) => ({ ...s, crewLink: s === VN ? null : `https://app/checks/${s.id}?inventory` })),
+    weeks: [
+      weekOf("2026-11-30", "Dec 6", { [GL.id]: none, [HW.id]: judged("c_hw_1", JOSE, tallyOf([ROWS[0].before!])), [VN.id]: none }),
+      last,
+      weekOf("2026-12-14", "Dec 20", {
+        [GL.id]: { kind: "open", countId: "c_gl_open", done: 14, total: 33, by: "Dana Kim", startedAt: "2026-12-17T19:44:00Z" },
+        [HW.id]: { kind: "open", countId: null, done: 0, total: 33, by: null, startedAt: null },
+        [VN.id]: { kind: "open", countId: null, done: 0, total: 33, by: null, startedAt: null },
+      }, true),
+    ],
+    list: 33,
+    open: "2026-12-07",
+    store: HW.id,
+    rows: { [HW.id]: week },
   }
 }
 
-export function homeCards(): HomeCards {
-  const week = plainWeek()
-  return {
-    list: 29,
-    stores: [
-      { store: GL, last: null, week: null },
-      {
-        store: HW,
-        last: { ...MARIA, id: "c_hw_2", storeId: HW.id, flowAt: MARIA.at },
-        week: {
-          countId: week.countId, label: week.label, tally: week.tally,
-          look: week.rows.filter((r) => r.figs.tag === "missing" || r.figs.tag === "over").map((r) => ({ id: r.id, name: r.name, rawName: r.rawName, hasPhoto: false, tag: r.figs.tag })),
-        },
-      },
-      {
-        store: VN,
-        last: { ...JOSE, id: "c_vn_2", storeId: VN.id, flowAt: JOSE.at },
-        week: { countId: "c_vn_2", label: "Nov 30 to Dec 6", tally: { missing: 0, over: 0, ok: 3, cant: 0, missingALotDollars: null, allMissingDollars: null }, look: [] },
-      },
-    ],
-  }
-}
+export const live = (state: LiveView["state"] = "open"): LiveView => ({
+  state, by: "Dana Kim", startedAt: "2026-12-17T19:44:00Z", done: 14, total: 33,
+  places: [{ id: "freezer", label: "Freezer", done: 4, of: 4 }, { id: "fridge", label: "Fridge", done: 10, of: 12 }, { id: "drinks", label: "Drinks", done: 0, of: 17 }],
+  recent: [{ id: "i_buns", name: "Burger buns", rawName: "Burger buns", hasPhoto: false, typed: "5 cases + 7 packs", at: "2026-12-17T20:20:00Z" }],
+  until: "Wed Dec 23",
+  now: "2026-12-17T20:24:00Z",
+})
 
 export function itemDetail(): ItemDetail {
   return {
@@ -108,20 +113,13 @@ export function itemDetail(): ItemDetail {
   }
 }
 
-export function pastWeeks(): PastWeek[] {
-  return [
-    { kind: "done", countId: "c_hw_2", label: "Dec 7 to Dec 13", weekEnding: "Sun Dec 13", who: MARIA, tally: { missing: 1, missingALotDollars: 40 } },
-    { kind: "none", label: "Nov 30 to Dec 6" },
-    { kind: "done", countId: "c_hw_1", label: "Nov 23 to Nov 29", weekEnding: "Sun Nov 29", who: JOSE, tally: { missing: 0, missingALotDollars: null } },
-  ]
-}
-
 export function sheet(): Sheet {
   return {
     who: MARIA,
+    first: false,
     rows: [
-      { id: "i_buns", name: "Burger buns", typed: "2 cases + 4 loose buns", comesTo: "100 buns", before: "120 buns", change: "▼ 20" },
-      { id: "i_lettuce", name: "Lettuce", typed: "3 heads", comesTo: null, before: null, change: null },
+      { id: "i_buns", name: "Burger buns", rawName: "Burger buns", hasPhoto: false, place: "dry", typed: "2 cases + 4 loose buns", comesTo: "100 buns", before: "120 buns", hadBefore: true, change: "20 buns less" },
+      { id: "i_lettuce", name: "Lettuce", rawName: "packer lettuce boston hydroponic", hasPhoto: false, place: "fridge", typed: "3 heads", comesTo: null, before: null, hadBefore: false, change: null },
     ],
   }
 }

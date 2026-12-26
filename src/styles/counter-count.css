@@ -2,7 +2,7 @@
  *
  * The inventory walk (phone first, also on the desk: pick a store, its
  * sections, one item at a time, Before you finish, and the desk sheet),
- * Sizes and list, and moving a finished inventory to another week. Every
+ * and moving a finished inventory to another week. Every
  * colour is a Counter token; nothing here declares one. Type is the app's
  * scale (`--t-*`), radii the two Counter radii. Crew use the walk: its
  * buttons stay 50px tall and its flow is its own.
@@ -46,25 +46,7 @@
 .cw__msg{font-size:var(--t-body);font-weight:600;min-height:18px}
 .cw__msg--bad{color:var(--bad)}
 .cw__msg--ok{color:var(--good)}
-.cw__input{min-height:44px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--r);background:var(--surface);
-  font:inherit;font-size:var(--t-mid);color:var(--ink);min-width:0}
 .cw__warn{font-size:var(--t-body);line-height:1.4;background:var(--signal-wash);border:1px solid var(--signal);border-radius:var(--r);padding:10px 12px}
-
-/* Sizes and list */
-.cw-pad{padding:14px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-/* A select sizes to its longest option; a long ingredient name made the
-   "Add an item" row 620px wide on a phone. Cap it at its row. */
-.cw-pad select.cw__input{max-width:100%;min-width:0}
-.cw-set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
-.cw-set:last-child{border-bottom:0}
-.cw-set__name{display:grid;gap:2px}
-.cw-set__name small{color:var(--ink-2);font-size:var(--t-cap)}
-.cw-set__btns{display:flex;gap:6px;flex-wrap:wrap}
-.cw-set__btns .cu-btn{min-height:44px;min-width:44px;padding:0 10px}
-.cw-ed{grid-column:1/-1;display:grid;gap:10px;background:var(--paper);border-radius:var(--r);padding:12px}
-.cw-ed__row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.cw-ed__row .cw__input{min-height:38px}
-.cw-ed__row label{display:flex;gap:6px;align-items:center;font-size:var(--t-body)}
 
 /* The walk: phone start (sections), one item, Before you finish, and the
    desk sheet. The phone and the sheet share one state; which one shows is
@@ -158,17 +140,7 @@
   .cw-sheet__vs--off{color:var(--bad);font-weight:700}
 }
 
-/* Which store are you counting? Big targets: the one choice before counting. */
-.cw-pick{display:grid;gap:10px}
-.cw-pick__store{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;min-height:84px;padding:16px;
-  border:1px solid var(--line-strong);border-radius:var(--r);background:var(--surface);color:var(--ink);text-decoration:none}
-@media (hover:hover){.cw-pick__store:hover{border-color:var(--ink)}}
-.cw-pick__store b{font-family:var(--display);font-size:var(--t-xl);letter-spacing:-.01em;line-height:1.1}
-.cw-pick__store span{grid-column:1;font-size:var(--t-body);color:var(--ink-2)}
-.cw-pick__store span.cw-pick__open{color:var(--signal-ink);font-weight:600}
-.cw-pick__store i{grid-column:2;grid-row:1/span 2;font-style:normal;font-size:var(--t-xl);color:var(--ink-3)}
 .cw-store{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
-@media (min-width:1000px){.cw-pick{grid-template-columns:repeat(auto-fit,minmax(240px,1fr));max-width:900px}}
 
 /* Moving a finished inventory to another week (`MoveCountButton`). */
 .mv-dialog {

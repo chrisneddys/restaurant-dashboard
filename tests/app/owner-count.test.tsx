@@ -15,16 +15,26 @@ const readable = () =>
     await new Promise((r) => setTimeout(r, CONFIRM_MS + 40))
   })
 
+const at = vi.hoisted(() => ({ query: "" }))
+const push = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/counter/actions/count", () => ({
   startCount: vi.fn(),
   saveCountItem: vi.fn(),
   finishCount: vi.fn(),
   loadCountView: vi.fn(),
   changeCountItem: vi.fn(),
+  setCountWeek: vi.fn(),
 }))
+vi.mock("@/styles/crew-inventory.css", () => ({}))
+vi.mock("@/styles/owner-count.css", () => ({}))
+// The screens are fetched once the store is known; here they are there at once.
+vi.mock("next/dynamic", async () => {
+  const { CrewCount } = await import("@/app/checks/[code]/inventory/crew-count")
+  return { default: () => CrewCount }
+})
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push }),
+  useSearchParams: () => new URLSearchParams(at.query),
 }))
 vi.mock("@/components/counter", () => ({ useSurfaceHref: () => (h: string) => h }))
 vi.mock("@/app/dashboard/(counter)/count/store-pick", () => ({ StorePick: () => <div>pick a store</div> }))
@@ -90,7 +100,19 @@ const viewWith = (countId: string | null, values: Record<string, number[]>) => (
   ],
 })
 
+const wait = (ms = 0) => act(() => new Promise((r) => setTimeout(r, ms)))
+const tap = async (name: string | RegExp) => {
+  fireEvent.click(screen.getAllByRole("button", { name })[0])
+  await wait()
+}
+const keys = async (...names: string[]) => {
+  for (const n of names) await tap(n)
+}
+const title = () => screen.getAllByRole("heading", { level: 1 }).at(-1)!.textContent
+
 beforeEach(() => {
+  localStorage.clear()
+  at.query = ""
   vi.clearAllMocks()
   window.scrollTo = vi.fn() as unknown as typeof window.scrollTo
   asMock(startCount).mockResolvedValue({ ok: true, id: "count1" })
@@ -101,157 +123,92 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("OwnerCount", () => {
-  it("shows the count list with plain names and no amount to copy", () => {
+  it("opens on the list, with plain names and nothing from last time to copy", async () => {
     render(<OwnerCount data={data()} base="/dashboard/count" />)
-    // One room at a time: the list opens where there is something to count.
+    await wait()
+    expect(title()).toBe("Inventory")
     expect(screen.getByText("Potato rolls")).toBeTruthy()
-    fireEvent.click(screen.getByRole("tab", { name: "Fridge: 0 of 1 done" }))
-    expect(screen.getByText("Ground beef")).toBeTruthy()
-    expect(screen.getByText("0 of 2 done")).toBeTruthy()
-    // The walk it was built from carries last count and cost; the screen does not.
+    // The walk it was built from carries last time and cost; the screens do not.
     expect(document.body.textContent).not.toMatch(/144|Sun Nov 30|\$/)
   })
 
-  it("opens the count on the first save, then saves into it", async () => {
+  it("opens the inventory on the first save, then saves into it", async () => {
     render(<OwnerCount data={data()} base="/dashboard/count" />)
-    fireEvent.click(screen.getByText("Start inventory"))
-    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "2" } })
-    fireEvent.click(screen.getByLabelText("+ Bags"))
-    fireEvent.click(screen.getByText("Save and next"))
+    await tap(/^Next: Potato rolls/)
+    await keys("2", "Next: bags", "1", "Save")
     await waitFor(() => expect(saveCountItem).toHaveBeenCalledTimes(1))
     expect(startCount).toHaveBeenCalledWith("s1", null)
     expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-rolls", values: [2, 1], was: null, requestId: expect.any(String) })
 
-    // On to beef: a whole number and a quarter. The count is open now, so no second start.
-    await screen.findByRole("heading", { name: "Ground beef" })
-    fireEvent.change(screen.getByLabelText("Trays of patties"), { target: { value: "1" } })
-    fireEvent.click(screen.getAllByText("½")[1])
-    fireEvent.click(screen.getByText("Save"))
+    // A place done, then on to beef. It is open now, so no second start.
+    await tap(/^Next: Fridge/)
+    await keys("Next: trays of patties", "1", "Part of one", "Save")
     await waitFor(() => expect(saveCountItem).toHaveBeenCalledTimes(2))
     expect(startCount).toHaveBeenCalledTimes(1)
     expect(asMock(saveCountItem).mock.calls[1][0]).toEqual({ countId: "count1", countItemId: "ci-beef", values: [0, 1.5], was: null, requestId: expect.any(String) })
   })
 
-  it("does not save an untouched item as zero", async () => {
+  it("says far from last time from what the page loaded, without the number", async () => {
     render(<OwnerCount data={data()} base="/dashboard/count" />)
-    fireEvent.click(screen.getByText("Start inventory"))
-    fireEvent.click(screen.getByText("Save and next"))
-    expect(await screen.findByText("Enter how many, or tap None on the shelf.")).toBeTruthy()
-    expect(saveCountItem).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByText("None on the shelf"))
-    await waitFor(() => expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-rolls", values: [0, 0], was: null, requestId: expect.any(String) }))
+    await tap(/^Next: Potato rolls/)
+    await keys("2", "0", "Next: bags", "Save")
+    await wait(10)
+    expect(document.body.textContent).toContain("A lot more than last time.")
+    expect(document.body.textContent).not.toContain("144")
   })
 
-  it("asks twice before wiping a number that is already there", async () => {
-    render(<OwnerCount data={data({ count: { id: "count1", started: "2026-12-06T10:00:00Z" }, items: [{ ...rolls, values: [200, 0] }, beef] })} base="/dashboard/count" />)
-    fireEvent.click(screen.getByRole("tab", { name: "Frozen: 1 of 1 done" }))
-    fireEvent.click(screen.getByText("Potato rolls"))
-    fireEvent.click(screen.getByText("Start over for this item"))
-    fireEvent.click(screen.getByText("None on the shelf"))
-    expect(saveCountItem).not.toHaveBeenCalled()
-    await readable()
-    fireEvent.click(screen.getByText("Tap again to save 0 for this item"))
-    await waitFor(() => expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-rolls", values: [0, 0], was: [200, 0], requestId: expect.any(String) }))
-  })
-
-  it("asks once about a very big number, then saves it", async () => {
-    render(<OwnerCount data={data()} base="/dashboard/count" />)
-    fireEvent.click(screen.getByText("Start inventory"))
-    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "200" } })
-    fireEvent.click(screen.getByText("Save and next"))
-    expect(await screen.findByText("200 Cases is a lot. If that's right, press Save again.")).toBeTruthy()
-    expect(saveCountItem).not.toHaveBeenCalled()
-    await readable()
-    fireEvent.click(screen.getByText("Save and next"))
-    await waitFor(() => expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-rolls", values: [200, 0], was: null, requestId: expect.any(String) }))
-  })
-
-  it("keeps a typed decimal in a quarters box, and a chip replaces its fraction", async () => {
-    render(<OwnerCount data={data({ items: [beef] })} base="/dashboard/count" />)
-    fireEvent.click(screen.getByText("Start inventory"))
-    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "1.5" } })
-    expect((screen.getByLabelText("Cases") as HTMLInputElement).value).toBe("1.5")
-    // Picking ¾ means one whole case and a part-full one: 1¾, not 2¼.
-    fireEvent.click(screen.getAllByText("¾")[0])
-    expect(screen.getByText("That is 1¾ Cases")).toBeTruthy()
-    // Retyping the whole number keeps the quarter that is picked, and says the total before Save.
-    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "2" } })
-    expect(screen.getAllByText("¾")[0].getAttribute("aria-pressed")).toBe("true")
-    expect(screen.getByText("That is 2¾ Cases")).toBeTruthy()
-    fireEvent.click(screen.getByText("Save"))
-    await waitFor(() => expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-beef", values: [2.75, 0], was: null, requestId: expect.any(String) }))
-  })
-
-  it("picks up an open count and what is saved on it", () => {
-    render(<OwnerCount data={data({ count: { id: "count9", started: "2026-12-06T10:00:00Z" }, items: [{ ...rolls, values: [3, 2] }, beef] })} base="/m/count" />)
-    expect(screen.getByText("1 of 2 done")).toBeTruthy()
-    // It opens on the room that still has something to count; the counted room is a tab away.
+  it("opens a place from the list beside the card, which follows along", async () => {
+    render(<OwnerCount data={data({ count: { id: "count9", started: "2026-12-06T10:00:00Z" }, items: [{ ...rolls, values: [3, 2] }, beef] })} base="/dashboard/count" />)
+    await wait()
     expect(screen.getByText("Ground beef")).toBeTruthy()
-    fireEvent.click(screen.getByRole("tab", { name: "Frozen: 1 of 1 done" }))
-    expect(screen.getByText("3 Cases · 2 Bags")).toBeTruthy()
-    expect(screen.getByText("Continue inventory")).toBeTruthy()
+    await tap(/Freezer\s*Done/)
+    expect(screen.getByText("3 cases, 2 bags")).toBeTruthy()
   })
 
-  it("says so when the count was already sent from somewhere else", async () => {
+  it("has a way back on the phone, where it covers the page", async () => {
+    render(<OwnerCount data={data()} base="/m/count" />)
+    await tap("Inventory")
+    expect(push).toHaveBeenCalledWith("/dashboard/count?store=s1")
+  })
+
+  it("says so when it was already sent from somewhere else, and starts no second one", async () => {
     asMock(saveCountItem).mockResolvedValue({ ok: false, error: "This inventory is already finished" })
     asMock(loadCountView).mockResolvedValue({ ok: true, view: viewWith(null, {}) })
     render(<OwnerCount data={data({ count: { id: "count9", started: "2026-12-06T10:00:00Z" } })} base="/dashboard/count" />)
-    fireEvent.click(screen.getByText("Start inventory"))
-    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "2" } })
-    fireEvent.click(screen.getByText("Save and next"))
-    expect(await screen.findByText(/This inventory was already sent/)).toBeTruthy()
+    await tap(/^Next: Potato rolls/)
+    await keys("2", "Next: bags", "Save")
+    await wait(10)
+    await tap("All items")
+    expect(document.body.textContent).toMatch(/This inventory was already sent/)
     expect(startCount).not.toHaveBeenCalled()
   })
 
-  it("finishes the count and points to what comes next", async () => {
+  it("opens at the last look from Finish it, sends, and points to what comes next", async () => {
+    at.query = "finish=1"
     render(<OwnerCount data={data({ count: { id: "count1", started: "2026-12-06T10:00:00Z" }, items: [{ ...rolls, values: [2, 3] }, beef] })} base="/dashboard/count" />)
-    fireEvent.click(screen.getByText("Finish inventory"))
-    expect(await screen.findByText("1 item not done yet")).toBeTruthy()
-    // It names what is missing, and sending without it takes a second tap.
-    expect(screen.getByText(/Ground beef/)).toBeTruthy()
-    fireEvent.click(screen.getByText("Send it anyway"))
+    await wait()
+    expect(title()).toBe("Check before you send")
+    await tap("Send it anyway")
     expect(finishCount).not.toHaveBeenCalled()
     await readable()
-    fireEvent.click(screen.getByText("Tap again to send without 1 item"))
+    await tap("Tap again to send without 1 item")
     await waitFor(() => expect(finishCount).toHaveBeenCalledWith("count1"))
     expect(await screen.findByText("See what to order next")).toBeTruthy()
   })
 
-  it("offers nothing to count once this week's count is in", () => {
-    render(<OwnerCount data={data({ weekDone: { by: "Levon Gambaryan", day: "Sun Dec 6" }, count: { id: "stale", started: "2026-12-01T10:00:00Z" } })} base="/dashboard/count" />)
-    expect(screen.getByText("This week's inventory is in")).toBeTruthy()
-    expect(screen.getByText("Done by Levon Gambaryan on Sun Dec 6.")).toBeTruthy()
-    expect(screen.queryByText("Start inventory")).toBeNull()
-    expect(screen.queryByText("Continue inventory")).toBeNull()
-    expect(screen.queryByText("Potato rolls")).toBeNull()
-  })
-
-  it("changes an item on the week's count after it was sent, with a reason", async () => {
+  it("starts nothing once this week's is in, and changes an item on it with a reason", async () => {
     asMock(changeCountItem).mockResolvedValue({ ok: true, id: "done1" })
     asMock(loadCountView).mockResolvedValue({ ok: true, view: { ...viewWith(null, { "ci-rolls": [2, 1] }), weekDone: { by: "Levon Gambaryan", day: "Sun Dec 6", countId: "done1" } } })
     render(<OwnerCount data={data({ weekDone: { by: "Levon Gambaryan", day: "Sun Dec 6" } })} base="/dashboard/count" />)
-    fireEvent.click(screen.getByText("Change an item"))
-    fireEvent.click(await screen.findByText("Potato rolls"))
-    expect(screen.getByText("Sent Sun Dec 6:")).toBeTruthy()
-    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "4" } })
-    fireEvent.click(screen.getByText("Found more"))
-    fireEvent.click(screen.getByText("Save the change"))
+    await wait(10)
+    expect(screen.queryByRole("button", { name: /^Next:/ })).toBeNull()
+    expect(document.body.textContent).toContain("sent Sun Dec 6 by Levon Gambaryan")
+    await tap("Change an item")
+    await tap(/^Potato rolls/)
+    await tap("Found more")
+    await keys("2", "Next: bags", "Save the change")
     await waitFor(() => expect(changeCountItem).toHaveBeenCalledWith({ countId: "done1", countItemId: "ci-rolls", values: [4, 1], was: [2, 1], why: "more", requestId: expect.any(String) }))
-    expect(await screen.findByText("Changed")).toBeTruthy()
-    // Nothing was opened, saved into or finished.
     expect(startCount).not.toHaveBeenCalled()
-    expect(saveCountItem).not.toHaveBeenCalled()
-    expect(finishCount).not.toHaveBeenCalled()
-  })
-
-  it("shows the week is done when a save is refused for it", async () => {
-    asMock(startCount).mockResolvedValue({ ok: false, error: "This week's inventory for this store is already in. The next one opens Monday." })
-    asMock(loadCountView).mockResolvedValue({ ok: true, view: { ...viewWith(null, {}), weekDone: { by: null, day: "Sun Dec 6" } } })
-    render(<OwnerCount data={data()} base="/dashboard/count" />)
-    fireEvent.click(screen.getByText("Start inventory"))
-    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "2" } })
-    fireEvent.click(screen.getByText("Save and next"))
-    expect(await screen.findByText("This week's inventory is in")).toBeTruthy()
     expect(saveCountItem).not.toHaveBeenCalled()
   })
 

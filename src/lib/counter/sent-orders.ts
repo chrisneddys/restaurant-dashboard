@@ -12,7 +12,7 @@ import { vendorMatchKey } from "@/lib/vendor-normalize"
  * nothing says it is still coming.
  */
 export type SentLine = { id: string; name: string; qty: number; buy: Pick<DisplayUnit, "one" | "noun">; per: number }
-export type SentOrder = { id: string; storeId: string; vendor: string; /** LA day, YYYY-MM-DD. */ day: string; /** When, in ms. */ at: number; leadDays: number; lines: SentLine[] }
+export type SentOrder = { id: string; storeId: string; vendor: string; /** LA day, YYYY-MM-DD. */ day: string; /** When, in ms. */ at: number; leadDays: number; /** False while `leadDays` is the usual guess. */ leadSet: boolean; lines: SentLine[] }
 /** One bill. `got`: each linked item's amount in recipe units, null when a line of it can't be read. */
 export type SentBill = { id: string; storeId: string; vendor: string; day: string; /** When it reached us, in ms. */ at: number; got: Map<string, { name: string; qty: number | null }>; unlinked: number }
 
@@ -23,11 +23,16 @@ export type SentView = {
   /** "way": no bill yet. "late": none, and it should have come. "billed": here is what came. */
   state: "way" | "late" | "billed"
   sent: string
-  items: Array<{ id: string; name: string }>
+  /** The day it should come, by the vendor's own delivery days. Null while those are a guess. */
+  due: string | null
+  items: SentItem[]
   bills: Array<{ id: string; day: string }>
   /** What the bill has different, a sentence each. Empty when it all matches. */
   differs: string[]
 }
+
+/** One item of a sent order beside its bill. `billed`: in the same boxes, null when there is no amount to give. */
+export type SentItem = Pick<SentLine, "id" | "name" | "qty" | "buy"> & { billed: number | null; how: "waiting" | "same" | "differs" | "missing" | "unsure" }
 
 export const LATE_DAYS = 3
 /** A bill later than this is for another order. */
@@ -78,25 +83,26 @@ export function billsOf(orders: ReadonlyArray<SentOrder>, bills: ReadonlyArray<S
   return out
 }
 
+/** One line against its bills: THE rule for whether a bill has what was asked for. */
+function lineOnBills(l: SentLine, bills: ReadonlyArray<SentBill>): Pick<SentItem, "billed" | "how"> {
+  if (bills.length === 0) return { billed: null, how: "waiting" }
+  const found = bills.flatMap((b) => (b.got.has(l.id) ? [b.got.get(l.id)!.qty] : []))
+  if (found.length === 0) return { billed: null, how: "missing" }
+  if (found.some((q) => q === null) || !(l.per > 0)) return { billed: null, how: "unsure" }
+  const got = found.reduce<number>((t, q) => t + q!, 0) / l.per
+  return Math.abs(got - l.qty) <= l.qty * CLOSE ? { billed: l.qty, how: "same" } : { billed: Math.round(got * 10) / 10, how: "differs" }
+}
+
 /** What the bill has different from the order, a sentence each. */
 export function differences(order: SentOrder, bills: ReadonlyArray<SentBill>): string[] {
   const missing: string[] = []
   const unsure: string[] = []
   const amounts: string[] = []
   for (const l of order.lines) {
-    const found = bills.flatMap((b) => (b.got.has(l.id) ? [b.got.get(l.id)!.qty] : []))
-    if (found.length === 0) {
-      missing.push(l.name)
-      continue
-    }
-    if (found.some((q) => q === null) || !(l.per > 0)) {
-      unsure.push(l.name)
-      continue
-    }
-    const got = found.reduce<number>((t, q) => t + q!, 0) / l.per
-    if (Math.abs(got - l.qty) <= l.qty * CLOSE) continue
-    const shown = Math.round(got * 10) / 10
-    amounts.push(`${l.name}: ordered ${qtyWords(l.qty, l.buy)}, the bill has ${shown}.`)
+    const { how, billed } = lineOnBills(l, bills)
+    if (how === "missing") missing.push(l.name)
+    else if (how === "unsure") unsure.push(l.name)
+    else if (how === "differs") amounts.push(`${l.name}: ordered ${qtyWords(l.qty, l.buy)}, the bill has ${billed}.`)
   }
   const asked = new Set(order.lines.map((l) => l.id))
   const extra = new Map<string, string>()
@@ -125,7 +131,8 @@ export function sentViews(orders: ReadonlyArray<SentOrder>, bills: ReadonlyArray
         vendor: o.vendor,
         state: mine.length ? "billed" : today > dueDay(o) ? "late" : "way",
         sent: weekdayDay(o.day),
-        items: o.lines.map((l) => ({ id: l.id, name: l.name })),
+        due: o.leadSet ? weekdayDay(addDays(o.day, Math.ceil(o.leadDays))) : null,
+        items: o.lines.map((l) => ({ id: l.id, name: l.name, qty: l.qty, buy: l.buy, ...lineOnBills(l, mine) })),
         bills: mine.map((b) => ({ id: b.id, day: weekdayDay(b.day) })),
         differs: mine.length ? differences(o, mine) : [],
       }

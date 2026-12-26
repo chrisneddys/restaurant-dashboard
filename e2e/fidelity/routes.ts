@@ -26,7 +26,8 @@ import { PAGES } from "./manifest"
  * All are phone-only: `/m/chat` is the editorial chat, which `src/proxy.ts`
  * still maps `/dashboard/chat` onto for phones because the Counter Ask has no
  * thread history and this does; `/m/count` is Inventory behind the third tab
- * (its Overview since the count walk moved) and `/m/count/walk` is the count
+ * (its Overview since the count walk moved), `/m/count/history` its past
+ * inventories and `/m/count/walk` is the count
  * walk itself, opened here with no store, so on its store picker; `/m/pnl/<id>`
  * is the per-store statement the desk retired. None has a manifest row, so
  * none has a fidelity budget: they are swept for console errors, overflow,
@@ -38,6 +39,7 @@ import { PAGES } from "./manifest"
 export const EXTRA_PHONE_ROUTES = [
   "/m/chat",
   "/m/count",
+  "/m/count/history",
   "/m/count/walk",
   "/m/pnl/cmexd4zia0001jr04ljkdt9na",
 ] as const

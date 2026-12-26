@@ -307,8 +307,11 @@ export function Rail({
       setMarker({ y: b.top - a.top + nav.scrollTop, h: b.height })
     }
     place()
-    // The list scrolls inside the panel: bring the open section into view.
-    nav.querySelector(`[data-nav="${markedId}"]`)?.scrollIntoView?.({ block: "nearest" })
+    // The list scrolls inside the panel: bring the open section into view, with its pages, which on a short screen would sit under the fold.
+    const marked = nav.querySelector(`[data-nav="${markedId}"]`)
+    const pages = nav.querySelector(".rail__pages")
+    if (pages) pages.scrollIntoView?.({ block: "nearest" })
+    marked?.scrollIntoView?.({ block: "nearest" })
     // Fonts landing or the window resizing move every link; follow them.
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null
     ro?.observe(nav)

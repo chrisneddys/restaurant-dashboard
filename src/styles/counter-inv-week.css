@@ -1,0 +1,80 @@
+/* src/styles/counter-inv-week.css
+ *
+ * Inventory, This week (`invw-`): the week strip on a phone, the four
+ * answers, an opened item and its sum, moves. On the kit's frame
+ * (counter-inv.css). Moves with transform and opacity only.
+ */
+.invw-weeks { flex: none; min-width: 0; max-width: 100% }
+.invw-fresh { padding: 14px 12px 2px; font-size: 14px; color: var(--ct-ink-2) }
+.invw-n { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 6px; padding: 0 6px; border-radius: 10px; background: var(--ct-signal-wash); color: var(--ct-signal-ink); font-size: 13px; font-weight: 700 }
+.invw-note { padding: 6px 0; font-size: 14px; line-height: 1.45; color: var(--ct-ink-2) }
+
+/* ---- the four answers ---- */
+.invw-t { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 2px 0 8px }
+.invw-t button { display: block; min-width: 0; min-height: 68px; padding: 8px 12px; border: 0; border-radius: 16px; background: var(--ct-sunk); text-align: left; cursor: pointer }
+.invw-t b { display: block; font-size: 24px; line-height: 1.15; font-variant-numeric: tabular-nums }
+.invw-t small { display: block; font-size: 13px; line-height: 1.2; color: var(--ct-ink-2) }
+.invw-t [data-status="missing"] b { color: var(--ct-bad) }
+.invw-t [data-status="over"] b { color: var(--ct-warn) }
+.invw-t [data-status="ok"] b { color: var(--ct-good) }
+.invw-t > i { position: absolute; inset: 0 auto 0 0; width: calc((100% - 18px) / 4); border-radius: 16px; box-shadow: inset 0 0 0 2.5px var(--ct-ink); opacity: 0; pointer-events: none; transition: transform var(--ct-dur-spring) var(--ct-ease-spring), opacity var(--ct-dur-quick) var(--ct-ease) }
+.invw-t > i[data-on] { opacity: 1 }
+.invw-key { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 4px 0 6px; font-size: 14px; color: var(--ct-ink-2) }
+.invw-key span { display: inline-flex; align-items: center; gap: 6px }
+.invw-key i { width: 10px; height: 10px; border-radius: 4px; background: var(--ct-ink-3) }
+.invw-key i[data-tone="left"] { background: var(--ct-line-strong) }
+.invw-key i[data-tone="miss"] { background: var(--ct-bad) }
+.invw-key i[data-tone="warn"] { background: var(--ct-signal) }
+.invw-key i[data-tone="moved"] { background: var(--ct-store-1) }
+
+/* ---- an item, and the sum in the order it is done ---- */
+.invw-top { display: flex; align-items: center; gap: 18px; padding: 4px 0 8px }
+.invw-top .ih-img { flex: none; width: 116px; height: 116px; border-radius: 22px }
+.invw-top p { min-width: 0; font-size: 19px; line-height: 1.38; text-wrap: pretty }
+.invw-sum { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 22px; margin: 8px 0 6px; padding: 0; list-style: none }
+.invw-sum li { position: relative; min-width: 0; padding: 9px 4px; border-radius: 16px; background: var(--ct-sunk); text-align: center; animation: inv-in var(--ct-dur-rise) var(--ct-ease) backwards; animation-delay: calc(var(--d) * 2 * var(--ct-dur-step)) }
+.invw-sum li[data-sign]::before { content: attr(data-sign); position: absolute; inset: 0 auto 0 -22px; display: grid; place-items: center; width: 22px; font-size: 20px; font-weight: 600; color: var(--ct-ink-2) }
+.invw-sum b { display: block; font-size: 22px; line-height: 1.2; font-variant-numeric: tabular-nums }
+.invw-sum small { display: block; font-size: 13px; line-height: 1.2; color: var(--ct-ink-2); overflow-wrap: anywhere }
+.invw-sum [data-end="bad"] { background: var(--ct-bad-wash) }
+.invw-sum [data-end="bad"] b { color: var(--ct-bad) }
+.invw-sum [data-end="good"] { background: var(--ct-good-wash) }
+.invw-sum [data-end="warn"] { background: var(--ct-signal-wash) }
+.invw-hold { height: 148px; border-radius: 16px; background: var(--ct-sunk) }
+
+/* ---- moves ---- */
+.invw-q { margin: 4px 0 12px; padding: 16px 18px; border-radius: 20px; background: var(--ct-signal-wash) }
+.invw-q > p { font-size: 17px; line-height: 1.4 }
+.invw-q .inv-b:not([data-go]) { background: var(--ct-surface) }
+.invw-q__go { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; font-weight: 600 }
+.invw-q__go small { display: block; font-size: 14px; font-weight: 400; color: var(--ct-ink-2) }
+.invw-q__ln { position: relative; flex: 1; height: 44px; min-width: 44px; container-type: inline-size }
+.invw-q__ln::before { content: ""; position: absolute; inset: 50% 0 auto; border-top: 2.5px dashed var(--ct-line-strong) }
+.invw-q__ln .ih-img { position: absolute; inset: 0 auto auto 0; width: 44px; height: 44px; border-radius: 12px; transform: translateX(calc(100cqw - 44px)); animation: invw-go calc(3 * var(--ct-dur-grow)) var(--ct-ease) backwards }
+@keyframes invw-go { from { transform: none } }
+.invw-form { display: grid; gap: 14px; margin: 12px 0; padding: 14px 16px; border-radius: 20px; background: var(--ct-sunk); outline: 0 }
+.invw-form .inv-hd, .invw-form .invw-note { padding: 0 }
+.invw-form .inv-acts { padding: 0 }
+.invw-form__n { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+.invw-form .inv-step button { background: var(--ct-surface) }
+.invw-form .inv-step b { min-width: 92px }
+.invw-picks { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 6px }
+.invw-pick { display: grid; gap: 6px }
+.invw-pick select { width: 100%; min-width: 0; height: 48px; padding: 0 14px; border: 1px solid var(--ct-line-strong); border-radius: 16px; background: var(--ct-surface); color: var(--ct-ink); font: inherit; font-size: 16px }
+
+/* ---- a phone ---- */
+.inv[data-single] .invw-weeks { width: 100%; margin: 8px 0 4px }
+.inv[data-single] .invw-weeks .cks-days { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); width: 100% }
+@media (max-width: 384px) { .inv[data-single] .invw-weeks .cks-days { grid-template-columns: repeat(4, minmax(0, 1fr)) } }
+.inv[data-single] .invw-fresh { padding-inline: 0 }
+.inv-view .invw-t button { min-height: 74px; padding: 8px }
+.inv-view .invw-top { gap: 14px }
+.inv-view .invw-top .ih-img { width: 92px; height: 92px }
+.inv-view .invw-top p { font-size: 17px }
+.inv-view .invw-sum { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 16px }
+.inv-view .invw-sum li[data-sign]::before { left: -16px; width: 16px }
+.inv-view .invw-sum li[data-sign]:nth-child(3n + 1)::before { left: 2px }
+.inv-view .invw-sum li:last-child:nth-child(3n + 2) { grid-column: span 2 }
+.inv-view .invw-sum li:last-child:nth-child(3n + 1) { grid-column: 1 / -1 }
+.inv-view .invw-sum b { font-size: 20px }
+@media (prefers-reduced-motion: reduce) { .invw-sum li, .invw-q__ln .ih-img { animation: none } }

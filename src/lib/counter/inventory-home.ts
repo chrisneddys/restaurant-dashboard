@@ -279,7 +279,7 @@ export function orderFromSay(board: Pick<OrderBoard, "today">, s: Pick<OrderStor
   return dayKeyFmt.format(new Date(s.from.at)) === board.today ? "From today's inventory" : `From ${daySay(s.from.at)}`
 }
 
-const lowerName = (n: string) => (/^[A-Z][a-z]/.test(n) && !/^(Mexican|Coke|Sprite|Fanta|Pibb|Hi-C)\b/.test(n) ? n.charAt(0).toLowerCase() + n.slice(1) : n)
+export const lowerName = (n: string) => (/^[A-Z][a-z]/.test(n) && !/^(American|Mexican|Coke|Sprite|Fanta|Pibb|Hi-C)\b/.test(n) ? n.charAt(0).toLowerCase() + n.slice(1) : n)
 
 /** Why an empty or short list is not to be trusted yet. Null when it can be (`orderDoubt`). */
 export function orderDoubtSay(board: Pick<OrderBoard, "list" | "today">, s: OrderStore): string | null {
@@ -319,11 +319,6 @@ export function vendorWhen(v: DraftVendor): { words: string; urgent: boolean } {
   if (v.rows.some((r) => r.urgent)) return { words: "Order today", urgent: true }
   const days = v.rows.map((r) => r.daysLeft).filter((d): d is number => d !== null)
   return { words: days.length ? daysLeftSay(Math.min(...days)) : "Not urgent", urgent: false }
-}
-
-/** The order as plain text, to paste into a text or an email. `qty` is each line's amount as the owner left it. */
-export function orderText(vendor: string, store: string, rows: ReadonlyArray<{ name: string; qty: number; unit: Pick<DisplayUnit, "one" | "noun"> }>): string {
-  return [`${vendor} order for ${store}`, ...rows.filter((r) => r.qty > 0).map((r) => `- ${qtyWords(r.qty, r.unit)} ${r.name}`)].join("\n")
 }
 
 // ---------------------------------------------------------------------------

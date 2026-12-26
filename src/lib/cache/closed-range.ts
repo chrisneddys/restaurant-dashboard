@@ -456,12 +456,14 @@ export const INVENTORY_TTL = 10 * 60
  *    a moved-out share.
  * 5: the owner's units (2026-12-22): the same figures said in bottles, heads,
  *    bags and boxes, and To order's quantities in them too.
- * 6: To order's box comes from Sizes & list and carries both its words (`buy`).
+ * 6: To order's box comes from Items & sizes and carries both its words (`buy`).
  * 7: To order's vendors carry their delivery days.
  * 8: To order's lines carry the size of the box they are bought in (`per`),
  *    and the orders marked as sent are saved too.
+ * 9: To order's own page (2026-12-26): lines say in how many days they must be
+ *    ordered, and a sent order carries what was asked for beside what was billed.
  */
-export const INVENTORY_BOARD_SHAPE = 8
+export const INVENTORY_BOARD_SHAPE = 9
 
 /** A saved board's Redis key (before the environment namespace `cached` adds). */
 export const savedBoardKey = (board: string, accountId: string, version: string) =>

@@ -290,7 +290,7 @@ const PAGES: Record<string, readonly [label: string, path: string]> = {
   getInventoryStatus: ["Inventory", "/dashboard/count"],
   getInventoryCoverage: ["Inventory", "/dashboard/count"],
   getCountAndWaste: ["Inventory", "/dashboard/count"],
-  listStockCounts: ["Past inventories", "/dashboard/operations/inventory/counts"],
+  listStockCounts: ["Past inventories", "/dashboard/count/history"],
   listOrdersByDay: ["Orders", "/dashboard/orders"],
   getOrderItemFrequency: ["Orders", "/dashboard/orders"],
   getShopOrders: ["Shop orders", "/dashboard/shop/orders"],
@@ -299,7 +299,7 @@ const PAGES: Record<string, readonly [label: string, path: string]> = {
 }
 
 /** Pages that read no `?range=`: their link carries the store alone. */
-const NO_DATES = new Set(["/dashboard/count", "/dashboard/stores", "/dashboard/shop/orders", "/dashboard/recipes", "/dashboard/menu/catalog", "/dashboard/analytics/reviews", "/dashboard/alerts", "/dashboard/checks/history", "/dashboard/operations/inventory/counts"])
+const NO_DATES = new Set(["/dashboard/count", "/dashboard/stores", "/dashboard/shop/orders", "/dashboard/recipes", "/dashboard/menu/catalog", "/dashboard/analytics/reviews", "/dashboard/alerts", "/dashboard/checks/history", "/dashboard/count/history"])
 
 /** Which look-up a page link stands for is its label; the source chip under an answer uses it. */
 export function pageLinkFor(toolName: string, args: unknown): AnswerLink | null {

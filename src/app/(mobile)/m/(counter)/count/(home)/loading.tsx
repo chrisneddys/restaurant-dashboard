@@ -3,12 +3,7 @@
 import { loading } from "@/lib/counter/section-data"
 import { HomeClient } from "@/app/dashboard/(counter)/count/home-client"
 
-/**
- * In the `(home)` group, beside the home page only: see the desk's.
- *
- * Home with nothing loaded yet: the title and a card per store, each
- * holding the space its figures will take, then the Do first line.
- */
+/** In `(home)`, not at `count/`, so it wraps this page only: the same head and the board's shape, with nothing loaded yet. */
 export default function Loading() {
-  return <HomeClient sections={{ cards: loading(), supplies: loading(), week: loading() }} />
+  return <HomeClient phone sections={{ week: loading() }} />
 }

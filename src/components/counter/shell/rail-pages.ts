@@ -3,7 +3,7 @@ import {
   SHOP_TABS,
   MENU_TABS,
   INVOICES_TABS,
-  PAST_COUNTS_HREF,
+  INVENTORY_PAGES,
   INGREDIENT_TABS,
   VENDOR_TABS,
   MONITORING_TABS,
@@ -38,11 +38,7 @@ export const RAIL_PAGES: Partial<Record<NavId, readonly SubNavItem[]>> = {
   ],
   menu: MENU_TABS,
   invoices: INVOICES_TABS,
-  count: [
-    { label: "This week", href: "/dashboard/count" },
-    { label: "Past inventories", href: PAST_COUNTS_HREF },
-    { label: "Sizes and list", href: "/dashboard/count/setup" },
-  ],
+  count: INVENTORY_PAGES,
   ingredients: INGREDIENT_TABS,
   vendors: VENDOR_TABS,
   stores: [

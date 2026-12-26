@@ -55,7 +55,7 @@ describe("the weekly inventory email", () => {
     const e = build()
     expect(e.html).toContain("Finished Sun 9:40 pm by Maria")
     expect(e.html).toContain("Finished Sun 8:02 pm by José")
-    expect(e.html).toContain(`href="${BASE}/dashboard/count/store/s-holly"`)
+    expect(e.html).toContain(`href="${BASE}/dashboard/count?store=s-holly"`)
     expect(e.html).toContain("Open Hollywood")
     expect(e.html).toContain("Open Van Nuys")
     expect(e.text).toContain("1 add up · 2 missing a lot · 1 over-ordered")
@@ -295,8 +295,8 @@ describe("moved between stores this week", () => {
 
   it("asks the questions not answered yet, with a link to the store to answer in the app", () => {
     const e = build({ hints: [hint] })
-    expect(e.text).toContain(`Did this move? House sauce: Glendale is missing 3 bags, Hollywood has 3 extra. Answer in the app: ${BASE}/dashboard/count/store/s-glen`)
-    expect(e.html).toContain(`href="${BASE}/dashboard/count/store/s-glen"`)
+    expect(e.text).toContain(`Did this move? House sauce: Glendale is missing 3 bags, Hollywood has 3 extra. Answer in the app: ${BASE}/dashboard/count?store=s-glen&tab=moves`)
+    expect(e.html).toContain(`href="${BASE}/dashboard/count?store=s-glen&#38;tab=moves"`)
     expect(readable(e.html)).toContain("Answer in the app")
   })
 

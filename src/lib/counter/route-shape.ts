@@ -145,11 +145,11 @@ export function hasWindow(pathname: string): boolean {
  * leaves its top bar off: its store button would be a second control for the
  * same choice, and those pages have no date range and their own back arrow in
  * the head. So does the one-item page (2026-12-09), which
- * is drawn as the item sheet is. Sizes & list is not scoped by a store at
+ * is drawn as the item sheet is. Items & sizes is not scoped by a store at
  * all and has its own back arrow, so it drops the top bar too (#377). The
  * inventory walk keeps the shell's bar.
  */
-const STORE_BAR_ROUTES = /^\/m\/count(\/(setup|item\/[^/]+|store\/[^/]+))?\/?$/
+const STORE_BAR_ROUTES = /^\/m\/count(\/(setup|order|history|item\/[^/]+))?\/?$/
 
 export function hasStoreBar(pathname: string): boolean {
   return STORE_BAR_ROUTES.test(pathname)
@@ -258,8 +258,8 @@ const PHONE_TRAILS: readonly {
   { match: /^\/m\/menu\/catalog\/[^/]+\/?$/, href: "/m/menu/catalog", label: "Menu catalog" },
   {
     match: /^\/m\/operations\/inventory\/counts\/[^/]+\/?$/,
-    href: "/m/operations/inventory/counts",
-    label: "Past inventories",
+    href: "/m/count/history",
+    label: "History",
   },
   {
     match: /^\/m\/operations\/vendors\/[^/]+\/?$/,

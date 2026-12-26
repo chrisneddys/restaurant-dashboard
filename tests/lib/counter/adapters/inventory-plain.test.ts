@@ -47,7 +47,8 @@ vi.mock("@/lib/counter/adapters/inventory-home", () => ({
   },
 }))
 
-import { finishedOf, loadFinished, loadItemDetail, loadLatestBoard, loadStoreHistory, loadStoreWeek } from "@/lib/counter/adapters/inventory-plain"
+import { finishedOf, loadFinished, loadItemDetail, loadLatestBoard, loadStoreHistory } from "@/lib/counter/adapters/inventory-plain"
+import { loadWeekStores } from "@/lib/counter/adapters/this-week"
 import { filedStamp, countWeekFrom } from "@/lib/inventory/count-week"
 import type { WeekItemFlow } from "@/lib/counter/adapters/item-flow"
 
@@ -226,7 +227,7 @@ describe("a late inventory's week", () => {
       { id: "x1", storeId: "s1", countedAt: new Date("2026-12-07T05:00:00Z"), startedAt: new Date("2026-12-07T04:30:00Z"), completedAt: new Date("2026-12-07T05:01:00Z"), countedByCrewMember: null, countedByUser: { name: "Owner" } },
     ])
     db.stockCountLine.groupBy.mockResolvedValue([{ stockCountId: "x2", _max: { updatedAt: new Date("2026-12-14T18:13:00Z") } }])
-    const week = await loadStoreWeek("acct", "s1", null)
+    const week = (await loadWeekStores("acct", "2026-12-07")).s1
     expect(flows.mock.calls[0][0].asks[0].marks).toEqual([
       { countId: "x1", at: new Date("2026-12-07T05:00:00Z") },
       { countId: "x2", at: new Date("2026-12-14T18:13:00Z") },

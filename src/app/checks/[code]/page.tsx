@@ -1,3 +1,4 @@
+import "@/components/crew-pin/pin-pad.css"
 import type { Metadata, Viewport } from "next"
 import { findStoreByCode, loadCrewView } from "@/lib/checks/crew"
 import { CrewCheckClient } from "./crew-check-client"

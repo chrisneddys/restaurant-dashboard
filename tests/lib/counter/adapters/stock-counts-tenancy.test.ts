@@ -4,7 +4,7 @@
 //    then trusted the row's OWN `store.accountId` as the boundary. Any
 //    countId from any account produced a valid entry section; the caller's
 //    accountId was never checked against it.
-// 2. The stock-counts list loader called `ingredientModelState.count()` with
+// 2. The inventories' loader called `ingredientModelState.count()` with
 //    no `where` at all, so the "model state rows" figure on the progress
 //    section counted every account's rows, not just the signed-in account's
 //    stores.
@@ -18,13 +18,13 @@ vi.mock("@/lib/prisma", () => ({
     stockCountLine: { findMany: vi.fn() },
     ingredientModelState: { count: vi.fn() },
     store: { findMany: vi.fn() },
+    countItem: { findMany: vi.fn(async () => []) },
   },
 }))
 
 import { prisma } from "@/lib/prisma"
 import {
   getCountSessionSectionPromises,
-  getStockCountsSectionPromises,
 } from "@/lib/counter/adapters/stock-counts"
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
@@ -93,12 +93,12 @@ describe("count session tenancy", () => {
   })
 })
 
-describe("stock-counts list · model-state scope", () => {
+describe("one inventory · model-state scope", () => {
   const OURS = "acct_ours"
 
   beforeEach(() => {
     vi.clearAllMocks()
-    // Two stores for our account; the list loader collects their ids and
+    // Two stores for our account; the loader collects their ids and
     // must use them (and only them) to scope the model-state count.
     asMock(prisma.store.findMany).mockResolvedValue([{ id: "store_a" }, { id: "store_b" }])
     asMock(prisma.stockCount.findMany).mockResolvedValue([])
@@ -106,12 +106,8 @@ describe("stock-counts list · model-state scope", () => {
   })
 
   it("scopes the model-state count to the account's stores", async () => {
-    const sections = getStockCountsSectionPromises({
-      accountId: OURS,
-      storeId: null,
-      range: { start: new Date(0), end: new Date() },
-    })
-    await sections.progress
+    const sections = getCountSessionSectionPromises({ countId: "c1", accountId: OURS })
+    await sections.head
 
     expect(asMock(prisma.ingredientModelState.count)).toHaveBeenCalledTimes(1)
     const where = asMock(prisma.ingredientModelState.count).mock.calls[0][0].where
@@ -119,7 +115,7 @@ describe("stock-counts list · model-state scope", () => {
   })
 })
 
-describe("stock-counts list · store reads", () => {
+describe("one inventory · store reads", () => {
   it("makes one Store read, names each count's store from it, and asks no `store` relation", async () => {
     vi.clearAllMocks()
     asMock(prisma.store.findMany).mockResolvedValue([
@@ -128,18 +124,14 @@ describe("stock-counts list · store reads", () => {
     ])
     asMock(prisma.stockCount.findMany).mockResolvedValue([
       {
-        id: "c1", storeId: "store_b", status: "COMPLETED", startedAt: new Date("2026-12-01T10:00:00Z"),
+        id: "c1", storeId: "store_b", status: "ABANDONED", startedAt: new Date("2026-12-01T10:00:00Z"),
         countedAt: new Date("2026-12-01T10:00:00Z"), completedAt: new Date("2026-12-01T11:00:00Z"),
         countedByUser: null, countedByCrewMember: null, lines: [],
       },
     ])
     asMock(prisma.ingredientModelState.count).mockResolvedValue(0)
-    const sections = getStockCountsSectionPromises({
-      accountId: "acct_ours",
-      storeId: null,
-      range: { start: new Date(0), end: new Date() },
-    })
-    const table = await sections.sessions
+    const sections = getCountSessionSectionPromises({ countId: "c1", accountId: "acct_ours" })
+    const table = await sections.head
     expect(JSON.stringify(table)).toContain("Van Nuys")
     expect(asMock(prisma.store.findMany)).toHaveBeenCalledTimes(1)
     expect(asMock(prisma.store.findMany).mock.calls[0][0].where).toEqual({ accountId: "acct_ours" })

@@ -12,8 +12,10 @@ export type SupplyLevel = "out" | "low" | "missing"
 export const isSupplyAlert = (a: { source?: string; target: string }): boolean =>
   a.source === "STORE_CHECK" && a.target === "INGREDIENT"
 
-/** The pages where a supply is dealt with. */
-export const SUPPLIES_HREF = "/dashboard/count"
+/** The page where a supply is dealt with: To order's Crew asked tab, for every store. */
+export const SUPPLIES_HREF = "/dashboard/count/order?tab=ask"
+/** The same, at one store. */
+export const suppliesHref = (storeId: string | null | undefined): string => (storeId ? `${SUPPLIES_HREF}&${new URLSearchParams({ store: storeId })}` : SUPPLIES_HREF)
 
 const LEVEL_WORDS: Record<SupplyLevel, string> = { out: "out", low: "running low", missing: "missing" }
 

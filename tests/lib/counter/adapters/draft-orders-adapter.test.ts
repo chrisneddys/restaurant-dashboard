@@ -134,7 +134,7 @@ describe("loadStoreDraft · said in the owner's units", () => {
   })
 })
 
-describe("loadStoreDraft · the case comes from Sizes & list", () => {
+describe("loadStoreDraft · the case comes from Items & sizes", () => {
   type Ing = { name: string; unit: string; cost: number; caseUnit: string | null; stored: number | null; layers: unknown[] | null; aDay: number }
   const only = async (i: Ing) => {
     h.answers.set("canonicalIngredient.findMany", () => [

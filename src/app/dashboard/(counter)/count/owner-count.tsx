@@ -1,124 +1,133 @@
 "use client"
 
-import { useMemo, type ReactNode } from "react"
-import { IntentLink as Link } from "@/components/counter/shell/intent-link"
+import { useRef, useState, type ReactNode, type RefObject } from "react"
+import dynamic from "next/dynamic"
 import { useRouter, useSearchParams } from "next/navigation"
+import "@/styles/crew-inventory.css"
+import "@/styles/owner-count.css"
 import { useSurfaceHref } from "@/components/counter"
-import { COUNT_TEXT, CountFlow, type CountApi } from "@/components/count-flow/count-flow"
-import { countBoxes, countName, countPhoto, type CrewCountView } from "@/lib/checks/count-view"
-import { changeCountItem, finishCount, loadCountView, saveCountItem, setCountWeek, startCount } from "@/lib/counter/actions/count"
-import type { WalkData } from "@/lib/counter/adapters/count"
-import { COUNT_CLOSED, COUNT_MOVED, OWNER_SIGNED_OUT } from "@/lib/inventory/count-closed"
-import { WEEK_DONE } from "@/lib/inventory/count-week-text"
-import { CHANGE_CLOSED } from "@/lib/inventory/count-changes"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
+import { COUNT_TEXT, sayDay, type Lang } from "@/components/count-flow/text"
+import { Tabs } from "@/components/counter/ui/tabs"
+import type { Progress } from "@/app/checks/[code]/inventory/crew-count"
 import { shortStoreName } from "@/lib/checks/names"
+import { INVENTORY_BACK } from "@/lib/counter/nav"
+import type { WalkData } from "@/lib/counter/adapters/count"
+import type { Place } from "@/lib/inventory/places"
+import { ownerApi, viewOf } from "./owner-api"
 import { StorePick } from "./store-pick"
 
-/**
- * The owner's count, on the same screens a crew member counts on with a PIN
- * (`CountFlow`): one item per screen, its picture, cases then what is inside,
- * quarters for an open one. Desk and phone both use it. The only difference
- * from the crew page is who is asking: here the three calls are the owner's
- * server actions, so the same checks and the same arithmetic apply.
- *
- * With more than one store and none chosen, it starts with `StorePick`.
- */
-const SIGNED_OUT = OWNER_SIGNED_OUT
+/** The crew's own screens, fetched once the store is known. Never drawn on the server: what is still unsent is on this device. */
+const CrewCount = dynamic(() => import("@/app/checks/[code]/inventory/crew-count").then((m) => m.CrewCount), { ssr: false })
 
+/**
+ * The owner taking inventory, on the same screens as the crew and with no
+ * PIN: which store first, then those screens with the owner's server actions
+ * behind them (`ownerApi`). A card beside the places on a computer, the whole
+ * screen on a phone.
+ */
 export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/count" | "/m/count" }) {
+  const [api] = useState(() => ownerApi(data))
+  const [initial] = useState(() => viewOf(data))
+  const [lang, setLang] = useState<Lang>("en")
+  const [now, setNow] = useState<Progress | null>(null)
+  const place = useRef<((p: Place) => void) | null>(null)
   const router = useRouter()
   const href = useSurfaceHref()
-  const storeId = data.store.id
   // "Finish it" on Inventory's This week opens an entered inventory at its last step.
   const finish = useSearchParams().get("finish") === "1"
-
-  const initial = useMemo<CrewCountView>(
-    () => ({
-      storeName: data.store.name,
-      weekDone: data.weekDone,
-      week: data.week,
-      countId: data.weekDone ? null : (data.count?.id ?? null),
-      items: data.items.map((it) => ({
-        id: it.id,
-        name: countName(it.fullName),
-        area: it.area,
-        areaLabel: it.areaLabel,
-        photo: countPhoto(it.fullName),
-        boxes: countBoxes(it.layers),
-        values: it.values,
-      })),
-    }),
-    [data],
-  )
-
-  const api = useMemo<CountApi>(
-    () => ({
-      save: async ({ countId, countItemId, values, was, requestId, unanswered, week }) => {
-        let id = countId
-        if (!id) {
-          const opened = await startCount(storeId, week ?? null)
-          if (!opened.ok || !opened.id) {
-            const error = opened.ok ? "That didn't save. Try again." : opened.error
-            return { ok: false, error, weekDone: error === WEEK_DONE, signedOut: error === SIGNED_OUT }
-          }
-          id = opened.id
-        }
-        const r = await saveCountItem({ countId: id, countItemId, values, ...(was !== undefined ? { was } : {}), ...(requestId ? { requestId } : {}), ...(unanswered?.length ? { unanswered } : {}) })
-        if (r.ok) return { ok: true, countId: id }
-        return { ok: false, error: r.error, closed: r.error === COUNT_CLOSED, weekDone: r.error === WEEK_DONE, signedOut: r.error === SIGNED_OUT, moved: r.error === COUNT_MOVED }
-      },
-      finish: async (countId) => {
-        const r = await finishCount(countId)
-        if (r.ok) return { ok: true }
-        return { ok: false, error: r.error, closed: r.error === COUNT_CLOSED, weekDone: r.error === WEEK_DONE, signedOut: r.error === SIGNED_OUT }
-      },
-      refresh: async () => {
-        const r = await loadCountView(storeId)
-        if (r.ok) return r.view
-        return r.error === SIGNED_OUT ? "signed-out" : null
-      },
-      change: async (input) => {
-        const r = await changeCountItem(input)
-        if (r.ok) return { ok: true }
-        return { ok: false, error: r.error, closed: r.error === CHANGE_CLOSED, signedOut: r.error === SIGNED_OUT, moved: r.error === COUNT_MOVED }
-      },
-      setWeek: async (countId, week) => {
-        const r = await setCountWeek(countId, week)
-        if (r.ok) return r
-        return { ok: false, error: r.error, closed: r.error === COUNT_CLOSED, weekDone: r.error === WEEK_DONE, signedOut: r.error === SIGNED_OUT }
-      },
-    }),
-    [storeId],
-  )
-
   if (!data.picked) return <StorePick cards={data.storeCards} base={base} />
 
-  const after: ReactNode = (
-    <div className="ckn__after">
-      <Link className="ckc__btn" href={href(`/dashboard/count/store/${storeId}?tab=order`)}>See what to order next</Link>
-      <Link className="ckc__btn ckc__btn--ghost" href={href(`/dashboard/count/store/${storeId}`)}>How it adds up</Link>
-    </div>
+  const storeId = data.store.id
+  const name = shortStoreName(data.store.name)
+  const home = href(`${INVENTORY_BACK.href}?${new URLSearchParams({ store: storeId })}`)
+  const t = COUNT_TEXT[lang]
+  const screens = (leave?: { label: string; go: () => void }) => (
+    <CrewCount
+      code={`owner.${storeId}`}
+      storeName={name}
+      lang={lang}
+      t={t}
+      firstName=""
+      initial={initial}
+      api={api}
+      start={finish ? "review" : "list"}
+      onLang={setLang}
+      onSignedOut={() => router.refresh()}
+      after={{
+        line: t.doneOwner,
+        links: (
+          <>
+            <Link className="cki-big" href={href(`/dashboard/count/order?${new URLSearchParams({ store: storeId })}`)}>{t.toOrder}</Link>
+            <Link className="cki-big q" href={href(`/dashboard/count?${new URLSearchParams({ store: storeId })}`)}>{t.addsUp}</Link>
+          </>
+        ),
+      }}
+      whenEmpty={<Link className="cki-big" href={href("/dashboard/count/setup")}>{t.setUp}</Link>}
+      onProgress={setNow}
+      placeRef={place}
+      {...(leave ? { leave } : {})}
+    />
   )
 
+  if (base === "/m/count") {
+    const change = data.stores.length > 1
+    return (
+      <div className="cki oc-full" lang={lang}>
+        {screens({ label: change ? t.stores : t.title, go: () => router.push(change ? `${base}/walk` : home) })}
+      </div>
+    )
+  }
   return (
-    <div className="ckn ckn--owner">
-      {data.stores.length > 1 && (
-        <div className="stk-store">
-          <b>{shortStoreName(data.store.name)}</b>
-          <Link className="ckn__switch" href={`${base}/walk`}>Change store</Link>
+    <Desk data={data} now={now} place={place} home={home}>
+      <div className="cki oc-card" lang={lang}>{screens()}</div>
+    </Desk>
+  )
+}
+
+/** Round the card on a computer: how far along it is, which store, each place, which week. */
+function Desk({ data, now, place, home, children }: { data: WalkData; now: Progress | null; place: RefObject<((p: Place) => void) | null>; home: string; children: ReactNode }) {
+  const places = now?.places ?? []
+  const done = places.reduce((n, p) => n + p.done, 0)
+  return (
+    <div className="oc">
+      <div className="oc-top">
+        <p className="oc-n"><b>{done}</b> of {data.items.length}</p>
+        <p className="oc-say">done at {shortStoreName(data.store.name)}. <b>These are the same screens the crew use.</b> Type numbers and press Enter to move on.</p>
+        <Link className="oc-leave" href={home}>Leave, it&rsquo;s saved</Link>
+      </div>
+      <div className="oc-g">
+        <div>
+          {data.stores.length > 1 && (
+            <>
+              <h3>Which store?</h3>
+              <Tabs label="Store" active={data.store.id} items={data.stores.map((s) => ({ key: s.id, label: shortStoreName(s.name), href: `/dashboard/count/walk?${new URLSearchParams({ store: s.id })}` }))} />
+            </>
+          )}
+          <ul className="oc-places">
+            {places.map((p) => (
+              <li key={p.id}>
+                <button type="button" onClick={() => place.current?.(p.id)}>
+                  <svg viewBox="0 0 42 42" aria-hidden="true">
+                    <circle cx="21" cy="21" r="18" />
+                    {p.done > 0 && <circle className="v" cx="21" cy="21" r="18" pathLength={100} strokeDasharray="100 100" strokeDashoffset={100 - (100 * p.done) / p.total} />}
+                    <text x="21" y="26" textAnchor="middle">{p.done}</text>
+                  </svg>
+                  <span><b>{p.label}</b><small>{p.done === p.total ? "Done" : p.done ? `${p.total - p.done} left` : `Not started, ${p.total} ${p.total === 1 ? "item" : "items"}`}</small></span>
+                  <svg className="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {now?.endDay && (
+            <>
+              <h3>Which week?<span>{sayDay(COUNT_TEXT.en, now.endDay, now.endDay)}</span></h3>
+              <p>This inventory is for the week ending Sunday. Until Wednesday at 4 am, a late one still goes to last week.</p>
+            </>
+          )}
         </div>
-      )}
-      <CountFlow
-        key={storeId}
-        t={COUNT_TEXT.en}
-        firstName=""
-        initial={initial}
-        api={api}
-        doneExtra={after}
-        emptyExtra={<Link className="ckc__btn" href={href("/dashboard/count/setup")}>Set up the inventory list</Link>}
-        onSignedOut={() => router.refresh()}
-        startAtReview={finish}
-      />
+        {children}
+      </div>
     </div>
   )
 }

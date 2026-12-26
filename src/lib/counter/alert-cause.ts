@@ -1,4 +1,4 @@
-import { isSupplyAlert, SUPPLIES_HREF } from "@/lib/checks/supply-words"
+import { isSupplyAlert, suppliesHref } from "@/lib/checks/supply-words"
 import { checkDayHref, menuItemHref, pageAtHref, storeDayHref } from "@/lib/counter/links"
 
 /** What an alert is about, as far as finding its page needs. */
@@ -32,7 +32,7 @@ function checkFacts(metadata: unknown): { kind?: string; checks: string[] } {
  */
 export function alertCause(a: AlertAbout): AlertCause | null {
   const day = a.occurredOn.toISOString().slice(0, 10)
-  if (isSupplyAlert(a)) return { label: "See what's needed", href: pageAtHref(SUPPLIES_HREF, { storeId: a.storeId }) }
+  if (isSupplyAlert(a)) return { label: "See what's needed", href: suppliesHref(a.storeId) }
   if (a.target === "STORE_CHECK") {
     const { kind, checks } = checkFacts(a.metadata)
     if (kind === "pin-forgot") return { label: "Open crew and PINs", href: pageAtHref("/dashboard/checks/crew", { storeId: a.storeId }) }

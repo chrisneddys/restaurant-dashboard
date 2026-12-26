@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { CountSync, shownValues, waitingOnPhone, type CrewCountApi } from "@/app/checks/[code]/inventory/count-sync"
-import { nextItem } from "@/app/checks/[code]/inventory/crew-count"
+import { nextStop, stopsOf } from "@/app/checks/[code]/inventory/stops"
 import { shelfGroups, unitKind } from "@/app/checks/[code]/inventory/unit-art"
 import { ITEMS, pretend } from "../../components/count-flow-kit"
 
@@ -18,7 +18,7 @@ afterEach(() => void vi.useRealTimers())
 function phone(p = pretend(), store = box()) {
   const api = p.api as unknown as CrewCountApi
   const sync = new CountSync("gl", p.view(), api, store)
-  const hooks = { onSignedOut: vi.fn(), onBack: vi.fn() }
+  const hooks = { onSignedOut: vi.fn(), onBack: vi.fn(), onFirst: vi.fn() }
   sync.listen(hooks)
   sync.start()
   return { p, store, sync, hooks }
@@ -156,11 +156,12 @@ describe("the crew phone's outbox", () => {
 
 describe("what comes next", () => {
   it("goes down the list, then back up for what was missed, leaving skipped items for the last look", () => {
-    expect(nextItem(ITEMS, {}, "fries")?.id).toBe("rolls")
-    expect(nextItem(ITEMS, { rolls: [1] }, "fries")?.id).toBe("beef")
-    expect(nextItem(ITEMS, {}, "syrup")?.id).toBe("fries")
-    expect(nextItem(ITEMS, {}, "syrup", ["fries"])?.id).toBe("rolls")
-    expect(nextItem(ITEMS, {}, "syrup", ITEMS.map((i) => i.id))).toBeNull()
+    const stops = stopsOf(ITEMS)
+    expect(nextStop(stops, {}, "fries")?.id).toBe("rolls")
+    expect(nextStop(stops, { rolls: [1] }, "fries")?.id).toBe("beef")
+    expect(nextStop(stops, {}, "syrup")?.id).toBe("fries")
+    expect(nextStop(stops, {}, "syrup", ["fries"])?.id).toBe("rolls")
+    expect(nextStop(stops, {}, "syrup", ITEMS.map((i) => i.id))).toBeNull()
   })
 })
 

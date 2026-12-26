@@ -2,7 +2,7 @@ import type { Layer } from "@/lib/counter/count-layers"
 import { plainName } from "@/lib/counter/plain-names"
 import { convertQty } from "@/lib/inventory/usage-math"
 import { canonicalizeUnit } from "@/lib/unit-conversion"
-import { countDay, countWeekEnd, countWeekStart } from "@/lib/inventory/count-week"
+import { countDay, countWeekEnd } from "@/lib/inventory/count-week"
 import { addDays } from "@/lib/checks/time"
 import { clock, weekdayDay } from "@/lib/counter/when"
 
@@ -156,7 +156,7 @@ function ownerUnit(item: { name: string; recipeUnit: string; layers: ReadonlyArr
   return { noun: rule.noun, one: singular(rule.noun), per, whole: false }
 }
 
-/** The box the owner picked in Sizes & list ("Say it in: Sleeves"), or null when none is picked. */
+/** The box the owner picked in Items & sizes ("Say it in: Sleeves"), or null when none is picked. */
 function pickedUnit(layers: ReadonlyArray<Layer>): DisplayUnit | null {
   const l = layers.find((x) => x.say && !x.unsized && x.per > 0)
   if (!l) return null
@@ -167,7 +167,7 @@ function pickedUnit(layers: ReadonlyArray<Layer>): DisplayUnit | null {
 
 /**
  * The unit an item is shown in. Never ml, oz, gal, l, leaf or chip:
- *  0. The box the owner picked in Sizes & list. That is the one place this is
+ *  0. The box the owner picked in Items & sizes. That is the one place this is
  *     changed; the rules below only stand in until something is picked. Then an item the owner named a unit for (`OWNER_UNITS`) is shown in it: fries
  *     in bags though recipes weigh them, house sauce in bags not bottles.
  *  1. A whole thing a person counts (each, ea, ct, or a slice, a bun) is
@@ -205,7 +205,7 @@ export function displayUnit(item: { name: string; recipeUnit: string; layers: Re
   }
   return {
     ok: false,
-    reason: `It is only on the list in ${unit}, with no bottle, box or bag to show it in. Add how much one holds in Sizes and list and this line fills in.`,
+    reason: `It is only on the list in ${unit}, with no bottle, box or bag to show it in. Add how much one holds in Items & sizes and this line fills in.`,
   }
 }
 
@@ -304,7 +304,7 @@ export function plainStatus(f: { had: number; sold: number; left: number; missin
 export function cantReason(why: FlowWhy): string {
   const box = why.unsizedBox ? why.unsizedBox.toLowerCase() : "a box"
   if (why.start === "unsized" || why.end === "unsized") {
-    return `Entered in ${box}, and nobody has said how much one holds. Add the size once in Sizes and list and this line fills in.`
+    return `Entered in ${box}, and nobody has said how much one holds. Add the size once in Items & sizes and this line fills in.`
   }
   if (why.start === "missing") return "It was not on the inventory before this one, so there is nothing to start from."
   if (why.end === "missing") return "It was not on this inventory, so what is left is not known."
@@ -411,6 +411,17 @@ export function tallyOf(items: ReadonlyArray<Pick<PlainFigures, "tag" | "dollars
     if (i.tag === "missing") t.missingALotDollars = (t.missingALotDollars ?? 0) + i.dollars
   }
   return t
+}
+
+/**
+ * A week's missing dollars for a headline. `allMissingDollars` is null both
+ * when no item has a price and when no priced item went missing, so null alone
+ * cannot be printed as "no price yet": a week where nothing is missing a lot
+ * and something was worked out is $0. Null only when it really cannot be said.
+ */
+export function missingDollars(t: Tally): number | null {
+  if (t.allMissingDollars !== null) return t.allMissingDollars
+  return t.missing === 0 && t.ok + t.over > 0 ? 0 : null
 }
 
 /** "N missing a lot", with its dollars only when they are the missing-a-lot items' own: "2 missing a lot · about $297". */
@@ -530,14 +541,6 @@ export function whoWords(w: WhoDid, opts: { long?: boolean } = {}): string {
     w.minutes !== null ? `took ${w.minutes} min` : null,
     w.late ? "finished late, filed to this week" : null,
   ].filter(Boolean).join(" · ")
-}
-
-/** The inventory weeks (their Monday 4 am starts, newest first) from the one holding `oldest` to the one holding `now`. */
-export function weekStartsBetween(oldest: Date, now: Date): Date[] {
-  const out: Date[] = []
-  const first = countWeekStart(oldest).getTime()
-  for (let w = countWeekStart(now); w.getTime() >= first; w = countWeekStart(new Date(w.getTime() - 3_600_000))) out.push(w)
-  return out
 }
 
 /** Store colours, by the store's place in the account's name-ordered list: `--ct-store-1…3`, round again past three. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { Layer } from "@/lib/counter/count-layers"
 import {
   MISSING_A_LOT_SHARE, barShares, missingALotWords, cantReason, deltaWords, displayUnit, inUnit, isLate, itemWhy, minutesTaken, plainItem, plainStatus,
-  qtyWords, singular, storeAccent, storeSentence, tallyOf, typedWords, weekLabel, weekStartsBetween, whoWords, worstFirst,
+  qtyWords, singular, storeAccent, storeSentence, tallyOf, typedWords, weekLabel, whoWords, worstFirst,
   type FlowFacts, type FlowWhy, type UnitPick,
 } from "@/lib/counter/inventory-plain"
 
@@ -39,7 +39,7 @@ describe("the unit an item is shown in", () => {
   it("with no sized box it can't be told, and says why", () => {
     const p = displayUnit({ name: "Pickle chips", recipeUnit: "chip", layers: [layer("Buckets", 0, "chip", true)] })
     expect(p.ok).toBe(false)
-    expect(p.ok ? "" : p.reason).toMatch(/Sizes and list/)
+    expect(p.ok ? "" : p.reason).toMatch(/Items & sizes/)
     expect(p.ok ? "" : p.reason).not.toMatch(/count/i)
   })
 
@@ -184,12 +184,6 @@ describe("weeks and who took each inventory", () => {
   it("an inventory done on time but sent days later is not late", () => {
     // Counted Sun Dec 13 10 pm LA (its last line), sent Wed Dec 16: its real time is the last line.
     expect(isLate("2026-12-14T06:00:00Z", "2026-12-14T06:00:00Z")).toBe(false)
-  })
-
-  it("lists every inventory week from the oldest to now, newest first", () => {
-    const weeks = weekStartsBetween(new Date("2026-11-20T20:00:00Z"), new Date("2026-12-09T20:00:00Z"))
-    expect(weeks).toHaveLength(4)
-    expect(weeks[0].getTime()).toBeGreaterThan(weeks[1].getTime())
   })
 
   it("gives each store its colour by its place, round again past three", () => {

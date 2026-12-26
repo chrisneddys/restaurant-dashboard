@@ -1,3 +1,4 @@
+import "@/styles/counter-inv.css"
 import { StoreBarStores } from "@/components/counter"
 import { getOverviewStores } from "@/lib/counter/adapters/overview"
 

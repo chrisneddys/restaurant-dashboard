@@ -4,7 +4,7 @@ import { caseOf } from "@/lib/counter/shown-unit"
 import { unitsCompatible } from "@/lib/unit-conversion"
 
 /**
- * Sizes & list is the one place an owner says "1 case = 6 sleeves, 1 sleeve =
+ * Items & sizes is the one place an owner says "1 case = 6 sleeves, 1 sleeve =
  * 160 slices". Two older columns keep a copy: the ingredient's own case size
  * (what came in, what to order) and each vendor link's taught conversion (what
  * a bill's price means). Until 2026-12-23 nothing carried an edit over to
