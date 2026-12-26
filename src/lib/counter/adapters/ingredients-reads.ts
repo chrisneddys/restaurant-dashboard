@@ -256,11 +256,15 @@ export async function loadIngredientsMoves(input: {
 }
 
 /** The saved modifier volumes' name in its key. Bump with any change to their rows. */
-export const INGREDIENTS_MODIFIERS_LOAD = "ingredients-modifiers:v1"
+export const INGREDIENTS_MODIFIERS_LOAD = "ingredients-modifiers:v2"
 
 export type ModifierVolumeRow = { name: string; sold: number; price: number | null; maps_to: string | null }
 
-/** Modifier volumes over the range at these stores: the order feed, so saved under the range's version. */
+/**
+ * Modifier volumes over the range at these stores: the order feed, so saved
+ * under the range's version. A recipe link is joined by code: one name can
+ * carry several codes, and joining by name counted each sale once per code.
+ */
 export async function loadIngredientsModifiers(input: {
   accountId: string
   storeIds: string[]
@@ -284,7 +288,7 @@ export async function loadIngredientsModifiers(input: {
       JOIN "OtterOrderItem" oi ON oi.id = s."orderItemId"
       JOIN "OtterOrder" o ON o.id = oi."orderId"
       LEFT JOIN "OtterSubItemMapping" m
-        ON m."otterSubItemName" = s."name" AND m."storeId" = o."storeId"
+        ON m."storeId" = o."storeId" AND m."skuId" = s."skuId"
       LEFT JOIN "Recipe" r ON r.id = m."recipeId"
       WHERE o."storeId" = ANY(${storeIds})
         AND o."referenceTimeLocal" >= ${startDate}
