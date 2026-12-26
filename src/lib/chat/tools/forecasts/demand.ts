@@ -7,6 +7,7 @@
 //   - keeps the latest generation per (storeId, target, date)
 //   - returns plain rows the model can rewrite into prose
 
+import { readOpenAnomalies } from "@/lib/alerts/open-anomalies"
 import { readClosedAhead, withoutClosedDays } from "@/lib/counter/adapters/closed-ahead"
 import { z } from "zod"
 import { businessQueryDate } from "@/lib/counter/business-date"
@@ -345,25 +346,7 @@ export const getOpenAnomalies: ChatTool<typeof anomaliesParams, AnomalyChatRow[]
     const sinceDays = args.sinceDays ?? 14
     const since = new Date(businessQueryDate(new Date()).getTime() - sinceDays * DAY_MS)
 
-    const rows = await ctx.prisma.anomalyEvent.findMany({
-      where: {
-        storeId: { in: storeIds },
-        status: "OPEN",
-        occurredOn: { gte: since },
-      },
-      orderBy: [{ occurredOn: "desc" }, { detectedAt: "desc" }],
-      take: limit,
-      select: {
-        storeId: true,
-        target: true,
-        targetId: true,
-        occurredOn: true,
-        residual: true,
-        zScore: true,
-        method: true,
-        detectedAt: true,
-      },
-    })
+    const rows = (await readOpenAnomalies(ctx.prisma, { storeIds, since })).slice(0, limit)
 
     return rows.map((r) => ({
       storeId: r.storeId,

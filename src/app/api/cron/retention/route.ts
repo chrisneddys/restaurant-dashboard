@@ -4,7 +4,7 @@ import { Prisma } from "@/generated/prisma/client"
 import { withCronAuth } from "@/lib/cron-auth"
 import { withJobRun } from "@/lib/monitoring/job-run"
 import { logger } from "@/lib/logger"
-import { anomalyHorizon } from "@/lib/anomaly-window"
+import { AGED_OUT_NOTE, anomalyHorizon } from "@/lib/anomaly-window"
 import { purgeOldCheckPhotos } from "@/lib/checks/photo-retention"
 import { rollOldUsageHours } from "@/lib/usage/retention"
 
@@ -111,6 +111,20 @@ export const POST = withCronAuth(
             deleted: expired.count,
             capped: false,
           })
+
+          // The same for the alerts on Needs you, which already hides them past
+          // this age: open but unseen is not open. Kept, and marked as closed
+          // by the app, never as something the owner looked at.
+          const agedOut = await prisma.alert.updateMany({
+            where: {
+              status: "OPEN",
+              occurredOn: { lt: anomalyHorizon() },
+              ...(accountId ? { store: { accountId } } : {}),
+            },
+            data: { status: "DISMISSED", explanation: AGED_OUT_NOTE },
+          })
+          addRows(agedOut.count)
+          outcomes.push({ table: "Alert (closed by age)", deleted: agedOut.count, capped: false })
 
           // Crew check photos past the account's keep time (Store checks >
           // Links & email): files leave storage, the check records stay. An

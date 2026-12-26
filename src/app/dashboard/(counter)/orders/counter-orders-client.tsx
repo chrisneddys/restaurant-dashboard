@@ -1,5 +1,6 @@
 "use client"
 
+import { useScopedHref } from "@/components/counter/shell/use-scoped-href"
 import { AFTER_APP_FEES } from "@/lib/counter/orders-plain"
 import { APP_FEES } from "@/lib/counter/words"
 import { Capped, MoneyPage } from "@/app/dashboard/(counter)/money-ui"
@@ -26,6 +27,7 @@ import {
   type SwitchableStore,
 } from "@/components/counter"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
+import { liveParams } from "@/lib/counter/live-params"
 import { isoDay, rangeSubtitle } from "@/lib/counter/date-range"
 import { CHANNELS, type ChannelId } from "@/lib/counter/channels"
 import type { OrdersList, OrdersRow, OrdersSections } from "@/lib/counter/adapters/orders"
@@ -236,6 +238,7 @@ export function CounterOrdersClient({
   sections: CounterOrdersSections
 }) {
   const router = useRouter()
+  const scoped = useScopedHref()
   const pathname = usePathname()
   const params = useMemo(() => new URLSearchParams(paramsString), [paramsString])
   const counterParams = useMemo(() => readCounterParams(params, today), [params, today])
@@ -274,7 +277,7 @@ export function CounterOrdersClient({
 
   const push = useCallback(
     (next: Parameters<typeof writeCounterParams>[1]) => {
-      const nextParams = writeCounterParams(params, next)
+      const nextParams = writeCounterParams(liveParams(params), next)
       const qs = nextParams.toString()
       startTransition(() => {
         router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
@@ -482,7 +485,7 @@ export function CounterOrdersClient({
                         moving &mdash; is one page over.
                       </Note>
                       <div className="btnrow" style={{ marginTop: "10px" }}>
-                        <Link className="btn" href="/dashboard/analytics">
+                        <Link className="btn" href={scoped("/dashboard/analytics")}>
                           Open analytics
                         </Link>
                       </div>

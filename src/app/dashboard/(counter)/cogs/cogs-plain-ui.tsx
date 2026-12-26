@@ -1,6 +1,7 @@
 "use client"
 
-import { useSurfaceHref } from "@/components/counter"
+import Link from "next/link"
+import { useScopedHref } from "@/components/counter/shell/use-scoped-href"
 import {
   Answer,
   Freshness,
@@ -15,20 +16,21 @@ import {
   type RowsColumn,
 } from "@/components/counter/ui"
 import type { CogsPlain, CogsPlainMoveRow } from "@/lib/counter/cogs-plain"
+import { itemHref } from "@/lib/counter/links"
 
 /**
  * Food cost made plain, shared by the desk and the phone and by the group and
  * store pages (mock https://claude.ai/artifact/Sr98ngzuijqUUhPbJNJAv4). Every
  * figure and word arrives from `cogs-plain.ts`; this file only lays it out.
  */
-const COLUMNS: RowsColumn<CogsPlainMoveRow>[] = [
-  { key: "name", label: "Ingredient", slot: "title", render: (r) => r.name },
+const columns = (to: (href: string) => string): RowsColumn<CogsPlainMoveRow>[] => [
+  { key: "name", label: "Ingredient", slot: "title", render: (r) => <Link className="ct-namelink" href={to(itemHref(r.key))}>{r.name}</Link> },
   { key: "prices", label: "Price", slot: "detail", render: (r) => r.prices },
   { key: "change", label: "Change", slot: "amount", align: "end", render: (r) => r.change },
 ]
 
 export function CogsPlainView({ p }: { p: CogsPlain }) {
-  const href = useSurfaceHref()
+  const href = useScopedHref()
   return (
     <div className="cu-stack">
       <Card label="Food cost in a sentence">
@@ -49,7 +51,7 @@ export function CogsPlainView({ p }: { p: CogsPlain }) {
       ) : null}
       {p.moved.length > 0 ? (
         <Card caption="What went up">
-          <Rows columns={COLUMNS} rows={p.moved} rowKey={(r) => r.key} />
+          <Rows columns={columns(href)} rows={p.moved} rowKey={(r) => r.key} />
         </Card>
       ) : null}
       {p.invoices ? (

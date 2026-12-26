@@ -17,6 +17,8 @@ import { PHONE_ALERT_TABS } from "@/lib/counter/nav"
 import { readCounterParams } from "@/lib/counter/url-state"
 import type { AlertsSections, PhoneAlertRow } from "@/lib/counter/adapters/alerts"
 import type { SectionSources } from "@/lib/counter/adapters/types"
+import { PHONE_ALERT_ROWS } from "@/lib/counter/alert-filters"
+import { CauseLink } from "@/app/dashboard/(counter)/alerts/cause-link"
 import { useRouter } from "next/navigation"
 import { closeAlertRow } from "@/lib/counter/actions/alert"
 import { clearQuestion, useClearAlerts } from "@/lib/counter/use-clear-alerts"
@@ -138,6 +140,7 @@ function PhoneAlertDecision({
     <div className="msec__body">
       <p className="mlede">{alert.title}</p>
       <p className="msub">{alert.detail}</p>
+      <CauseLink cause={alert.cause} className="mbtn" />
       <button
         aria-busy={saving || undefined}
         className="mbtn mbtn--primary"
@@ -315,7 +318,7 @@ export function CounterPhoneAlertsClient({
                 <Section title="Open" meta={(l) => l.meta} data={sections.phoneOpen} pending={pending}>
                   {(l) => (
                     <>
-                      <MList rows={l.rows.map((r) => listRow(r, alertHref))} />
+                      <AlertList rows={l.rows} hrefOf={alertHref} selected={selectedAlert} />
                       {(() => {
                         const picked = l.rows.find((r) => r.closable && r.id === selectedAlert)
                         return picked ? (
@@ -351,7 +354,7 @@ export function CounterPhoneAlertsClient({
                   data={sections.phoneClosed}
                   pending={pending}
                 >
-                  {(l) => <MList rows={l.rows.map((r) => listRow(r, alertHref))} />}
+                  {(l) => <AlertList rows={l.rows} hrefOf={alertHref} selected={null} />}
                 </Section>
               </>
             ),
@@ -359,6 +362,30 @@ export function CounterPhoneAlertsClient({
         ]}
       />
       </MoneyPage>
+    </>
+  )
+}
+
+/** The first few rows, and "Show all" for the rest. A picked row past them opens the list. */
+function AlertList({
+  rows,
+  hrefOf,
+  selected,
+}: {
+  rows: PhoneAlertRow[]
+  hrefOf: (id: string) => string
+  selected: string | null
+}) {
+  const [all, setAll] = useState(false)
+  const open = all || rows.findIndex((r) => r.id === selected && selected !== null) >= PHONE_ALERT_ROWS
+  return (
+    <>
+      <MList rows={(open ? rows : rows.slice(0, PHONE_ALERT_ROWS)).map((r) => listRow(r, hrefOf))} />
+      {rows.length > PHONE_ALERT_ROWS && !open ? (
+        <button className="mbtn" type="button" onClick={() => setAll(true)}>
+          Show all {rows.length}
+        </button>
+      ) : null}
     </>
   )
 }

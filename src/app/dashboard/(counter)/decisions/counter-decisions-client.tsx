@@ -1,11 +1,12 @@
 "use client"
 
 import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
-import { PageTabs, useAct } from "@/components/counter/ui"
+import { PageTabs } from "@/components/counter/ui"
+import { useDecide } from "./use-decide"
 import { WeekPlanView, WeekStockView } from "./week-plan-ui"
 import { weekParam } from "@/lib/counter/week-plan"
 
-import { Fragment, useCallback, useMemo, useState } from "react"
+import { Fragment, useCallback, useMemo } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import {
   Attribution,
@@ -36,10 +37,10 @@ import {
 } from "@/components/counter"
 import { ALERT_TABS } from "@/lib/counter/nav"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
+import { liveParams } from "@/lib/counter/live-params"
 import { weekdayDay } from "@/lib/counter/when"
 import type { DecisionQueueItem, DecisionsSections, LedgerRow } from "@/lib/counter/adapters/decisions"
 import type { SectionSources } from "@/lib/counter/adapters/types"
-import { recordDecision } from "@/lib/counter/actions/decision"
 import type { ReadingSegment } from "@/lib/counter/adapters/pnl"
 
 /**
@@ -172,34 +173,7 @@ function ledgerRows(rows: LedgerRow[]): Row[] {
  * jargon-stripped one the reader sees above it. See `DecisionQueueItem.ref`.
  */
 function QueueDecision({ item }: { item: DecisionQueueItem }) {
-  const { act, stateOf, busy: saving } = useAct()
-  const [failed, setFailed] = useState(false)
-
-  const record = (outcome: "commit" | "dismiss") => {
-    setFailed(false)
-    act(
-      outcome,
-      () =>
-        recordDecision(
-          {
-            storeId: item.ref.storeId,
-            opportunityType: item.ref.type,
-            opportunityTitle: item.ref.title,
-            opportunityAsOf: item.ref.asOf,
-            predictedImpactUsdPerWeek: item.ref.impactUsdPerWeek,
-            predictedImpactP10: item.ref.p10,
-            predictedImpactP90: item.ref.p90,
-          },
-          outcome,
-        ),
-      {
-        // The ledger, the accuracy panel and this queue all read `DecisionLog`.
-        // No router.refresh(): the action revalidates /dashboard/decisions, and
-        // its response carries the re-rendered page with the new row in all three.
-        onFailed: () => setFailed(true),
-      },
-    )
-  }
+  const { record, stateOf, busy: saving, failed } = useDecide(item.ref)
   const marks = (k: "commit" | "dismiss") => {
     const st = stateOf(k)
     return {
@@ -314,7 +288,7 @@ export function CounterDecisionsClient({
 
   const push = useCallback(
     (next: Parameters<typeof writeCounterParams>[1]) => {
-      const qs = writeCounterParams(params, next).toString()
+      const qs = writeCounterParams(liveParams(params), next).toString()
       startTransition(() => {
         router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
       })

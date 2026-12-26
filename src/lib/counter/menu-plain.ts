@@ -136,7 +136,7 @@ export function buildMenuPlain(o: MenuPlainInput): MenuPlain {
       what: noRecipeWords(o.unmappedModifiers, "add-on"),
       why: `Of ${count(o.modifiers)} sold. Their food cost is not counted.`,
       act: "Add recipes",
-      href: "/dashboard/menu/catalog",
+      href: "/dashboard/menu/add-ons",
     })
   }
 

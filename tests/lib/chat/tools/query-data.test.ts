@@ -55,7 +55,26 @@ describe("date range filter is a half-open range on the raw column", () => {
 
   it("only the timestamp datasets declare a raw column", () => {
     const withRaw = Object.entries(DATASETS).filter(([, d]) => "dateRaw" in d).map(([n]) => n)
-    expect(withRaw.sort()).toEqual(["order_items", "order_modifiers", "orders", "ratings", "waste_log"])
+    expect(withRaw.sort()).toEqual(["decisions", "order_items", "order_modifiers", "orders", "ratings", "store_moves", "tvs", "waste_log"])
+  })
+})
+
+describe("store moves and checks", () => {
+  it("finds a move from either end of the store asked about", () => {
+    const sql = buildQuery({ dataset: "store_moves" } as never, { accountId: "acc", storeIds: ["glendale"], from: null, to: null })
+    expect(sql.sql).toContain('(mv."fromStoreId" IN (?) OR mv."toStoreId" IN (?))')
+    expect(sql.values).toEqual(["acc", "glendale", "glendale", 51])
+  })
+
+  it("finds the receiving store by the short name rows come back with", () => {
+    const sql = buildQuery({ dataset: "store_moves", filters: [{ column: "toStore", op: "eq", value: "Van Nuys" }] } as never, { accountId: "acc", storeIds: null, from: null, to: null })
+    expect(sql.sql).toContain('strpos(lower(d."name"::text), lower(?)) > 0')
+    expect(sql.values).toContain("Van Nuys")
+  })
+
+  it("never reads 0 minutes late off a check the app closed itself", () => {
+    expect(DATASETS.check_submissions.columns.lateMinutes.sql).toContain('WHEN c."autoClosed" THEN NULL')
+    expect(DATASETS.check_submissions.columns.result.sql).toContain("'missed'")
   })
 })
 

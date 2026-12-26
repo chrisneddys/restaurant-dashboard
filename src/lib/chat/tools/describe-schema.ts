@@ -230,7 +230,7 @@ const CATALOG: SchemaDomain[] = [
     summary: "Z-score deviation events and waste root-cause clustering.",
     tools: [
       { name: "getOpenAnomalies", useFor: "open z-score events (revenue, menu-item, ingredient, labor, refunds)" },
-      { name: "getAlerts", useFor: "the whole alert inbox across all five detectors — anomalies, ingredient price deltas, labour variance, quantity spikes, new products — plus whether delivery is muted" },
+      { name: "getAlerts", useFor: "the whole alert inbox — unusual sales, missed store checks, PIN problems, things crew are out of — plus whether delivery is muted" },
       { name: "getWasteRootCauses", useFor: "(store, ingredient) waste-residual cluster labels (theft_or_unrecorded, expiry_driven, etc.)" },
     ],
   },

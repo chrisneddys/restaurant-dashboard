@@ -16,6 +16,7 @@ import {
   alertSourceLabel,
   type AlertSegment,
 } from "@/lib/counter/alert-filters"
+import { alertCause, type AlertCause } from "@/lib/counter/alert-cause"
 import { isoDay, monthDay, rangeTitle } from "@/lib/counter/date-range"
 import { plural } from "@/lib/counter/format"
 import { shortDay } from "@/lib/counter/when"
@@ -184,6 +185,8 @@ export interface AlertsRow {
   closable: boolean
   /** `undefined` is the neutral grey `.mtag`; only OPEN is toned. */
   statusTone?: TagTone
+  /** The day, item or check it is about (the newest one, for a repeat). Null when it has no page. */
+  cause: AlertCause | null
 }
 
 export interface AlertsChart {
@@ -225,6 +228,8 @@ export interface PhoneAlertRow {
   /** The word inside the `.mtag`. */
   severityLabel?: string
   severityTone?: TagTone
+  /** See `AlertsRow.cause`. */
+  cause: AlertCause | null
 }
 
 export interface PhoneAlertList {
@@ -533,12 +538,16 @@ function buildFilters(
       disabled: bySeverity[s.id] === 0,
     })),
     /*
-     * N-R1: five toggles, always, each with the number of rows behind it.
+     * One toggle per kind that has alerts, each with the number behind it.
+     * Four kinds have never been raised (nothing in the app creates them), so
+     * a dead toggle for each only promised an alert that will not come. A kind
+     * that starts raising alerts shows up by itself. A pressed one stays, so a
+     * link that filters by it can be cleared.
      * `data.bySource` is the groupBy's own tally over the whole store scope —
      * not a count of the rows currently in the table, which would drop to zero
      * the moment a search narrowed the list and make every toggle look dead.
      */
-    sources: ALERT_SOURCES.map((s) => ({
+    sources: ALERT_SOURCES.filter((s) => data.bySource[s.id] > 0 || query.sources.includes(s.id)).map((s) => ({
       id: s.id,
       label: s.label,
       pressed: query.sources.length === 0 || query.sources.includes(s.id),
@@ -677,6 +686,7 @@ function buildRows(alerts: InboxAlert[], today: Date): AlertsRow[] {
         closable: newest.status === "OPEN",
         statusLabel: ALERT_STATUS_WORD[newest.status],
         statusTone: newest.status === "OPEN" ? "bad" : undefined,
+        cause: alertCause(newest),
       }
     })
 }
@@ -692,9 +702,6 @@ function buildChart(data: AlertInboxData, today: Date): AlertsChart {
     alt: "Alerts opened per day",
   }
 }
-
-/** The phone's six-row cap. Six `.mli`s is what fits above the fold. */
-const PHONE_ROWS = 6
 
 /**
  * The row a closed list carries when nothing has closed (N-R18).
@@ -713,32 +720,22 @@ const NOTHING_CLOSED: PhoneAlertRow = {
   ids: [],
   run: null,
   closable: false,
+  cause: null,
   title: `Nothing closed in the last ${ANOMALY_RELEVANCE_DAYS} days`,
   detail: "",
 }
 
 /**
- * What a phone list's head says now that its rows are conditions.
- *
- * Two different reductions happen between the alerts and the rows, and a
- * single "N of M" cannot tell them apart:
- *
- *   - the FOLD — 134 alerts are 16 conditions (see `buildRows`)
- *   - the CAP  — `PHONE_ROWS` draws six of them
- *
- * Before this, a fold read as a cap: ten dismissals of one condition became
- * one row under the words "1 of 10", which says "nine are hidden" when in
- * fact nothing is hidden and the nine are the same thing said again. So the
- * fold and the cap are named separately, and the cap only when it bit.
+ * What a phone list's head says: how many conditions, and how many alerts they
+ * fold when that is more (see `buildRows`). The page draws the first few and
+ * its "Show all" names the rest, so nothing here is about what is hidden.
  */
-function phoneListMeta(shownRows: number, conditions: number, alerts: number): string {
-  const capped = shownRows < conditions ? `${shownRows} of ${conditions}` : String(conditions)
-  return conditions < alerts ? `${capped} · ${plural(alerts, "alert")}` : capped
+function phoneListMeta(conditions: number, alerts: number): string {
+  return conditions < alerts ? `${conditions} · ${plural(alerts, "alert")}` : String(conditions)
 }
 
 function buildPhoneRows(alerts: InboxAlert[], today: Date): PhoneAlertRow[] {
   return buildRows(alerts, today)
-    .slice(0, PHONE_ROWS)
     .map((r) => ({
       key: r.key,
       id: r.id,
@@ -760,6 +757,7 @@ function buildPhoneRows(alerts: InboxAlert[], today: Date): PhoneAlertRow[] {
       severity: r.severity,
       severityLabel: alertSeverityLabel(r.severity),
       severityTone: alertSeverityTone(r.severity),
+      cause: r.cause,
     }))
 }
 
@@ -780,8 +778,8 @@ const RETRY = "alerts"
  * source toggles can carry counts that do not collapse the moment one of them
  * is pressed.
  *
- * The loaded window is `PAGE_SIZE` rows (100) ordered severity-first. At 87
- * live rows nothing is truncated; when it is, the strip's COUNTS stay exact —
+ * The loaded window is `PAGE_SIZE` rows, open ones first, then severity. When
+ * it is cut, the strip's COUNTS stay exact —
  * they come from the groupBy, not from this list — and the median becomes a
  * median over the loaded window, which is the honest limit of a paged read.
  *
@@ -887,7 +885,7 @@ export async function getAlertsSections(input: AlertsQuery = {}): Promise<Alerts
       const rows = buildPhoneRows(open, today)
       return {
         rows,
-        meta: phoneListMeta(rows.length, buildRows(open, today).length, open.length),
+        meta: phoneListMeta(rows.length, open.length),
         // The groupBy's tallies, not the loaded window: the window is 100 rows
         // shared with closed ones, and the phone's clear is server-scoped.
         clearable: { total: d.counts.open, critical: d.counts.critical },
@@ -946,12 +944,11 @@ export async function getAlertsSections(input: AlertsQuery = {}): Promise<Alerts
       const rows = buildPhoneRows(closed, today)
       const { one, many } = timeToClose(d.alerts).population
       if (rows.length === 0) return { rows: [NOTHING_CLOSED], meta: "none yet" }
-      const conditions = buildRows(closed, today).length
       return {
         rows,
         meta:
-          conditions < closed.length || rows.length < conditions
-            ? phoneListMeta(rows.length, conditions, closed.length)
+          rows.length < closed.length
+            ? phoneListMeta(rows.length, closed.length)
             : `${closed.length} ${closed.length === 1 ? one : many}`,
       }
     }),

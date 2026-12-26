@@ -34,6 +34,7 @@ import { billPrice, billQty, packWords } from "@/lib/counter/bill-line"
 import { plainUnits, unitWord } from "@/lib/counter/bill-units"
 import { plainName } from "@/lib/counter/plain-names"
 import { canonicalizeUnit } from "@/lib/unit-conversion"
+import { invoiceHref } from "@/lib/counter/links"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
@@ -736,6 +737,7 @@ function deliveriesOf(d: Loaded): IngredientDeliveries {
   return {
     rows: lines.map((l, i) => ({
       key: l.id,
+      href: invoiceHref(l.invoiceId),
       cells: {
         date: day(l.date, d.asOf),
         vendor: l.vendor,
@@ -753,6 +755,7 @@ function deliveriesOf(d: Loaded): IngredientDeliveries {
     // that would not convert is.
     phoneRows: lines.slice(0, PHONE_ROWS).map((l, i) => ({
       key: l.id,
+      href: invoiceHref(l.invoiceId),
       title: day(l.date, d.asOf),
       detail: `${l.vendor} · ${billed(l)}`,
       value: qtyText(i) ?? "—",

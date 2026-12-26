@@ -5,6 +5,7 @@ import "server-only"
 import { prisma } from "@/lib/prisma"
 import { getCachedSession, resolveStoreContext } from "./_shared"
 import { anomalyHorizon } from "@/lib/anomaly-window"
+import { readOpenAnomalies } from "@/lib/alerts/open-anomalies"
 import { pageSize } from "@/lib/paging"
 
 type AnomalyTarget = "REVENUE" | "MENU_ITEM" | "INGREDIENT" | "LABOR" | "REFUNDS"
@@ -52,27 +53,7 @@ export async function getOpenAnomalies(input: {
   const limit = pageSize(input.limit, 20)
   // Bounded to the relevance horizon — an anomaly from three months ago is not
   // "open", and fifty of them drown the ones that still matter.
-  const events = await prisma.anomalyEvent.findMany({
-    where: {
-      storeId: { in: storeIds },
-      status: "OPEN",
-      occurredOn: { gte: anomalyHorizon() },
-    },
-    orderBy: [{ occurredOn: "desc" }, { detectedAt: "desc" }],
-    take: limit,
-    select: {
-      id: true,
-      storeId: true,
-      target: true,
-      targetId: true,
-      occurredOn: true,
-      residual: true,
-      zScore: true,
-      method: true,
-      status: true,
-      detectedAt: true,
-    },
-  })
+  const events = (await readOpenAnomalies(prisma, { storeIds, since: anomalyHorizon() })).slice(0, limit)
 
   const isAggregate = storeIds.length > 1
   return {

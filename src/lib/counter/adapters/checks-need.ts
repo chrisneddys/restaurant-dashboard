@@ -1,3 +1,6 @@
+import { plural } from "@/lib/counter/format"
+import { reviewsHref } from "@/lib/counter/links"
+import { LOW_STARS, REVIEW_DAYS } from "@/lib/ratings/review-plain"
 import { prisma } from "@/lib/prisma"
 import { SCHEDULE_MARGIN_DAYS, unscheduledDays } from "@/lib/checks/closed-days"
 import { loadNotesToFix } from "@/lib/checks/history-more"
@@ -18,7 +21,8 @@ const names = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1
 export async function loadChecksNeeds(input: { accountId: string; storeId: string | null; now: Date }): Promise<OverviewNeed[]> {
   const today = todayLA(input.now)
   const store = { accountId: input.accountId, isActive: true, ...(input.storeId ? { id: input.storeId } : {}) }
-  const [stores, closures, shifts, notes] = await Promise.all([
+  const [stores, closures, shifts, notes, lowReviews] = await Promise.all([
+
     prisma.store.findMany({
       where: { ...store, lifecycleStage: { not: "pre_open" } },
       select: { id: true, name: true, checkPauses: { where: { resumedAt: null }, select: { pausedAt: true }, take: 1 } },
@@ -30,6 +34,15 @@ export async function loadChecksNeeds(input: { accountId: string; storeId: strin
       where: { store, date: { gte: dayToDb(addDays(today, -SCHEDULE_MARGIN_DAYS)), lte: dayToDb(addDays(today, ASK_DAYS + SCHEDULE_MARGIN_DAYS)) } },
     }),
     loadNotesToFix({ accountId: input.accountId, now: input.now }),
+    // The Reviews page's own window and its own "low", so its list is as long as this count.
+    prisma.otterRating.count({
+      where: {
+        store,
+        rating: { lte: LOW_STARS },
+        handledAt: null,
+        reviewedAt: { gte: new Date(input.now.getTime() - REVIEW_DAYS * 86_400_000), lt: input.now },
+      },
+    }),
   ])
   const out: OverviewNeed[] = []
 
@@ -59,6 +72,16 @@ export async function loadChecksNeeds(input: { accountId: string; storeId: strin
       what: `${mine.length} crew ${mine.length === 1 ? "note" : "notes"} to fix`,
       why: `Newest: “${mine[0].note.trim()}”, ${mine[0].by}, ${dayLabel(mine[0].day)}.`,
       action: { label: "See notes", href: "/dashboard/checks/history" },
+    })
+  }
+
+  if (lowReviews > 0) {
+    out.push({
+      key: "reviews",
+      tone: "warn",
+      what: `${plural(lowReviews, "low review")} not handled`,
+      why: `One or two stars, in the last ${REVIEW_DAYS} days.`,
+      action: { label: "Read them", href: reviewsHref({ storeId: input.storeId }) },
     })
   }
 

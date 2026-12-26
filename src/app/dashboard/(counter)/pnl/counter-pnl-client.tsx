@@ -20,6 +20,7 @@ import {
 import { PageTabs } from "@/components/counter/ui"
 import { storeViewTabs } from "@/lib/counter/nav"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
+import { liveParams } from "@/lib/counter/live-params"
 import {
   COMPARISONS,
   dayCount,
@@ -195,7 +196,7 @@ export function CounterPnlClient({
 
   const push = useCallback(
     (next: Parameters<typeof writeCounterParams>[1]) => {
-      const nextParams = writeCounterParams(params, next)
+      const nextParams = writeCounterParams(liveParams(params), next)
       const qs = nextParams.toString()
       startTransition(() => {
         router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false })

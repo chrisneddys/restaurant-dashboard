@@ -1,5 +1,6 @@
 import { shortStoreName } from "@/lib/checks/names"
 import { z } from "zod"
+import { isLow } from "@/lib/ratings/review-plain"
 import { BUSINESS_TIME_ZONE } from "@/lib/counter/business-date"
 import { parseOrderItems } from "@/lib/ratings/order-items"
 import {
@@ -75,6 +76,8 @@ type RatingsSummaryRow = {
   average: number | null
   /** Reviews at 1-2 stars. */
   lowCount: number
+  /** One and two star reviews nobody has marked handled. */
+  lowNotHandled: number
   /** Indexed 0..4 for 1..5 stars. */
   distribution: number[]
   /** Newest review INSIDE the range, or null when the range is empty. */
@@ -202,6 +205,7 @@ export const getRatings: ChatTool<typeof params, RatingsResult> = {
         reviewedAt: true,
         storeName: true,
         orderItemNames: true,
+        handledAt: true,
       },
       /*
        * WORST FIRST IN THE QUERY, not after a cap.
@@ -237,6 +241,7 @@ export const getRatings: ChatTool<typeof params, RatingsResult> = {
             reviewedAt: laDateOf(r.reviewedAt),
             storeName: shortStoreName(r.storeName),
             orderItems: parseOrderItems(r.orderItemNames),
+            handled: r.handledAt !== null,
           })),
       }
     }
@@ -271,7 +276,8 @@ export const getRatings: ChatTool<typeof params, RatingsResult> = {
       summary: {
         count: rows.length,
         average: mean(rows.map((r) => r.rating)),
-        lowCount: rows.filter((r) => r.rating <= 2).length,
+        lowCount: rows.filter(isLow).length,
+        lowNotHandled: rows.filter((r) => isLow(r) && r.handledAt === null).length,
         distribution,
         latestReviewAt: rows.length > 0 ? laDateOf(rows[0].reviewedAt) : null,
         latestReviewOnRecord: onRecord ? laDateOf(onRecord) : null,

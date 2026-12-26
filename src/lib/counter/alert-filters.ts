@@ -12,20 +12,8 @@ import type { AlertSeverity, AlertSource, AlertStatus } from "@/generated/prisma
  * client component and a server adapter can both import it. The two Prisma
  * enums are imported as TYPES only, which erases at compile time.
  *
- * ## Why all five sources are listed when only one of them has ever fired
- *
- * Measured on the live database 2026-08-26: `Alert` holds 87 rows and every
- * one of them is `ANOMALY_EVENT`. `PRICE_DELTA`, `HARRI_VARIANCE`,
- * `QUANTITY_SPIKE` and `NEW_PRODUCT` have zero rows each.
- *
- * Ruling N-R1: the page renders all five anyway, each carrying its LIVE count,
- * and a zero-count toggle is rendered disabled. Five is what the schema stores
- * and five is what the prototype draws; a filter row that silently showed one
- * toggle would tell a reader this product has one kind of alert, which is a
- * claim about the SYSTEM rather than about today's rows. A toggle that reads
- * `Price moves 0` says the true thing — the source exists and has raised
- * nothing — and a toggle that filters to nothing without saying so is worse
- * than either.
+ * Every source the schema stores is listed here for its words; the page draws
+ * a toggle only for the ones that have raised something (`buildFilters`).
  */
 
 interface AlertFilterOption<Id extends string> {
@@ -102,3 +90,6 @@ export const ALERT_STATUS_WORD: Record<AlertStatus, string> = {
 
 export const alertSourceLabel = (id: AlertSource): string =>
   ALERT_SOURCES.find((s) => s.id === id)?.label ?? id
+
+/** Rows a phone alert list draws before "Show all". Six is what fits above the fold. */
+export const PHONE_ALERT_ROWS = 6

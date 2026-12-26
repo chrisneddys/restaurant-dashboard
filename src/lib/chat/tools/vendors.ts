@@ -42,7 +42,7 @@ export const listVendorLeadTimes: ChatTool<
 > = {
   name: "listVendorLeadTimes",
   description:
-    "Returns the cached per-vendor median lead time in days, recomputed nightly from the gap between consecutive Invoice rows for each vendor. Use for 'which vendor is slowest?', 'how long does delivery take from X?', 'lead time for the cheese vendor'. For deeper signal (price volatility, monthly-total CV, composite reliability score) call getVendorReliability instead.",
+    "Returns how many days each vendor takes to deliver, as the owner typed it on the To order page. A vendor missing from it has no days typed yet. Use for 'which vendor is slowest?', 'how long does delivery take from X?', 'lead time for the cheese vendor'. For deeper signal (price volatility, monthly-total CV, composite reliability score) call getVendorReliability instead.",
   parameters: leadTimesParams,
   async execute(args, ctx) {
     const rows = await ctx.prisma.vendorLeadTime.findMany({

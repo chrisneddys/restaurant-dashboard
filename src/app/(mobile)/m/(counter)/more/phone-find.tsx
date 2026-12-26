@@ -24,7 +24,7 @@ export function PhoneFind({ children }: { children: ReactNode }) {
         autoComplete="off"
         value={typed}
         onChange={(e) => setTyped(e.target.value)}
-        placeholder="Find an invoice, vendor or person"
+        placeholder="Find an invoice, item, dish or person"
         aria-label="Find an invoice, vendor, item, person or order"
       />
       {state === "idle" ? (

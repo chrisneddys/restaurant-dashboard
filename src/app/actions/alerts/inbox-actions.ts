@@ -48,6 +48,8 @@ export interface InboxAlert {
    */
   acknowledgedAt: Date | null
   explanation: string | null
+  /** Source-specific facts; `alertCause` reads which check or crew page it is about. */
+  metadata?: unknown
 }
 
 export interface AlertInboxData {
@@ -100,7 +102,7 @@ export interface AlertInboxFilters {
   includeResolved?: boolean
 }
 
-const PAGE_SIZE = 100
+const PAGE_SIZE = 200
 
 const ALL_SOURCES: AlertSource[] = [
   "ANOMALY_EVENT",
@@ -119,6 +121,9 @@ function emptyBySource(): Record<AlertSource, number> {
 }
 
 const INBOX_ORDER = [
+  // Open ones first (the enum's own order), so closed alerts never push an open
+  // one off the page.
+  { status: "asc" as const },
   { severity: "desc" as const },
   { occurredOn: "desc" as const },
   { detectedAt: "desc" as const },
@@ -163,6 +168,7 @@ function readInbox(
         detectedAt: true,
         acknowledgedAt: true,
         explanation: true,
+        metadata: true,
       },
     }),
     /*

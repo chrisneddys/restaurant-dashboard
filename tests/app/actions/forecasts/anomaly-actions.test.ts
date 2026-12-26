@@ -15,6 +15,7 @@ vi.mock("@/lib/prisma", () => ({
       findUnique: vi.fn(),
       update: vi.fn(),
     },
+    alert: { findMany: vi.fn(async () => []) },
   },
 }))
 
@@ -80,7 +81,7 @@ describe("getOpenAnomalies", () => {
         occurredOn: { gte: expect.any(Date) },
       },
       orderBy: [{ occurredOn: "desc" }, { detectedAt: "desc" }],
-      take: 20,
+      take: expect.any(Number),
       select: expect.any(Object),
     })
   })

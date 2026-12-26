@@ -1,6 +1,6 @@
 "use client"
 
-import { useSurfaceHref } from "@/components/counter"
+import { useScopedHref } from "@/components/counter/shell/use-scoped-href"
 import {
   Answer,
   Freshness,
@@ -46,7 +46,7 @@ export function OverviewHero({
   range: DateRange
   onWeek: (range: DateRange) => void
 }) {
-  const href = useSurfaceHref()
+  const href = useScopedHref()
   const v = o.salesVs
   return (
     <>
@@ -121,7 +121,7 @@ const ofDollar = (v: number | null) => (v === null ? "—" : `${perDollar(v)} of
  * be read side by side before the page is narrowed to one.
  */
 export function OverviewStores({ o, day, onStore }: { o: OverviewPlain; /** The last day on screen, which each store's day opens on. */ day: string; onStore: (storeId: string) => void }) {
-  const href = useSurfaceHref()
+  const href = useScopedHref()
   if (o.stores.length === 0) return null
   return (
     <StoreCardGrid>
@@ -175,7 +175,7 @@ export function OverviewStores({ o, day, onStore }: { o: OverviewPlain; /** The 
 
 /** Needs you in a few groups, folded by default (owner, 2026-11-03), one button each. */
 export function OverviewNeeds({ o }: { o: OverviewPlain }) {
-  const href = useSurfaceHref()
+  const href = useScopedHref()
   return (
     <NeedsYou
       groups={o.needs.map((n) => ({

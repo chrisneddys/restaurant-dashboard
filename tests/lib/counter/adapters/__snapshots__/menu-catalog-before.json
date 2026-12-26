@@ -372,7 +372,7 @@
           "title": "1 add-on has no recipe",
           "body": "They went out 275 times and their food cost is not counted. 2 of them are free to the guest, but the food still costs you. Add Pickles 241. 1 more is the same as an add-on that has a recipe, with a stray space in the name.",
           "act": "Add recipes",
-          "href": "/dashboard/recipes"
+          "href": "/dashboard/menu/add-ons"
         },
         {
           "key": "items",

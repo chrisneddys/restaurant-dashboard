@@ -1,5 +1,6 @@
 import { noRecipeWords } from "@/lib/counter/page-words"
 import { listMappingProposals } from "@/app/actions/mapping-proposal-actions"
+import { linkedAddOnNames } from "@/lib/counter/adapters/linked-add-ons"
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
 import { count, money, pct } from "@/lib/counter/format"
@@ -253,14 +254,14 @@ async function loadCatalog(input: MenuCatalogInput): Promise<CatalogData> {
     }),
     prisma.otterSubItemMapping.findMany({
       where: { storeId: { in: storeIds } },
-      select: { otterSubItemName: true },
+      select: { otterSubItemName: true, skuId: true },
     }),
   ])
 
   return dataOfFold(
     fold,
     itemMaps.map((m) => m.otterItemName),
-    modMaps.map((m) => m.otterSubItemName),
+    await linkedAddOnNames(modMaps, fold.modifiers.map((m) => m.name)),
   )
 }
 
@@ -487,7 +488,7 @@ function gapsOf(data: CatalogData): CatalogGaps {
           ? ` ${count(variants.length)} more ${variants.length === 1 ? "is" : "are"} the same as an add-on that has a recipe, with a stray space in the name.`
           : ""),
       act: "Add recipes",
-      href: "/dashboard/recipes",
+      href: "/dashboard/menu/add-ons",
     })
   }
 

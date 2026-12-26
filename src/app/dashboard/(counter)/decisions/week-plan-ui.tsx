@@ -1,13 +1,15 @@
 "use client"
 
-import { useState, type CSSProperties } from "react"
+import { useState, type CSSProperties, type ReactNode } from "react"
 import { useSearchParams } from "next/navigation"
 import { useSurfaceHref } from "@/components/counter"
 import {
   Answer,
   BigNumber,
   BigNumbers,
+  Button,
   ButtonLink,
+  ButtonRow,
   Card,
   Fold,
   Freshness,
@@ -18,7 +20,8 @@ import {
   StoreCard,
   StoreCardGrid,
 } from "@/components/counter/ui"
-import type { PlanDay, PlanFigure, PlanTodo, PlanWeekKey, WeekPlan } from "@/lib/counter/week-plan"
+import type { PlanCallRef, PlanDay, PlanFigure, PlanTodo, PlanWeekKey, WeekPlan } from "@/lib/counter/week-plan"
+import { useDecide } from "./use-decide"
 
 /**
  * The Week ahead as a plan, shared by the desk and the phone (mock
@@ -304,12 +307,33 @@ function Figure({ label, f }: { label: string; f: PlanFigure }) {
 function Todo({ t, href }: { t: PlanTodo; href: (p: string) => string }) {
   return (
     <NeedsYouItem what={t.what} why={t.why} bad={t.bad}>
-      {t.action ? (
+      {t.decide ? (
+        <Decide of={t.decide} what={t.what}>
+          {t.action ? <ButtonLink href={href(t.action.href)}>{t.action.label}</ButtonLink> : null}
+        </Decide>
+      ) : t.action ? (
         <ButtonLink href={href(t.action.href)} variant="plain">
           {t.action.label}
         </ButtonLink>
       ) : null}
     </NeedsYouItem>
+  )
+}
+
+/** Done or Skip on an idea, beside the button that opens it. Either takes it off the plan. */
+function Decide({ of, what, children }: { of: PlanCallRef; what: string; children: ReactNode }) {
+  const { record, stateOf, busy, failed } = useDecide(of)
+  return (
+    <ButtonRow>
+      {children}
+      <Button state={stateOf("commit")} doneLabel="Done" disabled={busy} aria-label={`Done: ${what}`} onClick={() => record("commit")}>
+        Done
+      </Button>
+      <Button variant="quiet" state={stateOf("dismiss")} doneLabel="Skipped" disabled={busy} aria-label={`Skip: ${what}`} onClick={() => record("dismiss")}>
+        Skip
+      </Button>
+      {failed ? <span role="alert">Couldn&apos;t save. Try again.</span> : null}
+    </ButtonRow>
   )
 }
 

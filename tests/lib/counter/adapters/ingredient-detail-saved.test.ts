@@ -97,9 +97,9 @@ const SKU_LINES = [
   { vendor: "Restaurant Depot", sku: null, product: "HALAL GROUND BEEF", n: 2, pack: null, unit_size: null, uom: null, last_px: null, line_unit: "LB", last_seen: null },
 ]
 const DELIVERIES = [
-  { id: "li_3", d: new Date("2026-08-24T00:00:00Z"), vendor: "Premier Meats", qty: 2, unit: "CS", ext: 352.8 },
-  { id: "li_2", d: new Date("2026-08-20T00:00:00Z"), vendor: "Premier Meats & Crystal Bay", qty: -1, unit: "CS", ext: -176.4 },
-  { id: "li_1", d: new Date("2025-12-30T00:00:00Z"), vendor: "Restaurant Depot", qty: 3, unit: "BAG", ext: 61.5 },
+  { id: "li_3", inv: "inv_3", d: new Date("2026-08-24T00:00:00Z"), vendor: "Premier Meats", qty: 2, unit: "CS", ext: 352.8 },
+  { id: "li_2", inv: "inv_2", d: new Date("2026-08-20T00:00:00Z"), vendor: "Premier Meats & Crystal Bay", qty: -1, unit: "CS", ext: -176.4 },
+  { id: "li_1", inv: "inv_1", d: new Date("2025-12-30T00:00:00Z"), vendor: "Restaurant Depot", qty: 3, unit: "BAG", ext: 61.5 },
 ]
 const MATCHES = [
   { vendorName: "Premier Meats", sku: "0014046-01", conversionFactor: 40, fromUnit: "CS", toUnit: "lb", confirmedAt: new Date("2026-05-01T00:00:00Z") },

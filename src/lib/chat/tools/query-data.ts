@@ -56,6 +56,8 @@ interface Dataset {
   always?: string
   /** Store id expression for `storeIds`, when the dataset has stores. */
   store?: string
+  /** The same when a row belongs to two stores: either one matches. */
+  stores?: string[]
   /** Day expression for `dateRange`. */
   date?: string
   /**
@@ -238,6 +240,7 @@ export const DATASETS = {
       reviewId: { sql: `r."id"`, type: "text", about: "internal id" },
       review: { sql: `r."reviewText"`, type: "text", about: "what the guest wrote" },
       items: { sql: `r."orderItemNames"`, type: "text", about: "items on the order" },
+      handled: { sql: `(r."handledAt" IS NOT NULL)`, type: "bool", about: "true once someone marked it handled" },
     },
     record: "reviewId",
     list: ["store", "day", "platform", "stars", "review", "items"],
@@ -278,7 +281,7 @@ export const DATASETS = {
     list: ["store", "day", "person", "position", "alert", "minutesOff"],
   },
   check_submissions: {
-    about: "Store cleaning checks as submitted by the crew.",
+    about: "Store cleaning checks on record, sent by the crew or closed by the app when time ran out.",
     from: `"CheckSubmission" c JOIN "Store" s ON s."id" = c."storeId"`,
     account: `s."accountId"`,
     store: `c."storeId"`,
@@ -288,10 +291,16 @@ export const DATASETS = {
       ...dayCols(`c."businessDate"`),
       check: { sql: `c."kind"::text`, type: "text", about: "MORNING, TRANSITION, EVENING" },
       crew: { sql: shortName(`split_part(c."crewName", ' ', 1)`, `nullif(split_part(c."crewName", ' ', 2), '')`), type: "text", about: "who submitted" },
-      lateMinutes: { sql: `c."lateMinutes"`, type: "number", about: "minutes past due, 0 if on time" },
+      // The app closes a check nobody sent and stores 0 minutes late on it, which is not "on time".
+      result: {
+        sql: `CASE WHEN NOT c."autoClosed" THEN CASE WHEN c."lateMinutes" > 0 THEN 'late' ELSE 'on time' END WHEN coalesce(c."crewName", '') = '' THEN 'missed' ELSE 'partly done' END`,
+        type: "text",
+        about: "on time, late, partly done or missed",
+      },
+      lateMinutes: { sql: `CASE WHEN c."autoClosed" THEN NULL ELSE c."lateMinutes" END`, type: "number", about: "minutes past due when sent, 0 if on time, null if never sent" },
       flagged: { sql: `c."flaggedCount"`, type: "number", about: "items flagged" },
     },
-    list: ["store", "day", "check", "crew", "lateMinutes", "flagged"],
+    list: ["store", "day", "check", "crew", "result", "lateMinutes", "flagged"],
   },
   waste_log: {
     about: "Waste, theft, returns and other stock written off, as logged on the phone.",
@@ -310,6 +319,57 @@ export const DATASETS = {
       note: { sql: `ad."note"`, type: "text", about: "note" },
     },
     list: ["store", "day", "ingredient", "quantity", "unit", "reason"],
+  },
+  store_moves: {
+    about: "Stock one store sent another.",
+    from: `"StockTransfer" mv JOIN "Store" s ON s."id" = mv."fromStoreId" JOIN "Store" d ON d."id" = mv."toStoreId" JOIN "CanonicalIngredient" ci ON ci."id" = mv."canonicalIngredientId"`,
+    account: `s."accountId"`,
+    // Either end: a move into the store asked about is that store's too.
+    stores: [`mv."fromStoreId"`, `mv."toStoreId"`],
+    date: `(mv."occurredAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Los_Angeles')::date`,
+    dateRaw: { col: `mv."occurredAt"`, tz: "America/Los_Angeles" },
+    columns: {
+      store: STORE,
+      ...dayCols(`(mv."occurredAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Los_Angeles')`),
+      toStore: { sql: `d."name"`, type: "text", about: "the store that got it (store is the one that sent it)" },
+      ingredient: { sql: `ci."name"`, type: "text", about: "ingredient" },
+      quantity: { sql: `mv."qty"`, type: "number", about: "in `unit`" },
+      unit: { sql: `ci."recipeUnit"`, type: "text", about: "what quantity is counted in" },
+    },
+    list: ["store", "toStore", "day", "ingredient", "quantity", "unit"],
+  },
+  tvs: {
+    about: "The menu TVs: which store each is in and what it plays. Not whether it is on right now. Leave dateRange out: a date only narrows to TVs connected then.",
+    from: `"Screen" sc JOIN "Store" s ON s."id" = sc."storeId" LEFT JOIN "ScreenPlaylist" pl ON pl."id" = sc."playlistId"`,
+    account: `sc."accountId"`,
+    store: `sc."storeId"`,
+    date: `(sc."pairedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Los_Angeles')::date`,
+    dateRaw: { col: `sc."pairedAt"`, tz: "America/Los_Angeles" },
+    columns: {
+      store: STORE,
+      ...dayCols(`(sc."pairedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Los_Angeles')`),
+      tv: { sql: `sc."name"`, type: "text", about: "the TV's name; day is when it was connected" },
+      plays: { sql: `pl."name"`, type: "text", about: "what it plays the rest of the day, null if nothing is set" },
+      atSetTimes: { sql: `(SELECT string_agg(DISTINCT tp."name", ', ') FROM "ScreenTime" st JOIN "ScreenPlaylist" tp ON tp."id" = st."playlistId" WHERE st."screenId" = sc."id")`, type: "text", about: "what else it plays, at the times set for it; null if none" },
+    },
+    list: ["store", "tv", "plays", "atSetTimes"],
+  },
+  decisions: {
+    about: "Ideas from the Week ahead page someone marked done or skipped.",
+    from: `"DecisionLog" dl JOIN "Store" s ON s."id" = dl."storeId"`,
+    account: `s."accountId"`,
+    store: `dl."storeId"`,
+    date: `(dl."decidedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Los_Angeles')::date`,
+    dateRaw: { col: `dl."decidedAt"`, tz: "America/Los_Angeles" },
+    columns: {
+      store: STORE,
+      ...dayCols(`(dl."decidedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Los_Angeles')`),
+      idea: { sql: `dl."opportunityTitle"`, type: "text", about: "what was suggested" },
+      decided: { sql: `CASE dl."state"::text WHEN 'COMMITTED' THEN 'done' ELSE 'skipped' END`, type: "text", about: "done or skipped" },
+      why: { sql: `dl."dismissReason"`, type: "text", about: "why it was skipped" },
+      promised: { sql: `dl."predictedImpactUsdPerWeek"`, type: "number", money: true, about: "$ a week it was said to be worth" },
+    },
+    list: ["store", "day", "idea", "decided", "why"],
   },
 } satisfies Record<string, Dataset>
 
@@ -465,7 +525,7 @@ function filterSql(ds: Dataset, f: z.infer<typeof params>["filters"] extends (in
   const c = col(ds, f.column)
   const expr = Prisma.raw(c.sql)
   // Rows come back with the short store name, so either spelling has to find the store.
-  if (c === STORE && f.value !== undefined && ["eq", "neq", "in", "contains"].includes(f.op)) {
+  if ((c === STORE || f.column === "toStore") && f.value !== undefined && ["eq", "neq", "in", "contains"].includes(f.op)) {
     const names = [f.value].flat()
     if (names.length === 0) throw new Error(`filter on ${f.column} with in needs values`)
     const any = Prisma.join(
@@ -561,6 +621,10 @@ export function buildQuery(
   if (scope.from && scope.to && ds.date) {
     where.push(dateRangeSql(ds, scope.from, scope.to))
   }
+  if (scope.storeIds && ds.stores) {
+    const ids = Prisma.join(scope.storeIds)
+    where.push(Prisma.sql`(${Prisma.join(ds.stores.map((c) => Prisma.sql`${Prisma.raw(c)} IN (${ids})`), " OR ")})`)
+  }
   for (const f of args.filters ?? []) where.push(filterSql(ds, f))
 
   const order: Prisma.Sql[] = []
@@ -617,9 +681,9 @@ async function inAppWords(
   ctx: ChatToolContext,
 ): Promise<Array<Record<string, QueryValue>>> {
   const tidy = (r: Record<string, QueryValue>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, plain(v)]))
-  if (dataset !== "waste_log" && dataset !== "invoice_lines") return rows.map(tidy)
+  if (dataset !== "waste_log" && dataset !== "store_moves" && dataset !== "invoice_lines") return rows.map(tidy)
   const names = [...new Set(rows.flatMap((r) => (typeof r.ingredient === "string" ? [r.ingredient] : [])))]
-  const measured = dataset === "waste_log" && names.length > 0 && rows.some((r) => typeof r.unit === "string")
+  const measured = dataset !== "invoice_lines" && names.length > 0 && rows.some((r) => typeof r.unit === "string")
   const [items, unitOf] = measured
     ? await Promise.all([
         ctx.prisma.canonicalIngredient.findMany({
@@ -704,7 +768,7 @@ export const queryData: ChatTool<typeof params, QueryDataResult> = {
     })
 
     const limit = Math.min(args.limit ?? 50, MAX_ROWS)
-    const rows = raw.slice(0, limit).map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === "store" && typeof v === "string" ? shortStoreName(v) : k.includes("quantity") ? (v as QueryValue) : plain(v)])))
+    const rows = raw.slice(0, limit).map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, (k === "store" || k === "toStore") && typeof v === "string" ? shortStoreName(v) : k.includes("quantity") ? (v as QueryValue) : plain(v)])))
     return {
       dataset: args.dataset,
       rows: await inAppWords(rows, args.dataset, ctx),

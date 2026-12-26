@@ -83,14 +83,14 @@ describe("getAlertsSections", () => {
   })
 
   /* N-R1 */
-  it("renders all six source toggles, each carrying its live count", async () => {
+  it("offers a toggle only for a kind that has raised something", async () => {
     const s = await getAlertsSections({ today: TODAY })
     const togs = dataOf(s.filters)!.sources
-    expect(togs).toHaveLength(6)
-    expect(togs.find((t) => t.id === "PRICE_DELTA")).toMatchObject({ count: 0, disabled: true })
+    expect(togs).toHaveLength(1)
     expect(togs.find((t) => t.id === "ANOMALY_EVENT")).toMatchObject({ count: 87, disabled: false })
-    // Five of the six have never fired.
-    expect(togs.filter((t) => t.disabled)).toHaveLength(5)
+    // One the address already filters by stays, so it can be taken off.
+    const picked = await getAlertsSections({ today: TODAY, sources: ["PRICE_DELTA"] })
+    expect(dataOf(picked.filters)!.sources.map((t) => t.id)).toEqual(["ANOMALY_EVENT", "PRICE_DELTA"])
   })
 
   /*
@@ -195,9 +195,9 @@ describe("getAlertsSections", () => {
     const s = await getAlertsSections({ today: TODAY })
     expect(s.phoneClosed.status).toBe("ready")
     const list = dataOf(s.phoneClosed)!
-    // Ten dismissals in the fixture, six rows to a phone list.
-    expect(list.rows).toHaveLength(6)
-    expect(list.meta).toBe("6 of 10")
+    // All ten; the page draws six and offers "Show all".
+    expect(list.rows).toHaveLength(10)
+    expect(list.meta).toBe("10 dismissed alerts")
     expect(list.rows.every((r) => r.severityLabel !== undefined)).toBe(true)
   })
 

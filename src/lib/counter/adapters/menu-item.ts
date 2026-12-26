@@ -1,3 +1,4 @@
+import { linkedAddOnNames } from "@/lib/counter/adapters/linked-add-ons"
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
 import { count, money, pct, plural } from "@/lib/counter/format"
@@ -265,20 +266,17 @@ async function loadItem(input: MenuItemInput): Promise<ItemData | null> {
       select: { recipeId: true },
     }),
     modifierRows.length === 0
-      ? Promise.resolve([] as { otterSubItemName: string }[])
+      ? Promise.resolve([] as { otterSubItemName: string; skuId: string }[])
       : prisma.otterSubItemMapping.findMany({
-          where: {
-            storeId: { in: storeIds },
-            otterSubItemName: { in: modifierRows.map((m) => m.name) },
-          },
-          select: { otterSubItemName: true },
+          where: { storeId: { in: storeIds } },
+          select: { otterSubItemName: true, skuId: true },
         }),
     recipesP,
     feeGroupsP,
   ])
   const econ = economics.items.get(name) ?? null
   const discount = economics.discounts.get(name) ?? null
-  const mappedModifiers = new Set(mappedModifierRows.map((m) => m.otterSubItemName))
+  const mappedModifiers = new Set(await linkedAddOnNames(mappedModifierRows, modifierRows.map((m) => m.name)))
 
   // Channels the map does not name are LEFT OUT, not folded into house — the
   // rule `channel-mix.ts` states: folding a marketplace into the house channel

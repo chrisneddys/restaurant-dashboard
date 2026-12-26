@@ -18,6 +18,8 @@ import {
   type OrderStore,
 } from "@/lib/counter/inventory-home"
 import { NO_VENDOR } from "@/lib/counter/draft-orders"
+import { vendorHref } from "@/lib/counter/links"
+import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { qtyWords } from "@/lib/counter/inventory-plain"
 import { listWords } from "@/lib/counter/bought-vs-sold-words"
 import { markOrderSent } from "@/lib/counter/actions/sent-orders"
@@ -259,7 +261,7 @@ function OneStore({ board, store, overNames, onWay, list, onChange }: { board: O
         return (
           <Rise key={v.vendor} i={vi} className="ih-card">
             <div className="ih-vhead">
-              <span className="ih-vhead__name"><b>{v.vendor}</b>{d !== null ? <span className="ih-body">&nbsp;·&nbsp;{usd(d)}</span> : null}</span>
+              <span className="ih-vhead__name"><b>{v.vendor === NO_VENDOR ? v.vendor : <Link className="ct-namelink" href={to(vendorHref(normalizeVendorName(v.vendor)))}>{v.vendor}</Link>}</b>{d !== null ? <span className="ih-body">&nbsp;·&nbsp;{usd(d)}</span> : null}</span>
               <Status tone={when.urgent ? "bad" : "warn"}>{when.words}</Status>
             </div>
             {v.vendor === NO_VENDOR ? null : <VendorDays key={list} v={v} onSaved={() => redrafted(v)} />}

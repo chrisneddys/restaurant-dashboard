@@ -1,5 +1,7 @@
+import type { OpportunityType } from "@/generated/prisma/client"
 import { clock, hourWord } from "@/lib/counter/when"
 import type { MorningFigure } from "@/lib/counter/today-forecast"
+import { pageAtHref } from "@/lib/counter/links"
 import { count, money, moneyCompact } from "@/lib/counter/format"
 import { parseDayKey, weekDayKeys, weekLabel } from "@/lib/counter/week-window"
 
@@ -92,6 +94,19 @@ export interface PlanCallInput {
   why: string
   act?: string
   href?: string
+  /** What Done and Skip save. */
+  ref?: PlanCallRef
+}
+
+/** The idea as its generator wrote it: what a decision is saved under. */
+export interface PlanCallRef {
+  storeId: string
+  type: OpportunityType
+  title: string
+  asOf: string
+  impactUsdPerWeek: number
+  p10: number | null
+  p90: number | null
 }
 
 export interface WeekPlanInput {
@@ -149,6 +164,8 @@ export interface PlanTodo {
   due: string | null
   action: { label: string; href: string } | null
   bad: boolean
+  /** An idea to answer with Done or Skip. Orders and schedules clear themselves. */
+  decide?: PlanCallRef
 }
 
 interface PlanHourBar {
@@ -450,6 +467,7 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
     due: null,
     action: c.href && c.act ? { label: c.act, href: c.href } : null,
     bad: false,
+    ...(c.ref ? { decide: c.ref } : {}),
   }))
 
   const buildWeek = (key: PlanWeekKey, keys: string[]): PlanWeek => {
@@ -482,7 +500,7 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
               ? `No shifts are posted for ${key === "this" ? "the rest of this week" : "next week"}, so its hours can't be checked`
               : `No shifts are posted for ${listWords(unposted.map(weekdayOf))}, so those days can't be checked`,
           due: unposted[0],
-          action: { label: "See labor", href: "/dashboard/labor" },
+          action: { label: "See labor", href: pageAtHref("/dashboard/labor", { storeId: s.id, from: keys[0], to: keys[keys.length - 1] }) },
           bad: false,
         })
       }
@@ -498,7 +516,7 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
             ? `Short between ${hourWord(d.worst.startHour)} and ${hourWord(d.worst.endHour)}. ${hrs(d.scheduled)} h posted, the forecast needs about ${hrs(d.needed ?? 0)} h`
             : `${hrs(d.scheduled)} h posted, the forecast needs about ${hrs(d.needed ?? 0)} h`,
           due: k,
-          action: { label: "See labor", href: "/dashboard/labor" },
+          action: { label: "See labor", href: pageAtHref("/dashboard/labor", { storeId: s.id, from: keys[0], to: keys[keys.length - 1] }) },
           bad: true,
         })
       }

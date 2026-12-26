@@ -1,3 +1,4 @@
+import { alertCause } from "@/lib/counter/alert-cause"
 import { cache } from "react"
 import { getStores } from "@/app/actions/store/crud-actions"
 import { getInvoiceSummary } from "@/app/actions/invoice-actions"
@@ -1117,7 +1118,12 @@ function buildQueue(
     body: string | null
     explanation: string | null
     occurredOn: Date
+    storeId: string
     storeName: string
+    source?: string
+    target: string
+    targetId?: string | null
+    metadata?: unknown
   }>,
   today: Date,
   lead: SplhLead | null,
@@ -1129,6 +1135,7 @@ function buildQueue(
       0,
       Math.round((businessQueryDate(today).getTime() - a.occurredOn.getTime()) / 86_400_000),
     )
+    const cause = alertCause(a)
     return {
       key: a.id,
       tone: TONE_FOR_SEVERITY[a.severity] ?? "warn",
@@ -1136,14 +1143,10 @@ function buildQueue(
       unit: days === 0 ? undefined : days === 1 ? "day open" : "days open",
       title: a.title,
       body: a.explanation ?? a.body ?? `${a.storeName} · ${a.severity.toLowerCase()}`,
-      // The prototype gives each item its own destination (an invoice, six
-      // recipes, the menu). `getAlertInbox` publishes no destination per
-      // alert, and guessing one from the title would be a button that opens
-      // the wrong page. What every alert DOES have is the inbox it came from,
-      // and `/dashboard/alerts` is a route this app serves — one honest
-      // destination rather than three invented ones.
-      href: "/dashboard/alerts",
-      actLabel: "Open alerts",
+      // The day, item or check it is about; the alerts page only for a kind
+      // with no page of its own.
+      href: cause?.href ?? "/dashboard/alerts",
+      actLabel: cause?.label ?? "Open alerts",
     }
   }
 

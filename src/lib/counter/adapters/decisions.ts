@@ -1770,6 +1770,7 @@ function buildPlanFrom(
       why: firstSentence(c.why),
       act: c.act,
       href: c.href,
+      ref: c.ref,
     })),
     accuracy: insideOf(view),
     menu,

@@ -85,8 +85,15 @@ describe("buildOverviewPlain", () => {
       "5 menu items sold far above or below normal",
       "2 days with unusual sales",
     ])
-    expect(o.needs[2].action).toEqual({ label: "Review items", href: "/dashboard/alerts" })
+    expect(o.needs[2].action).toEqual({ label: "Review items", href: "/dashboard/alerts?tab=alerts&src=ANOMALY_EVENT" })
     expect(o.needs[2].why).toBeNull()
+  })
+
+  it("opens the day itself when one alert is all there is", () => {
+    const o = buildOverviewPlain(
+      input({ alerts: { rows: [{ target: "REVENUE", storeId: "holly", source: "ANOMALY_EVENT", occurredOn: new Date("2026-12-24") }], open: 1 } }),
+    )
+    expect(o.needs.at(-1)!.action).toEqual({ label: "Open the day", href: "/dashboard/stores/holly/day?date=2026-12-24" })
   })
 
   it("says no store sold less when one was flat, never that every store sold more", () => {

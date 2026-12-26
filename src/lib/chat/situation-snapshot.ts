@@ -8,6 +8,7 @@
 // long enough that repeat turns don't pile DB load.
 
 import { shortStoreName } from "@/lib/checks/names"
+import { readOpenAnomalies } from "@/lib/alerts/open-anomalies"
 import { prisma } from "@/lib/prisma"
 import { getAccountStores } from "@/lib/account-stores"
 import { businessQueryDate } from "@/lib/counter/business-date"
@@ -71,13 +72,7 @@ export async function buildSituationSnapshot(accountId: string, now: Date = new 
         tpOrderCount: true,
       },
     }),
-    prisma.anomalyEvent.count({
-      where: {
-        storeId: { in: storeIds },
-        status: "OPEN",
-        occurredOn: { gte: sevenDaysAgo },
-      },
-    }),
+    readOpenAnomalies(prisma, { storeIds, since: sevenDaysAgo }).then((rows) => rows.length),
     prisma.forecastDailyRevenue.findFirst({
       where: { storeId: { in: storeIds } },
       orderBy: { generatedAt: "desc" },

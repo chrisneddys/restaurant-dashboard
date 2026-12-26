@@ -1382,11 +1382,11 @@ export function buildNeedsYou(
       // The prototype's `act: 'Map the modifier'` — and where it goes, which
       // the prototype leaves to a global `data-goto` delegate we do not have.
       // The two destinations are genuinely different pages: an unmapped ITEM
-      // is given a recipe in the catalogue, an unmapped MODIFIER is mapped
-      // against an ingredient. Sending both to one of them would be a button
+      // is given a recipe in the catalogue, an unmapped MODIFIER gets one on
+      // the Add-ons page. Sending both to one of them would be a button
       // that lands the reader somewhere they cannot do the thing it named.
       act: l.modifier ? "Link the add-on" : "Give it a recipe",
-      href: l.modifier ? "/dashboard/ingredients" : "/dashboard/menu/catalog",
+      href: l.modifier ? "/dashboard/menu/add-ons" : "/dashboard/menu/catalog",
       body:
         `${l.name} is on this order and ${l.reason}, so every order with it ` +
         `shows more left than there really was. ` +

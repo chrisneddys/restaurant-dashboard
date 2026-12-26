@@ -164,6 +164,8 @@ display:grid;grid-template-columns:212px 1fr;
 .screen{display:grid;gap:14px;align-content:start;min-width:0}
 .screen[hidden]{display:none}
 .pagehead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+/* The name of a thing that has its own page. */
+.ct-namelink{color:inherit;text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
 .pagehead h2{font-family:var(--display);margin:0;font-size:var(--t-xl);font-weight:700;letter-spacing:-.03em;line-height:1.1}
 .pagehead .sub{margin:3px 0 0;font-size:var(--t-cap);color:var(--ink-3)}
 .seg{display:flex;gap:2px;padding:2px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--sunk)}

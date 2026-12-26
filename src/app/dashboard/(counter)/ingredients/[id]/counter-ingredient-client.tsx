@@ -19,6 +19,7 @@ import {
 import { BigNumber, BigNumbers, PageTabs } from "@/components/counter/ui"
 import { ingredientPhoto } from "@/lib/counter/ingredient-photos"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
+import { liveParams } from "@/lib/counter/live-params"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { IngredientCost, IngredientSections } from "@/lib/counter/adapters/ingredient"
 import { saveIngredientCost } from "@/lib/counter/actions/ingredient"
@@ -238,7 +239,7 @@ export function CounterIngredientClient({
 
   const push = useCallback(
     (next: Parameters<typeof writeCounterParams>[1]) => {
-      const qs = writeCounterParams(params, next).toString()
+      const qs = writeCounterParams(liveParams(params), next).toString()
       startTransition(() => {
         router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
       })

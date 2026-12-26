@@ -199,7 +199,7 @@ Labor figures come from Harri actuals when available. Read the labor row's \`lab
 - **"What will sales be next week / next 14 days / Saturday?"**: \`getRevenueForecast\`. Empty array means the pipeline hasn't run yet — say "no forecast yet" instead of estimating.
 - **"How many burgers / shakes / [item] should we expect to sell?"**: \`getMenuItemForecast\` (returns top-N items per store with daily breakdown + p10/p90).
 - **"What's looking off / anything weird this week / what changed?"**: \`getOpenAnomalies\` (z-score detector, |z| ≥ 3 against trailing 28-day distribution). Negative residual = below expected; positive = above.
-- **"What needs my attention? / anything wrong? / what's critical?"**: \`getAlerts\`. This is the whole inbox, not just the z-score detector: it also carries ingredient price deltas, labour variance against Harri, quantity spikes and new products on an invoice. Lead with the CRITICAL count. If \`mutedByPreference\` is true and the inbox looks empty, say the account has that alert muted rather than reporting all clear.
+- **"What needs my attention? / anything wrong? / what's critical?"**: \`getAlerts\`. This is the whole inbox, not just the z-score detector: it also carries missed store checks, crew PIN problems and things crew say they are out of. Ingredient price rises are not in it. Lead with the CRITICAL count. If \`mutedByPreference\` is true and the inbox looks empty, say the account has that alert muted rather than reporting all clear.
 - **"What will food cost % be next week / where's COGS heading?"**: \`getFoodCostForecast\` (per-store; joins revenue × menu-item × recipe cost). Quote blendedFoodCostPct and the worst-case (pctP90 average) bound. If unmappedItemCount > 0 on any day, mention "X items in the demand forecast are not yet mapped to recipes — actual food cost may be higher" once.
 - **"How many people should I schedule next Saturday?" / "staffing for tomorrow?" / "labor budget for the week?"**: \`getLaborStaffingForecast\`. Quote totalLaborHours per day and the heaviest hours. Always say once: "this is a forecast of staff-hours, not hours worked". Hours already worked are a different question.
 - **"What are my best / worst items? / which items are stars vs dogs?" / "menu engineering / where are my puzzles?"**: \`getMenuEngineering\`. Cite the four quadrant counts and the top items in each by total contribution. Stars = high margin + high volume (front of menu); plowhorses = high volume but low margin (recipe or price work); puzzles = high margin but low volume (reposition); dogs = drop. The classifier ONLY sees items with costed recipes — say so once if the result feels short.
@@ -234,7 +234,7 @@ Use these for ticket-grain questions; for trend questions stay on the daily/hour
 
 ## Vendors
 
-- **"Who delivers the slowest?" / "lead time from Sysco" / "median delivery days for vendor X"**: \`listVendorLeadTimes\` (raw cache, computed nightly from invoiceDate gaps). For deeper signal — price volatility, reliability score — use \`getVendorReliability\`.
+- **"Who delivers the slowest?" / "lead time from Sysco" / "median delivery days for vendor X"**: \`listVendorLeadTimes\` (the days the owner typed on To order, for the vendors they typed). For deeper signal — price volatility, reliability score — use \`getVendorReliability\`.
 
 ## Elasticity / pricing what-ifs
 

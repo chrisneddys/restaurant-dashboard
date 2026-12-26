@@ -32,7 +32,7 @@
     "floor": 0.75
   },
   "chat-tool-choice": {
-    "sha256": "ab5cb0229e712db9",
+    "sha256": "23d6cd5fcfa4df31",
     "model": "gpt-5.4-mini",
     "evaluatedAt": "2026-11-03",
     "cases": 22,
@@ -41,6 +41,6 @@
     "costUsd": 0,
     "floor": 0.75,
     "pendingReEval": true,
-    "pendingReason": "The routing prompt, tool list and tool descriptions changed on 2026-12-22 (open-record line, newest-invoice route, getPerson, findRecord, fileReturn limits), on top of PR #414. The live eval needs an OPENAI_API_KEY and has not been run. Numbers are zeroed rather than carried over: the old scorecard graded a prompt that no longer ships. Run `npm run eval:llm -- --feature chat-tool-choice --record`."
+    "pendingReason": "The routing prompt, tool list and tool descriptions changed on 2026-12-22 (open-record line, newest-invoice route, getPerson, findRecord, fileReturn limits), on top of PR #414, and on 2026-12-25 (queryData gained store_moves, tvs and decisions, a check's result and a review's handled; getAlerts, listVendorLeadTimes and their guide lines now describe what those lists really hold). The live eval needs an OPENAI_API_KEY and has not been run. Numbers are zeroed rather than carried over: the old scorecard graded a prompt that no longer ships. Run `npm run eval:llm -- --feature chat-tool-choice --record`."
   }
 }

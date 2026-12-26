@@ -1,3 +1,4 @@
+import { linkedAddOnNames } from "@/lib/counter/adapters/linked-add-ons"
 import { prisma } from "@/lib/prisma"
 import { getItemEconomics, menuMargin, type ItemEconomics, type MenuMargin } from "@/lib/counter/item-economics"
 import { batchRecipeCosts } from "@/lib/recipe-cost"
@@ -44,8 +45,9 @@ import {
  * 1: the first saved Menu hub reads (counts, before, add-ons).
  * 2: the scheme moved to `saved-range-read.ts`, with nested tagged reads
  *    versioned too; a v1 entry may hold a discount share from before a write.
+ * 3: an add-on with a recipe under another spelling counts as having one.
  */
-export const MENU_HUB_SHAPE = 2
+export const MENU_HUB_SHAPE = 3
 
 /** Ten minutes: the backstop for an unseen write to a range that includes today. */
 export const MENU_HUB_OPEN_TTL = SAVED_OPEN_TTL
@@ -120,7 +122,7 @@ export async function loadMenuNow(
     }),
     prisma.otterSubItemMapping.findMany({
       where: { storeId: { in: storeIds } },
-      select: { otterSubItemName: true },
+      select: { otterSubItemName: true, skuId: true },
     }),
     getItemEconomics({ accountId, storeIds, startDate, endDate }),
   ])
@@ -132,7 +134,7 @@ export async function loadMenuNow(
   const modNames = new Set(triples.filter((t) => t.isModifier).map((t) => t.itemName))
 
   const mappedItemNames = new Set(mappedItems.map((m) => m.otterItemName))
-  const mappedModNames = new Set(mappedMods.map((m) => m.otterSubItemName))
+  const mappedModNames = new Set(await linkedAddOnNames(mappedMods, [...modNames]))
 
   const names = new Set(sold.map((s) => s.itemName))
   const byCategory = new Map<string, Set<string>>()

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const { db, notes } = vi.hoisted(() => ({
-  db: { store: { findMany: vi.fn() }, checkClosure: { findMany: vi.fn() }, harriShift: { groupBy: vi.fn() } },
+  db: { store: { findMany: vi.fn() }, checkClosure: { findMany: vi.fn() }, harriShift: { groupBy: vi.fn() }, otterRating: { count: vi.fn() } },
   notes: vi.fn(),
 }))
 vi.mock("@/lib/prisma", () => ({ prisma: db }))
@@ -23,6 +23,14 @@ beforeEach(() => {
   db.checkClosure.findMany.mockResolvedValue([])
   db.harriShift.groupBy.mockResolvedValue([])
   notes.mockResolvedValue([])
+  db.otterRating.count.mockResolvedValue(0)
+})
+
+it("names the low reviews nobody has handled, at the store asked about", async () => {
+  db.otterRating.count.mockResolvedValue(2)
+  const [need] = await run("h")
+  expect(need).toMatchObject({ what: "2 low reviews not handled", action: { href: "/dashboard/analytics/reviews?store=h" } })
+  expect(db.otterRating.count.mock.calls.at(-1)![0].where).toMatchObject({ store: { accountId: "acc", id: "h" }, handledAt: null, rating: { lte: 2 } })
 })
 
 describe("loadChecksNeeds", () => {

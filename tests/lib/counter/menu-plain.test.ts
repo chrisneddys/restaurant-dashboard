@@ -86,7 +86,7 @@ describe("buildMenuPlain", () => {
     expect(p.big.missing).toBe("1 with no food cost")
     expect(p.needs.map((n) => [n.act, n.href])).toEqual([
       ["Link them", "/dashboard/menu/catalog"],
-      ["Add recipes", "/dashboard/menu/catalog"],
+      ["Add recipes", "/dashboard/menu/add-ons"],
     ])
   })
 
