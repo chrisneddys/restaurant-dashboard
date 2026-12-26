@@ -299,7 +299,7 @@ describe("menu profit · who may read a saved load", () => {
 
 describe("menu profit · key and version", () => {
   it("the key carries the shape, account, store set and range, then the version", async () => {
-    expect(MENU_PROFIT_SHAPE).toBe(3)
+    expect(MENU_PROFIT_SHAPE).toBe(4)
     expect(MENU_PROFIT_LOAD).toBe("menuprofit:v4")
     await loadMenuProfit(input)
     const [k] = savedKeys()
