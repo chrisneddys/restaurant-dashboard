@@ -44,7 +44,7 @@ export function StoreMenu({ picked, today, onDays }: { picked: Picked; today: st
             disabled={busy}
             onClick={() => run("closed", () => setStoreClosed({ storeId: store.id, day: today, closed: !store.closedToday }), close)}
           >
-            <MenuWords sub={store.closedToday ? "It is marked closed today" : "Today’s checks won’t count as missed"}>
+            <MenuWords sub={store.closedToday ? "It is marked closed today" : "Today’s checks won’t count as missed. Close it in the delivery apps and Otter too"}>
               {store.closedToday ? `Open ${name} again` : `Mark ${name} closed today`}
             </MenuWords>
           </button>
