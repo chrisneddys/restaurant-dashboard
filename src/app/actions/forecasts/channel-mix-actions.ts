@@ -12,8 +12,8 @@ import { startOfDayUTC as startOfDayUtc } from "@/lib/date-utils"
 //                     the same function the P&L's commission lines use
 //                     (recorded fees, else the store's rate). 0 in-house;
 //                     null when not one order could be priced — never a
-//                     quiet $0. Otter's fpFees/tpFees are not used: the P&L
-//                     does not use them either, so the two would disagree.
+//                     quiet $0. Card fees (`fpFees`) are not in it: they are
+//                     the P&L's own "Card fees" line, not a channel's cut.
 //   netToOperator   — gross − fees       (null when fees are unknown)
 //   takeRatePct     — fees / gross       (effective platform take)
 //   netRatePct      — netToOperator / gross

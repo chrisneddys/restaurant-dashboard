@@ -355,7 +355,7 @@ describe("buildPlain with an incomplete last day", () => {
     const o = overview(p)
     expect(o.sentence).toBe(
       "So far today, through 11 am, compared with the same time last Wednesday. " +
-        "Your two stores sold $5,500, up $450 (11.1%) on the same time last Wednesday, and kept at most $5,075 after app fees, food, labor and rent. " +
+        "Your two stores sold $5,500, up $450 (11.1%) on the same time last Wednesday, and kept at most $5,075 after app and card fees, food, labor and rent. " +
         "Glendale was the one store that sold less. Some costs are not on file, so you really kept less.",
     )
     expect(o.sentence).not.toContain("Every store sold less")
