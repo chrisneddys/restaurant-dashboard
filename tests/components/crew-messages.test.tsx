@@ -205,11 +205,26 @@ describe("the crew conversation", () => {
     expect(log()).toContain("Old words")
   })
 
-  it("shows an unread message from an earlier day, and all after it", async () => {
-    answer = { ...chat(), messages: [said("old", { day: "2026-12-22", at: now - 2 * 86_400_000, text: "Missed words", item: null })] }
-    await signIn(view(1))
-    await waitFor(() => expect(document.querySelector(".crw__log")?.textContent).toContain("Missed words"))
-    expect(screen.queryByRole("button", { name: /Earlier messages/ })).toBeNull()
+  it("stops showing a request once its day is over, even if nobody read it", async () => {
+    answer = { ...chat(), messages: [said("old", { day: "2026-12-23", at: now - 86_400_000, text: "Two more trays" })] }
+    await signIn(view(0))
+    // Opens on the list, with no count and nothing on the task.
+    expect(document.querySelector(".crw__chat")).toBeNull()
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: T.en.sectionTab("Kitchen", 1) }))
+    })
+    expect(document.body.textContent).not.toContain("Two more trays")
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: T.en.messages }))
+    })
+    const log = () => document.querySelector(".crw__log")?.textContent ?? ""
+    await waitFor(() => expect(log()).toContain(T.en.chatEmptyToday))
+    expect(log()).not.toContain("Two more trays")
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: `${T.en.earlier} (1)` }))
+    })
+    expect(log()).toContain("Two more trays")
+    expect(document.querySelector(".crw__newline")).toBeNull()
   })
 
   it("still sends what waits after the check closes under it", async () => {

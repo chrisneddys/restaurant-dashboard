@@ -195,7 +195,7 @@ export function CrewCheckClient({ code, initial }: { code: string; initial: Crew
    */
   const signIn = async (check: ActiveCheck, w: Who) => {
     who?.chat.dispose()
-    const chat = new ChatStore(code, check.kind, w)
+    const chat = new ChatStore(code, check.kind, w, check.day)
     let ready = false
     if (check.chat.mark) {
       const both = Promise.all([chat.sync(check.chat.mark), chatReady()]).then(([, code]) => {
