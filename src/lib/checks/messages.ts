@@ -1,7 +1,7 @@
 import { bustTags, cached } from "@/lib/cache/cached"
 import { logger } from "@/lib/logger"
 import { prisma } from "@/lib/prisma"
-import type { CheckChatMessage, CheckChatRead, OwnerCheckChat } from "./message-types"
+import { stillAsks, type CheckChatMessage, type CheckChatRead, type OwnerCheckChat } from "./message-types"
 import { bumpChecksGen } from "./state-gate"
 import { isUniqueViolation } from "./setup"
 import {
@@ -168,17 +168,17 @@ export async function loadCrewChat(store: Store, kind: CheckKindName, crewMember
 
 /**
  * What the public crew page may say about each conversation: how many of the
- * owner's messages no crew member has opened yet, and a mark that moves when
+ * owner's messages for the check day on now no crew member has opened yet, and a mark that moves when
  * anything in it changes, so a phone holding a pass knows to ask again.
  */
 export type ChatPulse = { fresh: number; mark: string }
 
-export async function loadChatPulse(store: Store, now: Date): Promise<Record<CheckKindName, ChatPulse>> {
+export async function loadChatPulse(store: Store, now: Date, dayOf: Partial<Record<CheckKindName, string>>): Promise<Record<CheckKindName, ChatPulse>> {
   const where = { storeId: store.id, store: { accountId: store.accountId } }
   const [rows, reads] = await Promise.all([
     prisma.checkMessage.findMany({
       where: { ...where, createdAt: { gte: since(now) } },
-      select: { id: true, kind: true, fromOwner: true, createdAt: true, deletedAt: true, translation: true, photoPurgedAt: true },
+      select: { id: true, kind: true, businessDate: true, fromOwner: true, createdAt: true, deletedAt: true, translation: true, photoPurgedAt: true },
       orderBy: { createdAt: "desc" },
       take: PER_THREAD * CHECK_KINDS.length,
     }),
@@ -189,7 +189,7 @@ export async function loadChatPulse(store: Store, now: Date): Promise<Record<Che
     const seen = reads.filter((r) => r.kind === kind)
     const crewSeen = Math.max(0, ...seen.filter((r) => r.reader.startsWith("c:")).map((r) => r.seenTo.getTime()))
     return {
-      fresh: mine.filter((m) => m.fromOwner && !m.deletedAt && m.createdAt.getTime() > crewSeen).length,
+      fresh: mine.filter((m) => stillAsks({ fromOwner: m.fromOwner, day: dbToDay(m.businessDate) }, dayOf[kind] ?? todayLA(now)) && !m.deletedAt && m.createdAt.getTime() > crewSeen).length,
       mark: [
         mine[0]?.id ?? "",
         mine.length,

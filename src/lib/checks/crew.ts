@@ -234,7 +234,7 @@ export async function loadCrewView(store: CrewStore, now: Date, opts: CrewViewOp
     }]
   })
 
-  const pulse = openNow.length > 0 ? await loadChatPulse(store, now) : null
+  const pulse = openNow.length > 0 ? await loadChatPulse(store, now, Object.fromEntries(openNow.map((a) => [a.kind, a.day]))) : null
   const open: ActiveCheck[] = await Promise.all(
     openNow.map(async (active) => {
       const t = templates.find((x) => x.kind === active.kind)!

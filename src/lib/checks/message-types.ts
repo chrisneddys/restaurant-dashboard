@@ -49,6 +49,14 @@ export type CheckChat = {
 
 export type OwnerCheckChat = CheckChat & { storeId: string }
 
+/**
+ * What the owner writes to crew is about one day's check, and stops asking when
+ * that day is over, read or not (owner, 2026-12-26: Thursday's "2 more trays"
+ * was still up on Saturday, so crew would have prepped extra). It is never new
+ * after that; it folds under "Earlier messages".
+ */
+export const stillAsks = (m: Pick<CheckChatMessage, "fromOwner" | "day">, day: string) => m.fromOwner && m.day >= day
+
 /** A new message id, made where it is written, so sending it twice saves it once. */
 export function newMessageId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(12))
@@ -68,10 +76,11 @@ export function messageText(m: Pick<CheckChatMessage, "text" | "lang" | "transla
  * A conversation as it opens: the check day on screen, not everything ever
  * said. Messages stand under the day they are for, and `earlier` is how many of
  * the first ones fold away. `keep` names one that must show whatever its day
- * (not read yet, or it came in while the conversation was open): it and all
+ * (crew's words the owner has not read yet, or one that came in while the
+ * conversation was open): it and all
  * after it stay, so an answer never loses its question.
  */
-export function openOn<M extends Pick<CheckChatMessage, "day" | "at">>(messages: readonly M[], day: string, keep: (m: M) => boolean): { list: M[]; earlier: number } {
+export function openOn<M extends Pick<CheckChatMessage, "day" | "at">>(messages: readonly M[], day: string, keep: (m: M) => boolean = () => false): { list: M[]; earlier: number } {
   const list = messages.toSorted((a, b) => (a.day === b.day ? a.at - b.at : a.day < b.day ? -1 : 1))
   const from = list.findIndex((m) => m.day >= day || keep(m))
   return { list, earlier: from === -1 ? list.length : from }

@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import { flushSync } from "react-dom"
 import type { ActiveCheck } from "@/lib/checks/crew"
-import { dayDate, daysBack, MAX_MESSAGE_CHARS, messageText, openOn, sentAt, type CheckChat, type CheckChatMessage } from "@/lib/checks/message-types"
+import { dayDate, daysBack, MAX_MESSAGE_CHARS, messageText, openOn, sentAt, stillAsks, type CheckChat, type CheckChatMessage } from "@/lib/checks/message-types"
 import { unfold } from "@/lib/checks/unfold"
 import type { ChatState, ChatStore, MessageItem, WaitingMessage } from "./chat-store"
 import { saidIn, type Lang, type Tx } from "./crew-strings"
@@ -19,8 +19,6 @@ import { Avatar, firstName, Icon, LangToggle, localText, type readTasks } from "
 
 /** A pause this long gets the time written above what comes next. */
 const GAP_MS = 60 * 60_000
-/** Not read and older than this folds away like the rest: someone new would open on weeks of it. */
-const NEW_FOR_DAYS = 7
 
 /** "Today, Thu Dec 24". A message for a day still to come says so. */
 function dayName(day: string, today: string, t: Tx, lang: Lang): string {
@@ -267,8 +265,8 @@ function Bubbles({ t, lang, active, tasks, chat, newFrom, data, waiting, onTask,
   const today = active.day
   const [all, setAll] = useState(false)
   const top = useRef<HTMLButtonElement>(null)
-  const isNew = (m: CheckChatMessage) => m.fromOwner && m.at > newFrom
-  const { list, earlier } = openOn(data.messages, today, (m) => isNew(m) && daysBack(m.day, today) <= NEW_FOR_DAYS)
+  const isNew = (m: CheckChatMessage) => stillAsks(m, today) && m.at > newFrom
+  const { list, earlier } = openOn(data.messages, today)
   const messages = all ? list : list.slice(earlier)
   // A message for a later day stands last, and what is being sent now goes above it.
   const later = messages.findIndex((m) => m.day > today)

@@ -1,4 +1,4 @@
-import { CREW_PASS_HEADER, newMessageId, type CheckChat, type CheckChatMessage } from "@/lib/checks/message-types"
+import { CREW_PASS_HEADER, newMessageId, stillAsks, type CheckChat, type CheckChatMessage } from "@/lib/checks/message-types"
 import { deletePhoto, loadPhotos, savePhoto } from "./offline-photos"
 import { thumbnail } from "./crew-photo"
 
@@ -33,7 +33,7 @@ export type ChatState = {
   waiting: readonly WaitingMessage[]
   /** Read up to here on this phone, before the server has heard. */
   seenTo: number
-  /** The owner's messages this person has not seen. */
+  /** The owner's messages for this check day or later that this person has not seen. */
   unread: number
   /** The last read of the conversation failed. */
   failed: boolean
@@ -94,6 +94,8 @@ export class ChatStore {
     private readonly code: string,
     kind: string,
     private readonly who: { pass: string; name: string },
+    /** The check day being worked. */
+    private readonly day: string,
   ) {
     this.key = waitingKey(code, kind, who.name)
     this.url = `/api/checks/${encodeURIComponent(code)}/messages`
@@ -108,7 +110,7 @@ export class ChatStore {
   private set(next: Partial<ChatState>) {
     if (this.gone) return
     const s = { ...this.state, ...next }
-    s.unread = s.chat ? s.chat.messages.filter((m) => m.fromOwner && m.at > s.seenTo).length : 0
+    s.unread = s.chat ? s.chat.messages.filter((m) => stillAsks(m, this.day) && m.at > s.seenTo).length : 0
     this.state = s
     this.listeners.forEach((fn) => fn())
   }

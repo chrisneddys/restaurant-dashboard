@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
-import { MAX_EXTRA_TASK_CHARS, MAX_MESSAGE_CHARS, messageText, openOn, sentAt } from "@/lib/checks/message-types"
+import { dayDate, MAX_EXTRA_TASK_CHARS, MAX_MESSAGE_CHARS, messageText, openOn, sentAt } from "@/lib/checks/message-types"
 import { unfold } from "@/lib/checks/unfold"
 import type { TaskLine } from "@/lib/counter/adapters/checks"
 import { Lightbox } from "../checks-ui"
@@ -237,6 +237,8 @@ function sentWords(m: ChatLine, chat: LiveChat, picked: ChatOf): string {
   const read = chat.reads.filter((r) => !r.owner && r.seenTo >= m.at)
   if (read.length > 0) return `Read by ${read.map((r) => `${r.by} ${clock(r.readAt)}`).join(", ")}`
   const to = picked.store.writesTo[picked.index]
+  // Its check is over: crew are no longer shown it as new (`stillAsks`).
+  if (to && m.day < to.day) return `Nobody opened it. It was for ${dayDate(m.day)}.`
   return to?.day === m.day ? `Sent. They see it on ${to.label}.` : "Sent"
 }
 

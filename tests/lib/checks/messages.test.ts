@@ -6,15 +6,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    checkMessage: { create: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
-    checkMessageRead: { updateMany: vi.fn(), createMany: vi.fn() },
+    checkMessage: { create: vi.fn(), findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
+    checkMessageRead: { findMany: vi.fn(), updateMany: vi.fn(), createMany: vi.fn() },
   },
 }))
 vi.mock("@/lib/checks/state-gate", async (orig) => ({ ...(await orig<object>()), bumpChecksGen: vi.fn() }))
 vi.mock("@/lib/checks/translate-message", () => ({ translateCheckMessage: vi.fn(async () => ({ lang: "en", translation: "Hola" })) }))
 
 import { Prisma } from "@/generated/prisma/client"
-import { checkDayFor, saveCheckMessage } from "@/lib/checks/messages"
+import { checkDayFor, loadChatPulse, saveCheckMessage } from "@/lib/checks/messages"
 import { newMessageId } from "@/lib/checks/message-types"
 import { bumpChecksGen } from "@/lib/checks/state-gate"
 import type { CheckWindow } from "@/lib/checks/time"
@@ -71,5 +71,19 @@ describe("the check a message is for", () => {
     expect(checkDayFor(tpl, new Set(), now)).toBe("2026-12-24")
     expect(checkDayFor(tpl, new Set(["2026-12-24"]), now)).toBe("2026-12-25")
     expect(checkDayFor(tpl, new Set(["2026-12-24", "2026-12-25"]), now)).toBe("2026-12-26")
+  })
+})
+
+describe("what is new before the PIN", () => {
+  it("counts only the owner's unread messages for the check day on now or later", async () => {
+    const at = (id: string, day: string) => ({
+      id, kind: "MORNING", businessDate: new Date(`${day}T00:00:00Z`), fromOwner: true,
+      createdAt: new Date("2026-12-24T23:27:00Z"), deletedAt: null, translation: null, photoPurgedAt: null,
+    })
+    m(prisma.checkMessage.findMany).mockResolvedValue([at("a", "2026-12-24"), at("b", "2026-12-26")])
+    m(prisma.checkMessageRead.findMany).mockResolvedValue([])
+    const now = new Date("2026-12-26T20:00:00Z")
+    expect((await loadChatPulse({ id: "s1", accountId: "a1" }, now, { MORNING: "2026-12-26" })).MORNING.fresh).toBe(1)
+    expect((await loadChatPulse({ id: "s1", accountId: "a1" }, now, { MORNING: "2026-12-24" })).MORNING.fresh).toBe(2)
   })
 })
