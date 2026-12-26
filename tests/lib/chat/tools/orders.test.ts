@@ -152,3 +152,32 @@ describe("getOrderItemFrequency — grouped in SQL", () => {
     expect(row).toMatchObject({ orderCount: 4, totalQty: 8, totalRevenue: 16, avgPrice: 2 })
   })
 })
+
+/* An app's fee lands weeks after the order. Until it does, the stored 0 is "not in yet" (#509). */
+describe("an app order whose fee has not arrived", () => {
+  const RATES = { uberCommissionRate: 0.27, doordashCommissionRate: 0.25, grubhubCommissionRate: null }
+  const late = { ...REAL, commission: 0, items: [], _count: { items: 1 }, store: RATES }
+  const window = { dateRange: { from: "2026-07-12", to: "2026-07-12" } } as never
+
+  it("is estimated at the store's own rate, and says so", async () => {
+    const one = await getOrderById.execute({ orderId: "3926DEFE" }, ctx(late))
+    expect(one.marketplaceFeeStatus).toBe("estimated")
+    expect(one.marketplaceFee).toBeCloseTo(37.47 * 0.25, 2)
+    expect(one.netToRestaurant).toBeCloseTo(37.47 * 0.75, 2)
+    const [row] = await listOrdersByDay.execute(window, ctx(late))
+    expect(row.marketplaceFeeStatus).toBe("estimated")
+    expect(row.netToRestaurant).toBeCloseTo(37.47 * 0.75, 2)
+  })
+
+  it("has no fee and no net at all when there is no rate on file", async () => {
+    const one = await getOrderById.execute({ orderId: "3926DEFE" }, ctx({ ...late, platform: "grubhub" }))
+    expect(one).toMatchObject({ marketplaceFeeStatus: "unknown", marketplaceFee: null, marketplaceFeeRate: null, netToRestaurant: null })
+  })
+
+  it("keeps a recorded fee, and none on an in-house order", async () => {
+    const recorded = await getOrderById.execute({ orderId: "3926DEFE" }, ctx({ ...REAL, items: [], store: RATES }))
+    expect(recorded.marketplaceFeeStatus).toBe("recorded")
+    const house = await getOrderById.execute({ orderId: "3926DEFE" }, ctx({ ...late, platform: "css-pos" }))
+    expect(house).toMatchObject({ marketplaceFeeStatus: "none", marketplaceFee: 0 })
+  })
+})
