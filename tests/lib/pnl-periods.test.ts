@@ -25,6 +25,7 @@ const rowAt = (date: Date): { date: Date } & OtterSummaryRow => ({
   tpDiscounts: null,
   fpServiceCharges: null,
   tpServiceCharges: null,
+  fpLostRevenue: null,
 })
 
 describe("buildPeriods — daily, DST-crossing range (2026-03-05..12, US spring-forward)", () => {

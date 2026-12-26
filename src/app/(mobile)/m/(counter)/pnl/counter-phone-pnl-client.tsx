@@ -307,6 +307,7 @@ const PHONE_LINES = [
   "refunds",
   "gross",
   "commissions",
+  "card",
   "food",
   "labor",
   "occupancy",

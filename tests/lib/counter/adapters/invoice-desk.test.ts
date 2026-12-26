@@ -131,6 +131,15 @@ describe("invoices adapter · the list's status shapes", () => {
     expect(costed.value).toBe("$100")
   })
 
+  it("leaves a REJECTED copy out of what was spent and what it was spent on", async () => {
+    const rows = [invoice("ok", { lines: [100] }), invoice("rej", { status: "REJECTED", lines: [400] })]
+    const s = await sectionsOf(rows)
+    const spend = await ready(s.spend)
+    const bars = (spend.chart as { series: { data: number[] }[] }).series[0].data
+    expect(bars.reduce((a, b) => a + b, 0)).toBe(100)
+    expect((await ready(s.documents)).meta).toBe("1 of 1 have the PDF")
+  })
+
   it("counts APPROVED as costed, the same set that feeds ingredient prices", async () => {
     const rows = [invoice("ok", { lines: [100] }), invoice("apr", { status: "APPROVED", lines: [250] })]
     const s = await sectionsOf(rows)

@@ -33,6 +33,7 @@ const fpCardRow = (gross: number): OtterSummaryRow => ({
   tpDiscounts: null,
   fpServiceCharges: null,
   tpServiceCharges: null,
+  fpLostRevenue: null,
 })
 
 const period = (days: number): Period => ({

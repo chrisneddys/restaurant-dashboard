@@ -409,7 +409,7 @@ async function salesByStore(accountId: string, storeIds: string[], days: string[
     where: { storeId: { in: storeIds }, store: { accountId }, date: { in: days.map((d) => new Date(`${d}T00:00:00Z`)) } },
     select: {
       storeId: true, platform: true, fpGrossSales: true, tpGrossSales: true, fpDiscounts: true, tpDiscounts: true,
-      fpServiceCharges: true, tpServiceCharges: true, tpRefundsAdjustments: true, fpTaxCollected: true, tpTaxCollected: true,
+      fpServiceCharges: true, tpServiceCharges: true, tpRefundsAdjustments: true, fpLostRevenue: true, fpTaxCollected: true, tpTaxCollected: true,
     },
   })
   const by = new Map<string, number>()

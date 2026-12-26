@@ -21,6 +21,8 @@ export type PnLPeriodLines = {
   tillPaidOut?: number
   tillPaidIn?: number
   tips?: number
+  /** Card processing fees on register and website sales, a POSITIVE cost. In `bottomLine`, not in `fixedCosts`. */
+  cardFees?: number
   /** The commission behind `grossSales − netAfterCommissions`, with its coverage. */
   commission: CommissionTotals
   netAfterCommissions: number

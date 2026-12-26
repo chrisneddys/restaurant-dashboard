@@ -184,7 +184,7 @@ export function buildOverviewPlain(input: OverviewPlainInput): OverviewPlain {
       p.kept >= 0
         ? `kept ${p.atMost ? "at most " : p.keptNote ? "an estimated " : ""}${money(p.kept)}`
         : `lost ${money(Math.abs(p.kept))}`
-    parts.push(`${who} sold ${money(p.sales)}${change} and ${kept} after app fees, food, labor and rent.`)
+    parts.push(`${who} sold ${money(p.sales)}${change} and ${kept} after app and card fees, food, labor and rent.`)
 
     const compared = stores.filter((s) => s.salesChange !== null)
     const slipped = compared.filter((s) => (s.salesChange ?? 0) < 0)

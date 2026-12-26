@@ -292,6 +292,7 @@
 
   /* where each P&L dollar went (pnl-plain): one hue per cost, kept is --ct-good */
   --ct-pl-fees:  light-dark(oklch(62% 0.07 250), oklch(66% 0.07 250));
+  --ct-pl-card:  light-dark(oklch(60% 0.08 190), oklch(68% 0.08 190));
   --ct-pl-food:  light-dark(oklch(66% 0.11 70),  oklch(70% 0.11 70));
   --ct-pl-labor: light-dark(oklch(58% 0.09 300), oklch(66% 0.09 300));
   --ct-pl-fixed: light-dark(oklch(60% 0.02 55),  oklch(55% 0.02 55));

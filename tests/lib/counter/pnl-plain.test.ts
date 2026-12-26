@@ -355,7 +355,7 @@ describe("buildPlain with an incomplete last day", () => {
     const o = overview(p)
     expect(o.sentence).toBe(
       "So far today, through 11 am, compared with the same time last Wednesday. " +
-        "Your two stores sold $5,500, up $450 (11.1%) on the same time last Wednesday, and kept at most $5,075 after app fees, food, labor and rent. " +
+        "Your two stores sold $5,500, up $450 (11.1%) on the same time last Wednesday, and kept at most $5,075 after app and card fees, food, labor and rent. " +
         "Glendale was the one store that sold less. Some costs are not on file, so you really kept less.",
     )
     expect(o.sentence).not.toContain("Every store sold less")
@@ -381,5 +381,14 @@ describe("buildPlain with an incomplete last day", () => {
     const p = buildPlain({ ...base, elapsed: null })
     expect(p.vsPrior).toMatchObject({ label: "Nov 11", sales: part.grossSales - fullPrior.grossSales })
     expect(p.compareNote).toBeNull()
+  })
+})
+
+describe("card fees", () => {
+  it("are their own slice, so the slices still add up to sales", () => {
+    const l = { ...lines({ sales: 1000, fees: 100, food: 300, labor: 250, fixed: 100 }), cardFees: 20, bottomLine: 230 }
+    const s = slices(l)
+    expect(s.card).toBe(20)
+    expect(Object.values(s).reduce((a, b) => a + b, 0)).toBe(1000)
   })
 })

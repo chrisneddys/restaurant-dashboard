@@ -37,6 +37,7 @@ const SUMMARY_SUMS = {
   fpServiceCharges: true,
   tpServiceCharges: true,
   tpRefundsAdjustments: true,
+  fpLostRevenue: true,
   fpTaxCollected: true,
   tpTaxCollected: true,
   fpTips: true,

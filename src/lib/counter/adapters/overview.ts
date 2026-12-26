@@ -44,6 +44,7 @@ import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import { count, delta, hours as hoursWords, money, pct, plural, points } from "@/lib/counter/format"
 import { APP_FEES, FOOD_AND_LABOR, FOOD_COST, SALES } from "@/lib/counter/words"
 import { STORE_COST } from "@/lib/counter/page-words"
+import { fixedNotOnFile, upperBoundCauses } from "@/lib/counter/pnl-plain"
 import { channelById } from "@/lib/counter/channels"
 import {
   bucketFor,
@@ -258,14 +259,12 @@ export interface TradingStoreCard {
   /** `null` when no labour hours were posted for the range. */
   salesPerHour: number | null
   /**
-   * What this store kept after marketplace commission, in dollars.
-   *
-   * Over the channels that publish a rate and NO OTHERS — the same subset the
-   * strip's "Kept after fees" cell is taken on, so the card and the strip
-   * cannot disagree. `null` when no channel on this store publishes one, which
-   * is a store whose fees are unknown rather than a store that paid none.
+   * What this store kept after every cost on file, in dollars: its own
+   * `bottomLine` in the P&L. `null` when the statement did not load.
    */
   kept: number | null
+  /** A cost is missing, so `kept` is an upper bound (`upperBoundCauses`). */
+  keptAtMost: boolean
   /**
    * Where this store's money came from — one row per channel, for the panel
    * that opens under the card. `loadChannelMix` scoped to this store alone,
@@ -2018,15 +2017,13 @@ function buildStoreCards(input: {
       // no average ticket. Zero would claim every order on this store was free.
       ticket: orders > 0 ? channelNet / orders : null,
       salesPerHour: hours > 0 ? splhNet / hours : null,
-      kept: (() => {
-        const rated = mix.filter((c) => c.commission !== null)
-        if (rated.length === 0) return null
-        return rated.reduce((t, c) => t + c.net - (c.commission as number), 0)
-      })(),
+      // The P&L's own bottom line for this store, so the card and the P&L
+      // cannot disagree about what "Kept" means.
+      kept: row === null ? null : row.bottomLine,
+      keptAtMost: row !== null && upperBoundCauses(row, { fixedNotOnFile: fixedNotOnFile([f]).length }).length > 0,
       // Passed through from loadChannelMix, whose commission is the one
       // commission function's (recorded fees + store-rate estimate, null
-      // where nothing could be priced). `kept` above is DOLLARS, so in-house
-      // belongs in it — it is the ratio that must not count it.
+      // where nothing could be priced).
       channels: mix.map((c) => ({
         id: c.channel, net: c.net, orders: c.orders,
         commission: c.commission, ticket: c.ticket,

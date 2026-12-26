@@ -496,7 +496,10 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
   const within = (list: LoadedInvoice[], r: DateRange) => {
     const { startDate, endDate } = toQueryBounds(r)
     return list.filter(
-      (i) => i.invoiceDate !== null && i.invoiceDate >= startDate && i.invoiceDate <= endDate,
+      // A rejected bill (a second copy, a statement) is not money spent, so
+      // neither the spend figure nor what it was spent on may count it.
+      (i) =>
+        i.status !== "REJECTED" && i.invoiceDate !== null && i.invoiceDate >= startDate && i.invoiceDate <= endDate,
     )
   }
 
@@ -852,9 +855,11 @@ function spendOf(d: InvoiceData): InvoiceSpend {
 }
 
 function documentsOf(d: InvoiceData): InvoiceDocuments {
-  const held = d.all.filter((i) => i.hasPdf)
-  const noFile = d.all.length - held.length
-  const unread = d.all.filter((i) => i.hasPdf && i.lines.length === 0)
+  // A rejected bill is a second copy or a statement: set aside, not unread.
+  const live = d.all.filter((i) => i.status !== "REJECTED")
+  const held = live.filter((i) => i.hasPdf)
+  const noFile = live.length - held.length
+  const unread = live.filter((i) => i.hasPdf && i.lines.length === 0)
 
   return {
     rows: [
@@ -886,7 +891,7 @@ function documentsOf(d: InvoiceData): InvoiceDocuments {
         },
       },
     ],
-    meta: `${count(held.length)} of ${count(d.all.length)} have the PDF`,
+    meta: `${count(held.length)} of ${count(live.length)} have the PDF`,
     // The prototype's argument, kept; its subject, replaced. It was written
     // for an account where 3 of 34 predated object storage. Here the file is
     // held for every one of them, and the custody gap that IS real is the

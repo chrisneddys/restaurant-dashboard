@@ -50,7 +50,7 @@ import {
   type SectionData,
 } from "@/lib/counter/section-data"
 import type { Reference } from "@/lib/counter/bullet-state"
-import { APP_FEES, FOOD_AND_LABOR, KEPT, SALES } from "@/lib/counter/words"
+import { APP_FEES, CARD_FEES, FOOD_AND_LABOR, KEPT, SALES } from "@/lib/counter/words"
 import { STORE_COST } from "@/lib/counter/page-words"
 import { OTHER_COSTS } from "@/lib/counter/store-costs-plain"
 import { buildPlain, PLAIN_MAX_DAYS, upperBoundCauses, type PnlPlain } from "@/lib/counter/pnl-plain"
@@ -826,11 +826,11 @@ function laborSub(p: Statement, base: string): string {
 /* ── The cascade ──────────────────────────────────────────────────────── */
 
 /**
- * Six subtractions, in the statement's own order.
+ * The subtractions, in the statement's own order.
  *
  * The end carries no figure: `Cascade` computes it as `start − Σ cuts`, and
  * `statement.ts` guarantees that IS `bottomLine` because the rollup subtracts
- * exactly these five lines. A cascade that does not reconcile is worse than no
+ * exactly these lines. A cascade that does not reconcile is worse than no
  * cascade, so neither end of it is a caller's to state.
  */
 function buildCascade(
@@ -852,7 +852,7 @@ function buildCascade(
       amount: p.salesBeforeDiscounts,
       cuts: [
         { name: "Discounts", amount: p.discounts },
-        { name: "Refunds", sub: "and app adjustments", amount: p.refunds },
+        { name: "Refunds", sub: "app adjustments and cancelled orders", amount: p.refunds },
       ],
     },
     start: {
@@ -873,6 +873,7 @@ function buildCascade(
               : plural(marketplaces, "delivery app"),
         amount: p.commissions,
       },
+      { name: CARD_FEES, sub: "on register and website card sales", amount: p.cardFees ?? 0 },
       {
         name: "Food",
         sub:
@@ -1003,7 +1004,7 @@ function buildStatement(
   const lines: StatementLine[] = [
     salesLine("sales-gross", "Sales before discounts", p.salesBeforeDiscounts, false),
     salesLine("discounts", "Discounts", p.discounts, true),
-    salesLine("refunds", "Refunds", p.refunds, true, "and app adjustments"),
+    salesLine("refunds", "Refunds", p.refunds, true, "app adjustments and cancelled orders"),
     {
       key: "gross",
       name: SALES,
@@ -1032,6 +1033,10 @@ function buildStatement(
     }),
     line("net", "Sales after app fees", p.grossSales - p.commissions, sharePct(p.grossSales - p.commissions, p), c ? sharePct(c.grossSales - c.commissions, c) : null, {
       strong: true,
+    }),
+    line("card", CARD_FEES, p.cardFees ?? 0, sharePct(p.cardFees ?? 0, p), c ? sharePct(c.cardFees ?? 0, c) : null, {
+      negative: true,
+      sub: "on register and website card sales",
     }),
     // Same gates as the strip: a food share only when food is posted, a prime
     // share only when BOTH halves are. A missing half prints a dash and says

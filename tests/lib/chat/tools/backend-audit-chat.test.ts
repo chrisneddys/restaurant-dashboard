@@ -51,6 +51,7 @@ function sum(platform: string, storeId: string, s: Record<string, number>) {
       fpDiscounts: 0,
       tpDiscounts: 0,
       tpRefundsAdjustments: 0,
+      fpLostRevenue: 0,
       fpOrderCount: 0,
       tpOrderCount: 0,
       // Otter's own net columns: deliberately wrong, so reading them fails.

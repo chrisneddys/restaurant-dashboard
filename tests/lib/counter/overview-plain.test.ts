@@ -34,7 +34,7 @@ describe("buildOverviewPlain", () => {
   it("says the period in one sentence, with at most when labor is missing", () => {
     const o = buildOverviewPlain(input())
     expect(o.sentence).toBe(
-      "Your two stores sold $84,102, up $8,493 (11.2%) on Oct 19 – 25, and kept at most $23,916 after app fees, food, labor and rent. Some labor is missing, so you really kept less.",
+      "Your two stores sold $84,102, up $8,493 (11.2%) on Oct 19 – 25, and kept at most $23,916 after app and card fees, food, labor and rent. Some labor is missing, so you really kept less.",
     )
   })
 

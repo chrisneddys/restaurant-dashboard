@@ -68,6 +68,7 @@ export async function buildSituationSnapshot(accountId: string, now: Date = new 
         fpDiscounts: true,
         tpDiscounts: true,
         tpRefundsAdjustments: true,
+        fpLostRevenue: true,
         fpOrderCount: true,
         tpOrderCount: true,
       },
