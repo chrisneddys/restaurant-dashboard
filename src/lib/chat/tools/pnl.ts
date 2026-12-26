@@ -113,6 +113,8 @@ type CogsDay = {
 export interface PnlTotals {
   grossSales: number
   netAfterCommissions: number
+  /** Card processing fees, positive. In `bottomLine`, not in `fixedCostsTotal`. */
+  cardFeesDollars: number
   cogsDollars: number
   cogsPct: number
   grossProfit: number
@@ -300,9 +302,13 @@ export function buildTotals(input: {
   const cardPct = grossSales > 0 ? cardSales / grossSales : 0
   const vsTargetPp = targetCogsPct != null ? cogsPct - targetCogsPct : null
 
+  const cardFeesDollars = -rowSum(rows, "CARD_FEES")
+
   const effectiveCommissionRate =
     grossSales > 0 ? (Math.abs(uberComm) + Math.abs(doordashComm)) / grossSales : 0
-  const denom = 1 - cogsPct - effectiveCommissionRate
+  // Card fees move with sales, so they come out of the margin, not the fixed costs.
+  const cardFeeRate = grossSales > 0 ? cardFeesDollars / grossSales : 0
+  const denom = 1 - cogsPct - effectiveCommissionRate - cardFeeRate
   const breakEvenSales = denom > 0 ? fixedCostsTotal / denom : null
 
   const avgTicket = orderCount > 0 ? grossSales / orderCount : 0
@@ -310,6 +316,7 @@ export function buildTotals(input: {
   return {
     grossSales,
     netAfterCommissions,
+    cardFeesDollars,
     cogsDollars,
     cogsPct,
     grossProfit,
@@ -431,6 +438,8 @@ async function loadWindowData(
         fpServiceCharges: true,
         tpServiceCharges: true,
         tpRefundsAdjustments: true,
+        fpLostRevenue: true,
+        fpFees: true,
         tillPaidIn: true,
         tillPaidOut: true,
         fpTips: true,

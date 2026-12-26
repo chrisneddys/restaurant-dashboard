@@ -115,6 +115,7 @@ function periodLines(
       tillPaidOut: at((c) => c.tillPaidOut),
       tillPaidIn: at((c) => c.tillPaidIn),
       tips: at((c) => c.tips),
+      cardFees: at((c) => c.cardFees),
       commission,
       netAfterCommissions: at((c) => c.netAfterCommissions),
       fixedCosts: fixed,
@@ -144,7 +145,7 @@ function gapAt(perComputed: number[][] | undefined, i: number): number {
 /** The sales cascade and commission over a whole range, summed from its periods. */
 function rangeSalesLines(per: PnLPeriodLines[]): Pick<
   PnLPeriodLines,
-  "salesBeforeDiscounts" | "discounts" | "refunds" | "taxCollected" | "tillPaidOut" | "tillPaidIn" | "tips" | "commission"
+  "salesBeforeDiscounts" | "discounts" | "refunds" | "taxCollected" | "tillPaidOut" | "tillPaidIn" | "tips" | "cardFees" | "commission"
 > {
   const total = (pick: (p: PnLPeriodLines) => number) => per.reduce((a, p) => a + pick(p), 0)
   return {
@@ -155,6 +156,7 @@ function rangeSalesLines(per: PnLPeriodLines[]): Pick<
     tillPaidOut: total((p) => p.tillPaidOut ?? 0),
     tillPaidIn: total((p) => p.tillPaidIn ?? 0),
     tips: total((p) => p.tips ?? 0),
+    cardFees: total((p) => p.cardFees ?? 0),
     commission: addCommission(per.map((p) => p.commission)),
   }
 }
@@ -379,6 +381,8 @@ function loadSummaryRows(accountId: string, storeIds: string[], start: Date, end
         fpServiceCharges: true,
         tpServiceCharges: true,
         tpRefundsAdjustments: true,
+        fpLostRevenue: true,
+        fpFees: true,
         tillPaidIn: true,
         tillPaidOut: true,
         fpTips: true,
@@ -615,7 +619,7 @@ export async function getNetSalesByPeriod(input: {
    * they round-trip as they are.
    */
   const result = await cached(
-    `pnlnet1:account:${accountId}:${stableKey({
+    `pnlnet2:account:${accountId}:${stableKey({
       ids: [...storeIds].sort(),
       s: input.startDate.toISOString(),
       e: input.endDate.toISOString(),
@@ -767,7 +771,8 @@ export async function getAllStoresPnL(input: {
     // `pnl9:` since 2026-12-23: a failed load used to be saved as the answer for
     // up to six hours; the new key drops any error still stored.
     // `pnl10:` since 2026-12-24: periods carry the register memos (till cash, tips).
-    `pnl10:account:${accountId}:${stableKey({
+    // `pnl11:` since 2026-12-26: card fees are a cost, cancelled in-house orders are not sales.
+    `pnl11:account:${accountId}:${stableKey({
       s: input.startDate.toISOString(),
       e: input.endDate.toISOString(),
       g: input.granularity,

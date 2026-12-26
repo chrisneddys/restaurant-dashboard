@@ -383,3 +383,12 @@ describe("buildPlain with an incomplete last day", () => {
     expect(p.compareNote).toBeNull()
   })
 })
+
+describe("card fees", () => {
+  it("are their own slice, so the slices still add up to sales", () => {
+    const l = { ...lines({ sales: 1000, fees: 100, food: 300, labor: 250, fixed: 100 }), cardFees: 20, bottomLine: 230 }
+    const s = slices(l)
+    expect(s.card).toBe(20)
+    expect(Object.values(s).reduce((a, b) => a + b, 0)).toBe(1000)
+  })
+})

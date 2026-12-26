@@ -48,7 +48,7 @@ import {
 } from "@/lib/counter/comparison"
 import { count, delta, money, pct, plural, points } from "@/lib/counter/format"
 import { hourWord } from "@/lib/counter/when"
-import { APP_FEES, FOOD_COST, KEPT, SALES } from "@/lib/counter/words"
+import { APP_FEES, CARD_FEES, FOOD_COST, KEPT, SALES } from "@/lib/counter/words"
 import { foodGapNote, foodKnown, NO_FOOD_COST } from "@/lib/counter/food-coverage"
 import {
   COUNTER_WEEK_STARTS_ON,
@@ -1129,7 +1129,7 @@ function buildDayBook(
 }
 
 /**
- * The statement, as the six lines an owner reads.
+ * The statement, as the lines an owner reads.
  *
  * Every figure is a line the rollup already stated. The prototype's `0.248`
  * labour rate and its `425.42` daily fixed cost are its own fixtures and are
@@ -1145,6 +1145,7 @@ function buildStoreStatement(p: Statement): StoreStatementLines {
     { label: "Food", value: `−${money(p.cogsValue)}` },
     { label: "Labor", value: `−${money(p.laborValue)}` },
     { label: APP_FEES, value: `−${money(p.commissions)}` },
+    { label: CARD_FEES, value: `−${money(p.cardFees ?? 0)}` },
     { label: "Rent & fixed", value: `−${money(p.occupancy + p.otherOperating)}` },
     {
       label: KEPT,

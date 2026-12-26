@@ -17,6 +17,7 @@ import {
   rowSales,
   salesRowValues,
   GL_ROWS,
+  CARD_FEES_CODE,
   DISCOUNTS_CODE,
   GROSS_SALES_CODE,
   GRUBHUB_COMMISSION_CODE,
@@ -56,6 +57,7 @@ function summary(over: Partial<OtterSummaryRow>): OtterSummaryRow {
     fpServiceCharges: null,
     tpServiceCharges: null,
     tpRefundsAdjustments: null,
+    fpLostRevenue: null,
     ...over,
   }
 }
@@ -120,6 +122,27 @@ describe("one sales definition", () => {
     expect(c.totalSales[0]).toBe(53_235)
     // Otter's own net for the same row: the statement now agrees with it.
     expect(rowSales(doordash).net).toBe(53_235)
+  })
+
+  it("takes cancelled register and website orders back out of sales, on the Refunds line", () => {
+    const row = summary({ fpGrossSales: 1_000, fpDiscounts: -50, fpLostRevenue: -80 })
+    const c = computeStorePnL({ bucketed: [[row]], periods, store: STORE })
+    expect(rowOf(c.rows, REFUNDS_CODE)?.values[0]).toBe(-80)
+    expect(c.totalSales[0]).toBe(870)
+    // The GL lines and the lean per-row rule agree with the statement.
+    expect(rowSales(row).net).toBe(870)
+    expect(salesRowValues([row]).reduce((a, b) => a + b, 0)).toBeCloseTo(870)
+  })
+
+  it("subtracts card fees once, from the bottom line and not from sales", () => {
+    const row = summary({ fpGrossSales: 1_000 })
+    const plain = computeStorePnL({ bucketed: [[row]], periods, store: STORE })
+    const c = computeStorePnL({ bucketed: [[{ ...row, fpFees: -30 }]], periods, store: STORE })
+    expect(rowOf(c.rows, CARD_FEES_CODE)?.values[0]).toBe(-30)
+    expect(c.cardFees[0]).toBe(30)
+    expect(c.totalSales).toEqual(plain.totalSales)
+    expect(c.netAfterCommissions).toEqual(plain.netAfterCommissions)
+    expect(c.bottomLine[0]).toBeCloseTo(plain.bottomLine[0] - 30)
   })
 
   it("sums its GL lines to Total Sales, so nothing that totals them can disagree", () => {

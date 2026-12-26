@@ -101,6 +101,7 @@ interface SummaryRow {
   fpTaxCollected: number | null
   tpTaxCollected: number | null
   tpRefundsAdjustments: number | null
+  fpLostRevenue: number | null
 }
 
 export async function getChannelMix(input: {
@@ -145,7 +146,8 @@ export async function getChannelMix(input: {
         SUM(COALESCE(d."tpServiceCharges", 0))::double precision     AS "tpServiceCharges",
         SUM(COALESCE(d."fpTaxCollected", 0))::double precision       AS "fpTaxCollected",
         SUM(COALESCE(d."tpTaxCollected", 0))::double precision       AS "tpTaxCollected",
-        SUM(COALESCE(d."tpRefundsAdjustments", 0))::double precision AS "tpRefundsAdjustments"
+        SUM(COALESCE(d."tpRefundsAdjustments", 0))::double precision AS "tpRefundsAdjustments",
+        SUM(COALESCE(d."fpLostRevenue", 0))::double precision        AS "fpLostRevenue"
       FROM "OtterDailySummary" d
       JOIN "Store" s ON s."id" = d."storeId"
       WHERE s."accountId" = ${accountId}

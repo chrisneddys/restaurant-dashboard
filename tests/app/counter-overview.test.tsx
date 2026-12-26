@@ -125,6 +125,7 @@ const sections: OverviewSections = {
       ticket: 25.66,
       salesPerHour: 71.4,
       kept: 3800,
+      keptAtMost: false,
       channels: [{ id: "house", net: 4000, orders: 160, commission: 0, ticket: 25 }],
     },
     {

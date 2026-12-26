@@ -126,6 +126,8 @@ export const GRUBHUB_COMMISSION_CODE = "COM_GH"
 /** ChowNow, Caviar and any other marketplace. Emitted only when one traded. */
 export const OTHER_COMMISSION_CODE = "COM_OTHER"
 const NET_AFTER_COMMISSIONS_CODE = "NET_COM"
+/** What the card processor kept on register and website sales. Subtracted from the bottom line. */
+export const CARD_FEES_CODE = "CARD_FEES"
 export const COGS_CODE = "6100"
 const GROSS_PROFIT_CODE = "GROSS_PROFIT"
 export const LABOR_CODE = "6200"
@@ -294,6 +296,15 @@ export type OtterSummaryRow = {
   tpServiceCharges: number | null
   /** Signed: refunds and adjustments arrive NEGATIVE. Optional so older callers still type-check. */
   tpRefundsAdjustments?: number | null
+  /**
+   * Signed NEGATIVE: in-house orders cancelled or refunded after they were
+   * rung up. Otter leaves them in `fpGrossSales` and takes them out of its own
+   * net, so a sales figure without them counts money nobody paid. Required, so
+   * a query that forgets the column does not compile.
+   */
+  fpLostRevenue: number | null
+  /** Signed NEGATIVE: card processing fees on register and website sales. Not a sales term. */
+  fpFees?: number | null
   /** Register memo figures, in no total: cash put into and taken out of the till (out is NEGATIVE), and card tips. */
   tillPaidIn?: number | null
   tillPaidOut?: number | null
@@ -310,8 +321,11 @@ const FP_PLATFORMS = { has: isFirstPartyPlatform }
  *   gross    = fpGrossSales on an in-house platform, tpGrossSales elsewhere
  *   + service charges (fp + tp)
  *   + discounts       (fp + tp, signed negative — not negated)
- *   + refunds         (tpRefundsAdjustments, signed negative)
+ *   + refunds         (tpRefundsAdjustments + fpLostRevenue, signed negative)
  *   = net
+ *
+ * On an in-house row, without service charges, that net is Otter's own
+ * `fpNetSales` to the cent: Otter subtracts lost revenue too.
  *
  * Tax is returned beside it and is in none of the above. Summing `net` over
  * any set of rows gives the same Net Sales `salesRowValues` totals for them,
@@ -328,7 +342,7 @@ export function rowSales(r: Omit<OtterSummaryRow, "paymentMethod"> & { paymentMe
   const gross = (FP_PLATFORMS.has(r.platform) ? r.fpGrossSales : r.tpGrossSales) ?? 0
   const serviceCharges = (r.fpServiceCharges ?? 0) + (r.tpServiceCharges ?? 0)
   const discounts = (r.fpDiscounts ?? 0) + (r.tpDiscounts ?? 0)
-  const refunds = r.tpRefundsAdjustments ?? 0
+  const refunds = (r.tpRefundsAdjustments ?? 0) + (r.fpLostRevenue ?? 0)
   const tax = (r.fpTaxCollected ?? 0) + (r.tpTaxCollected ?? 0)
   return { gross, serviceCharges, discounts, refunds, net: gross + serviceCharges + discounts + refunds, tax }
 }
@@ -530,6 +544,8 @@ interface ComputedPnL {
   tillPaidOut: number[]
   tillPaidIn: number[]
   tips: number[]
+  /** Card processing fees, positive magnitude. */
+  cardFees: number[]
   uberCommission: number[] // already negative
   doordashCommission: number[] // already negative
   grubhubCommission: number[] // already negative
@@ -611,6 +627,7 @@ export function computeStorePnL(input: {
   const tillPaidOut = sumOf((r) => r.tillPaidOut)
   const tillPaidIn = sumOf((r) => r.tillPaidIn)
   const tips = sumOf((r) => r.fpTips)
+  const cardFees = sumOf((r) => r.fpFees).map((v) => (v === 0 ? 0 : -v))
 
   const glRow = (rowIdx: number): PnLRow => {
     const meta = GL_ROWS[rowIdx]
@@ -709,6 +726,14 @@ export function computeStorePnL(input: {
     values: netAfterCommissions,
     percents: netAfterCommissions.map((v, i) => pctOfSales(v, totalSales[i])),
     isSubtotal: true,
+  })
+
+  // Not in `netAfterCommissions`: that subtotal is what the delivery apps took.
+  rows.push({
+    code: CARD_FEES_CODE,
+    label: "Card fees",
+    values: cardFees.map((v) => (v === 0 ? 0 : -v)),
+    percents: cardFees.map((v, i) => pctOfSales(-v, totalSales[i])),
   })
 
   const cogs = cogsValues ?? periods.map(() => 0)
@@ -865,6 +890,7 @@ export function computeStorePnL(input: {
   const bottomLine = netAfterCommissions.map(
     (n, i) =>
       n -
+      cardFees[i] -
       cogs[i] -
       laborValues[i] -
       rentValues[i] -
@@ -891,6 +917,7 @@ export function computeStorePnL(input: {
     tillPaidOut,
     tillPaidIn,
     tips,
+    cardFees,
     uberCommission,
     doordashCommission,
     grubhubCommission,

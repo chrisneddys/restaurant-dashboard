@@ -67,6 +67,7 @@ describe("first-party platforms — one list", () => {
       tpDiscounts: null,
       fpServiceCharges: null,
       tpServiceCharges: null,
+      fpLostRevenue: null,
     }
     expect(rowSales(row).gross).toBe(300)
   })

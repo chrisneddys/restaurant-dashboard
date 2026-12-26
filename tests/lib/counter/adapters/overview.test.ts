@@ -358,6 +358,8 @@ describe("getOverviewSections", () => {
     if (holly?.kind !== "trading") throw new Error("holly")
     expect(holly.grossSales).toBe(7468)
     expect(holly.orders).toBe(300)
+    // The P&L's bottom line, not sales less app fees.
+    expect(holly.kept).toBe(3368)
   })
 
   it("gives a trading card its own channel rows, so its drawer is not a second query", async () => {

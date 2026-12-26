@@ -1,7 +1,7 @@
 import { shortStoreName } from "@/lib/checks/names"
 import { money, perDollar } from "@/lib/counter/format"
 import { shortDay, weekdayDay } from "@/lib/counter/when"
-import { APP_FEES, KEPT } from "@/lib/counter/words"
+import { APP_FEES, CARD_FEES, KEPT } from "@/lib/counter/words"
 import { STORE_COST } from "@/lib/counter/page-words"
 import type { Statement, StatementLines } from "@/lib/counter/statement"
 import { serializeWeekWindow, type SerializedWeekWindow, type WeekWindow } from "@/lib/counter/date-range"
@@ -44,7 +44,7 @@ import { foodGapParts, pctWords, uncostedShare } from "@/lib/counter/food-covera
 
 export type PlainTone = "ok" | "warn" | "bad"
 
-export type PlainKey = "fees" | "food" | "labor" | "fixed" | "kept"
+export type PlainKey = "fees" | "card" | "food" | "labor" | "fixed" | "kept"
 
 /** One slice of the dollar. `amount` is positive for costs; `kept` may be negative. */
 export interface PlainLine {
@@ -232,6 +232,7 @@ export const PLAIN_MAX_DAYS = 31
 
 const LABEL: Record<PlainKey, string> = {
   fees: APP_FEES,
+  card: CARD_FEES,
   food: "Food",
   labor: "Labor",
   fixed: "Rent & fixed",
@@ -242,10 +243,11 @@ const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
 const share = (v: number, sales: number): number | null => (sales > 0 ? v / sales : null)
 
-/** The five slices of a statement. `fixed` is every fixed line that is not labor. */
+/** The slices of a statement. `fixed` is every fixed line that is not labor. */
 export function slices(l: StatementLines): Record<PlainKey, number> {
   return {
     fees: l.commissions,
+    card: l.cardFees ?? 0,
     food: l.cogsValue,
     labor: l.laborValue,
     fixed: l.occupancy + l.otherOperating,
@@ -341,6 +343,9 @@ function feesHow(l: StatementLines): [string, PlainTone] {
   return [`${pctWords(1 - r)} real fees, ${pctWords(r)} estimated from your rates`, r > FEES_ESTIMATED_WARN ? "warn" : "ok"]
 }
 
+/** Card fees arrive with the sales, so there is never a rate to fall back on. */
+const CARD_HOW: [string, PlainTone] = ["on card sales, from Otter", "ok"]
+
 /** The food line's words and tone: whole, or how much of what sold has no cost behind it. */
 function foodHow(l: StatementLines): [string, PlainTone] {
   const gap = foodGapParts(l)
@@ -435,7 +440,7 @@ export function buildPlain(input: PlainInput): PnlPlain {
     if (priorOk) {
       const now = slices(s)
       const then = slices(prior)
-      const moved = (["fees", "food", "labor", "fixed"] as PlainKey[])
+      const moved = (["fees", "card", "food", "labor", "fixed"] as PlainKey[])
         .map((k) => ({ k, a: now[k] / sales, b: then[k] / prior.grossSales }))
         .sort((x, y) => Math.abs(y.a - y.b) - Math.abs(x.a - x.b))[0]
       if (moved && Math.abs(moved.a - moved.b) >= 0.005) {
@@ -571,6 +576,7 @@ export function buildPlain(input: PlainInput): PnlPlain {
   /* ── where each dollar went ── */
   const lines = lineSet(s, priorOk ? prior : null, {
     fees: feesHow(s),
+    card: CARD_HOW,
     food: foodHow(s),
     labor: [
       missDays > 0
@@ -651,6 +657,7 @@ export function buildPlain(input: PlainInput): PnlPlain {
               : `${l.commission.ordersRecorded} of ${l.commission.orders} app orders had a real fee`,
             feesHow(l)[1],
           ],
+          card: CARD_HOW,
           food: foodHow(l),
           labor: [
             laborMissing.length > 0
