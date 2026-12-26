@@ -12,6 +12,7 @@ vi.mock("@/lib/prisma", () => ({
     checkMark: { findMany: vi.fn() },
     checkPause: { findMany: vi.fn() },
     checkMessage: { findMany: vi.fn(async () => []) },
+    checkRepeat: { findMany: vi.fn(async () => []) },
     account: { findUnique: vi.fn() },
   },
 }))

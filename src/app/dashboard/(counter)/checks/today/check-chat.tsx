@@ -2,10 +2,16 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
-import { dayDate, MAX_EXTRA_TASK_CHARS, MAX_MESSAGE_CHARS, messageText, openOn, sentAt } from "@/lib/checks/message-types"
+import { dayDate, newMessageId, MAX_EXTRA_TASK_CHARS, MAX_MESSAGE_CHARS, messageText, openOn, sentAt } from "@/lib/checks/message-types"
+import { nextDue, repeatWords, type RepeatDays } from "@/lib/checks/repeats"
+import { addCheckRepeat } from "@/lib/counter/actions/checks"
+import { checklistHref } from "@/lib/counter/links"
 import { unfold } from "@/lib/checks/unfold"
+import { useSurfaceHref } from "@/components/counter"
+import { IntentLink } from "@/components/counter/shell/intent-link"
 import type { TaskLine } from "@/lib/counter/adapters/checks"
 import { Lightbox } from "../checks-ui"
+import { daysPicked, RepeatPick } from "../repeat-days"
 import { Icon } from "./icons"
 import { MenuWords, RoundMenu } from "./menu"
 import type { ChatLine, Chats, LiveChat } from "./use-chats"
@@ -372,6 +378,14 @@ function Composer({
   const [extra, setExtra] = useState(false)
   const [photoRequired, setPhotoRequired] = useState(false)
   const [everyStore, setEveryStore] = useState(false)
+  /** Which days the extra task comes back on; null is just once. */
+  const [repeat, setRepeat] = useState<RepeatDays | null>(null)
+  const [saving, setSaving] = useState(false)
+  /** What became of the repeating task last sent: it is on the list, not in the conversation. */
+  const [said, setSaid] = useState<{ text: string; bad?: boolean } | null>(null)
+  /** Kept when a save fails, so trying again never adds it twice. */
+  const repeatId = useRef<string | null>(null)
+  const href = useSurfaceHref()
   const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const file = useRef<HTMLInputElement>(null)
@@ -384,37 +398,72 @@ function Composer({
     setText(t)
     drafts.set(key, t)
   }
-  const ready = text.trim() !== "" || (photo !== null && !extra)
-  const send = () => {
-    if (!ready) return
-    chats.send({ storeId: store.id, kind, day: to?.day ?? picked.day, text: text.trim(), extra, photoRequired: extra && photoRequired, photo: photo?.file ?? null, everyStore })
+  const repeating = extra && repeat !== null
+  const ready = repeating ? text.trim() !== "" && daysPicked(repeat) && !saving : text.trim() !== "" || (photo !== null && !extra)
+  const clear = () => {
     type("")
     setExtra(false)
+    setRepeat(null)
     setPhotoRequired(false)
     setEveryStore(false)
     setPhoto(null)
+    repeatId.current = null
+  }
+  const saveRepeat = async (days: RepeatDays) => {
+    setSaving(true)
+    setSaid(null)
+    repeatId.current ??= newMessageId()
+    const r = await addCheckRepeat({
+      id: repeatId.current,
+      kind: kind as "MORNING" | "EVENING",
+      storeId: store.id,
+      everyStore,
+      text: text.trim(),
+      photoRequired,
+      ...days,
+    }).catch(() => ({ ok: false as const, error: "That didn’t go through. Try again." }))
+    setSaving(false)
+    if (!r.ok) return setSaid({ text: r.error, bad: true })
+    setSaid({ text: `Added. ${repeatWords(days)}${r.first ? `, starting ${dayDate(r.first)}` : ""}.` })
+    clear()
+  }
+  const send = () => {
+    if (!ready) return
+    if (repeating) return void saveRepeat(repeat)
+    setSaid(null)
+    chats.send({ storeId: store.id, kind, day: to?.day ?? picked.day, text: text.trim(), extra, photoRequired: extra && photoRequired, photo: photo?.file ?? null, everyStore })
+    clear()
     field.current?.focus()
   }
   const focus = () => field.current?.focus()
+  const start = to?.day ?? picked.day
+  const firstDay = repeat && nextDue({ ...repeat, startsOn: start, endsOn: null }, start)
   return (
     <div className="cks-cmp">
       {to && !open && !told && <p className="cks-cmp__when">They see it on {to.label}.</p>}
+      {said && (
+        <p className="cks-cmp__when" role={said.bad ? "alert" : "status"}>
+          {said.text}{" "}
+          {!said.bad && <IntentLink href={href(checklistHref({ storeId: store.id, kind }))}>See repeating tasks</IntentLink>}
+        </p>
+      )}
       {extra && (
         <div className="cks-att">
           <span>
             New extra task
             <small>
-              On {to?.label ?? `the ${label} check`} only{photoRequired ? ", with a photo" : ""}
+              {repeat ? (daysPicked(repeat) ? `${repeatWords(repeat)}${firstDay ? `, from ${dayDate(firstDay)}` : ""}` : "Pick at least one day") : `On ${to?.label ?? `the ${label} check`} only`}{photoRequired ? ", with a photo" : ""}
             </small>
           </span>
           <button type="button" aria-pressed={photoRequired} onClick={() => setPhotoRequired((p) => !p)}>
             {photoRequired ? "No photo" : "Ask for a photo"}
           </button>
-          <button type="button" aria-label="Not an extra task" onClick={() => setExtra(false)}>
+          <button type="button" aria-label="Not an extra task" onClick={() => (setExtra(false), setRepeat(null))}>
             <Icon name="cross" />
           </button>
         </div>
       )}
+      {extra && <RepeatPick once value={repeat} day={start} onChange={setRepeat} />}
       {everyStore && (
         <div className="cks-att">
           <span>
@@ -430,7 +479,7 @@ function Composer({
         <div className="cks-att">
           <img src={photo.url} alt="" width={44} height={44} />
           <span>
-            Photo<small>Goes with your message</small>
+            Photo<small>{repeating ? "A repeating task can’t keep it" : "Goes with your message"}</small>
           </span>
           <button type="button" aria-label="Remove the photo" onClick={() => setPhoto(null)}>
             <Icon name="cross" />
@@ -457,7 +506,7 @@ function Composer({
                 }}
               >
                 <Icon name="plus" />
-                <MenuWords sub={night ? "Something to tick off for one night" : "Something to tick off for one day"}>Extra task</MenuWords>
+                <MenuWords sub={night ? "Something to tick off, for one night or on certain nights" : "Something to tick off, for one day or on certain days"}>Extra task</MenuWords>
               </button>
               <button
                 type="button"

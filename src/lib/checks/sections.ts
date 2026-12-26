@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma"
 import type { CrewSection } from "./crew"
 import { crewHelp } from "./help"
 import { extraSectionName } from "./message-types"
+import { isDue } from "./repeats"
+import { loadRepeats } from "./repeats-read"
 import { dayToDb, type CheckKindName } from "./time"
 
 /** The section the owner's extra tasks for one day are on (named in message-types.ts). */
@@ -10,11 +12,19 @@ export const EXTRA_SECTION_ID = "extra"
 /**
  * A check's list as it stands now: sections in order, each with its tasks,
  * empty and switched-off sections left out. Tasks the owner added for `day`
- * in the conversation come first, in a section of their own; from there they
- * are ticked, counted, missed and emailed like any other task.
+ * in the conversation, and repeating tasks that fall on it, come first, in a
+ * section of their own; from there they are ticked, counted, missed and emailed like any other task.
  */
 export async function loadSections(storeId: string, kind: CheckKindName, day: string): Promise<CrewSection[]> {
-  const [tpl, extras] = await Promise.all([loadTemplate(storeId, kind), loadExtras(storeId, kind, day)])
+  const [tpl, once, repeats] = await Promise.all([
+    loadTemplate(storeId, kind),
+    loadExtras(storeId, kind, day),
+    loadRepeats({ storeIds: [storeId], kind, fromDay: day, toDay: day }),
+  ])
+  const extras = [
+    ...once,
+    ...repeats.filter((r) => isDue(r, day)).map((r) => ({ id: r.id, en: r.en, es: r.es, photoRequired: r.photoRequired, help: null })),
+  ]
   const sections = (tpl?.sections ?? [])
     .filter((s) => s.items.length > 0)
     .map((s) => ({

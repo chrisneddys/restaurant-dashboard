@@ -294,6 +294,7 @@ model Store {
   checkMarks        CheckMark[]
   checkMessages     CheckMessage[]
   checkMessageReads CheckMessageRead[]
+  checkRepeats CheckRepeat[]
   writeUps          WriteUp[]
 
   // Screens (2026-11-23): TVs in the store and what they play.
@@ -2905,6 +2906,35 @@ model CheckMessageRead {
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@unique([storeId, kind, reader])
+}
+
+/// A task on a check's list on certain days only: every Tuesday, or monthly.
+/// A rule, never a row per day: `src/lib/checks/repeats.ts` says which days.
+model CheckRepeat {
+  /// Made on the owner's phone, so a save sent twice is one row. It is also the
+  /// task's item id on every list it is on.
+  id            String    @id @default(cuid())
+  storeId       String
+  kind          CheckKind
+  text          String
+  /// "en" or "es" once read; null until then.
+  lang          String?
+  /// The text in the other language. Null when it could not be translated.
+  translation   String?
+  photoRequired Boolean   @default(false)
+  /// 0 = Sunday. Empty for a monthly one.
+  weekdays      Int[]     @default([])
+  /// 1 to 31, for a monthly one; the last day in a shorter month.
+  monthDay      Int?
+  startsOn      DateTime  @db.Date
+  /// The first check day it is no longer on, once the owner stops it.
+  endsOn        DateTime? @db.Date
+  userId        String?
+  createdAt     DateTime  @default(now())
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, kind])
 }
 
 /// The store is closed for a business day: none of its checks count as missed.

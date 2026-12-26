@@ -1,0 +1,25 @@
+/*
+ * Picking when a repeating task is on the list (checks/repeat-days.tsx), used
+ * in the Messages composer and on Checklists. Prefix `ckr`. Fits 320px.
+ */
+.ckr{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0;color:var(--ct-ink)}
+.ckr-how{display:flex;gap:4px;padding:3px;border-radius:24px;background:var(--ct-sunk)}
+.ckr button{min-width:0;padding:0;border:0;color:inherit;font:inherit;font-weight:600;cursor:pointer;transition:background-color var(--ct-dur-quick) var(--ct-ease)}
+.ckr button:active{transform:scale(var(--ct-press))}
+.ckr-how button{flex:1 1 auto;min-height:44px;padding:0 6px;border-radius:22px;background:none;font-size:14.5px;white-space:nowrap}
+.ckr-how [aria-checked=true]{background:var(--ct-surface);box-shadow:0 1px 3px var(--ct-scrim)}
+.ckr-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;animation:ckr-in var(--ct-dur-rise) var(--ct-ease)}
+.ckr-days button{min-height:48px;border:1px solid var(--ct-line-strong);border-radius:14px;background:var(--ct-surface);font-size:14px}
+.ckr-days [aria-pressed=true]{border-color:var(--ct-ink);background:var(--ct-ink);color:var(--ct-surface)}
+.ckr-month{display:flex;align-items:center;gap:10px;font-size:15px;animation:ckr-in var(--ct-dur-rise) var(--ct-ease)}
+.ckr-month select{flex:1;min-width:0;min-height:48px;padding:0 12px;border:1px solid var(--ct-line-strong);border-radius:14px;background:var(--ct-surface);color:inherit;font:inherit;font-size:16px}
+@keyframes ckr-in{from{opacity:0;transform:translateY(6px)}}
+
+/* ── the repeating tasks on Checklists ── */
+.ckr-list{margin-top:18px}
+.ckr-list li{border-bottom:1px solid var(--ct-line)}
+.ckr-row{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:8px 4px;border:0;background:none;color:inherit;font:inherit;font-size:15.5px;line-height:1.3;text-align:left;cursor:pointer}
+.ckr-row span{flex:1;min-width:0;overflow-wrap:anywhere}
+.ckr-row small{display:block;font-size:14px;color:var(--ct-ink-2)}
+.ckr-row svg{flex:none;color:var(--ct-ink-2)}
+@media (hover:hover){.ckr-row:hover span{color:var(--ct-accent)}}

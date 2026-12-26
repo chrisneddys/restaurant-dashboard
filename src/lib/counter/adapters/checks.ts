@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma"
 import { loadCheckGrid, type GridCell, type GridStore } from "@/lib/checks/data"
 import { recordCheckAlerts } from "@/lib/checks/missed-alerts"
 import { shortStoreName } from "@/lib/checks/names"
+import { isDue, repeatWords } from "@/lib/checks/repeats"
+import type { RepeatTask } from "@/lib/checks/repeats-read"
 import { checkDayFor, loadOwnerChats, writesToLabel } from "@/lib/checks/messages"
 import { extraSectionName, type OwnerCheckChat } from "@/lib/checks/message-types"
 import { countsToward, onTimeRate, type CellStatus } from "@/lib/checks/status"
@@ -39,6 +41,8 @@ import type { SectionData } from "@/lib/counter/section-data"
 export type StoreOption = { id: string; name: string }
 
 export type TaskLine = {
+  /** A repeating task: when it is on the list, "Every Tue and Fri". */
+  repeat?: string
   /** The checklist task, or for an extra task its message. Null on records from before 2026-11-11. */
   itemId: string | null
   item: string
@@ -452,7 +456,8 @@ export function getChecksTodaySectionPromises(opts: { accountId: string; userId:
               })),
             }
         const planFor = (storeId: string, cell: GridCell) =>
-          openPlan(cell, lists.filter((l) => l.storeId === storeId && l.kind === cell.kind), chats.find((c) => c.storeId === storeId && c.kind === cell.kind))
+          openPlan(cell, lists.filter((l) => l.storeId === storeId && l.kind === cell.kind), chats.find((c) => c.storeId === storeId && c.kind === cell.kind),
+            (grid.find((s) => s.id === storeId)?.repeats ?? []).filter((r) => r.kind === cell.kind && isDue(r, cell.day)))
         const weekDays: string[] = []
         for (let d = addDays(today, -6); d <= today; d = addDays(d, 1)) weekDays.push(d)
         return {
@@ -525,11 +530,12 @@ async function loadLists(accountId: string, storeIds: string[]) {
   return rows.map((r) => ({ storeId: r.template.storeId, kind: r.template.kind as CheckKindName, section: r.nameEn, items: r.items.map((i) => ({ id: i.id, text: i.textEn })) }))
 }
 
-/** A check still to be sent, task by task as crew see it: that day's extra tasks first, then the list. */
+/** A check still to be sent, task by task as crew see it: that day's extra and repeating tasks first, then the list. */
 function openPlan(
   cell: GridCell,
   lists: Array<{ section: string; items: Array<{ id: string; text: string }> }>,
   chat: OwnerCheckChat | undefined,
+  repeats: RepeatTask[],
 ): TaskSection[] {
   const marks = new Map(cell.marks.map((m) => [m.itemId, m]))
   const line = (id: string, text: string): TaskLine => {
@@ -549,8 +555,14 @@ function openPlan(
   }
   const extras = (chat?.messages ?? []).filter((m) => m.extra && m.day === cell.day)
   return [
-    ...(extras.length > 0
-      ? [{ section: extraSectionName(cell.kind).en, items: extras.map((m) => line(m.id, m.lang === "es" ? (m.translation ?? m.text) : m.text)) }]
+    ...(extras.length + repeats.length > 0
+      ? [{
+          section: extraSectionName(cell.kind).en,
+          items: [
+            ...extras.map((m) => line(m.id, m.lang === "es" ? (m.translation ?? m.text) : m.text)),
+            ...repeats.map((r) => ({ ...line(r.id, r.en), repeat: repeatWords(r) })),
+          ],
+        }]
       : []),
     ...lists.filter((l) => l.items.length > 0).map((l) => ({ section: l.section, items: l.items.map((i) => line(i.id, i.text)) })),
   ]

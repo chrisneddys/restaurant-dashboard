@@ -103,7 +103,7 @@ export function taskSections(cell: CellView, chat: OwnerCheckChat): TaskSection[
     .map((m) => ({ itemId: m.id, item: messageText(m, "en").text, done: false, by: null, at: null, late: false, note: null, photo: false, photoId: null }))
   const has = base.some((s) => s.section === name)
   return [...(fresh.length > 0 && !has ? [{ section: name, items: [] }] : []), ...base]
-    .map((s) => (s.section === name ? { ...s, items: [...s.items.filter((i) => i.done || !i.itemId || gone.has(i.itemId)), ...fresh] } : s))
+    .map((s) => (s.section === name ? { ...s, items: [...s.items.filter((i) => i.done || i.repeat || !i.itemId || gone.has(i.itemId)), ...fresh] } : s))
     .filter((s) => s.items.length > 0)
 }
 

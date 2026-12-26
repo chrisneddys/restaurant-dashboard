@@ -76,8 +76,8 @@ export function CheckTasks({ picked, today, chats, jump }: { picked: Picked; tod
                   forLater={(m) => (m.day !== cell.day && to ? to.label : null)}
                   onRetry={chats.retry}
                   onPhoto={i.photoId ? () => setPhoto({ id: i.photoId!, task: i.item }) : undefined}
-                  // An extra task is gone after its day, so there is no later list to write on.
-                  onComment={i.itemId && !open && (!own || to?.day === cell.day) ? () => setWriting(i.itemId) : undefined}
+                  // An extra task is gone after its day, and a repeating one may not be on the next list, so there is none to write on.
+                  onComment={i.itemId && !open && ((!own && !i.repeat) || to?.day === cell.day) ? () => setWriting(i.itemId) : undefined}
                 >
                   {open && (
                     <CommentBox
@@ -142,6 +142,7 @@ function Task({
             {missed ? "Missed" : when}
           </small>
         )}
+        {line.repeat && <small>{line.repeat}</small>}
         {line.note && <small className="cks-task__note">Note: {line.note}</small>}
         {comments.map((m) => {
           const later = forLater(m)
