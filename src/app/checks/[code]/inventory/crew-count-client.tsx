@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import dynamic from "next/dynamic"
 import "@/styles/crew-inventory.css"
 import type { Far } from "@/lib/checks/count-far"
 import type { CrewCountView } from "@/lib/checks/count-view"
@@ -9,10 +10,14 @@ import { PinPad, type PinAnswer } from "@/components/crew-pin/pin-pad"
 import { COUNT_TEXT, sayRefusal, type CountText, type Lang } from "@/components/count-flow/text"
 import { REFUSALS } from "@/lib/inventory/count-refusals"
 import { waitingOnPhone, type CrewCountApi } from "./count-sync"
-import { CrewCount } from "./crew-count"
 import { pickLang, readLang, subscribeLang } from "./crew-lang"
 import { LangSwitch } from "./parts"
 import { CREW_TEXT } from "./words"
+
+// Everything after the PIN. Fetched as soon as the PIN is on screen, so it is
+// there before the fourth digit and the inventory never waits for it in a walk-in.
+const loadCount = () => import("./crew-count")
+const CrewCount = dynamic(() => loadCount().then((m) => m.CrewCount), { ssr: false, loading: () => <p className="cki-wait" role="status" aria-busy="true" /> })
 
 /**
  * The crew inventory count: the PIN step, then the count (`CrewCount`)
@@ -62,6 +67,9 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
   const switching = useRef(false)
   const lang = useSyncExternalStore(subscribeLang, readLang, () => "en" as Lang)
   const t = COUNT_TEXT[lang]
+  useEffect(() => {
+    void loadCount().catch(() => {})
+  }, [])
   // The tab's name in the page's language. The server can only send it in
   // one, and puts its own back as the page finishes loading, so this holds it.
   useEffect(() => {

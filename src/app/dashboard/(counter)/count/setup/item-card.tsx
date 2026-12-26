@@ -1,5 +1,7 @@
 "use client"
 
+import dynamic from "next/dynamic"
+import { LoadingBlock } from "@/components/counter"
 import { useAct } from "@/components/counter/ui"
 import { saveCountItemSetup } from "@/lib/counter/actions/count"
 import type { SetupItem } from "@/lib/counter/adapters/count"
@@ -7,10 +9,12 @@ import { checkRows, isChanged, layersOf, needsSize, type SizeRow } from "@/lib/c
 import { Btn, useSay } from "../kit/bits"
 import { CardView } from "../kit/board"
 import { Photo } from "../photo"
-import { CrewSee } from "./crew-see"
-import { NamesMore } from "./names-more"
 import { Sizes } from "./sizes"
 import { failWords, placeLabel } from "./words"
+
+// The two tabs behind the first are fetched when they are opened.
+const CrewSee = dynamic(() => import("./crew-see").then((m) => m.CrewSee), { loading: () => <LoadingBlock /> })
+const NamesMore = dynamic(() => import("./names-more").then((m) => m.NamesMore), { loading: () => <LoadingBlock /> })
 
 const TABS = [
   { key: "sizes", label: "How it\u2019s counted" },
