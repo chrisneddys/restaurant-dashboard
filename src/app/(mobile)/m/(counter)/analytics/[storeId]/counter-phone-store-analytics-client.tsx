@@ -4,6 +4,7 @@ import { SALES } from "@/lib/counter/words"
 import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { AnalyticsPlainView } from "@/app/dashboard/(counter)/analytics/analytics-plain-ui"
+import { CashPanel } from "@/app/dashboard/(counter)/analytics/cash-ui"
 import { useMemo } from "react"
 import {
   Chart,
@@ -182,6 +183,15 @@ export function CounterPhoneStoreAnalyticsClient({
                   {(b) => <MList rows={b.phoneRows.map(toDayRow)} />}
                 </Section>
               </>
+            ),
+          },
+          {
+            key: "cash",
+            label: "Cash",
+            content: (
+              <Section bare title="Cash that should be there" data={sections.cash} pending={pending}>
+                {(v) => <CashPanel v={v} />}
+              </Section>
             ),
           },
         ]}

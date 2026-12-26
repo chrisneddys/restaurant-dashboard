@@ -3,6 +3,7 @@
 import { Capped, MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { AnalyticsPlainView } from "@/app/dashboard/(counter)/analytics/analytics-plain-ui"
+import { CashPanel } from "@/app/dashboard/(counter)/analytics/cash-ui"
 import { useCallback, useMemo } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import {
@@ -432,6 +433,15 @@ export function CounterStoreAnalyticsClient({
                   </Section>
                 </div>
               </>
+            ),
+          },
+          {
+            key: "cash",
+            label: "Cash",
+            content: (
+              <Section bare title="Cash that should be there" data={sections.cash} pending={pending}>
+                {(v) => <CashPanel v={v} />}
+              </Section>
             ),
           },
         ]}
