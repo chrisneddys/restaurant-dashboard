@@ -322,9 +322,10 @@ export async function getLaborStaffingForecast(input: {
         ? mlHour.predictedOrders
         : fallbackPredictedOrders * share
       predictedOrders += predictedHourlyOrders
-      // Only staff hours that historically had any orders.
+      // Only staff hours that historically had any orders, and not an hour the
+      // nightly says has none: the store is closed by then.
       const recommendedStaff =
-        !shut && (predictedHourlyOrders > 0 || meanForBucket > 0)
+        !shut && (predictedHourlyOrders > 0 || (meanForBucket > 0 && mlHour === null))
           ? Math.max(MIN_STAFF, Math.ceil(predictedHourlyOrders / COVERS_PER_STAFF_HOUR))
           : 0
       hours.push({

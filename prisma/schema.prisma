@@ -290,6 +290,7 @@ model Store {
   checkSubmissions  CheckSubmission[]
   checkStarts       CheckStart[]
   checkClosures     CheckClosure[]
+  earlyCloses       EarlyClose[]
   checkPauses       CheckPause[]
   checkMarks        CheckMark[]
   checkMessages     CheckMessage[]
@@ -2942,6 +2943,22 @@ model CheckClosure {
   id           String   @id @default(cuid())
   storeId      String
   businessDate DateTime @db.Date
+  createdAt    DateTime @default(now())
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, businessDate])
+}
+
+/// The store closes early on a business day (Dec 31 at 6 pm). Its checks run as
+/// usual; the forecast keeps only the hours it is open. Kept apart from
+/// `CheckClosure`, where a row means closed all day to everything that reads it.
+model EarlyClose {
+  id           String   @id @default(cuid())
+  storeId      String
+  businessDate DateTime @db.Date
+  /// Minutes after LA midnight: 1080 is 6 pm.
+  closesAtMin  Int
   createdAt    DateTime @default(now())
 
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)

@@ -3,16 +3,20 @@
 import { useId, useState } from "react"
 import { setStoresClosed } from "@/lib/counter/actions/checks"
 import type { TodayData } from "@/lib/counter/adapters/checks"
+import { hourWord } from "@/lib/counter/when"
 import { actMarks, useAct } from "@/components/counter/ui"
 import { OutcomeLine, type Outcome } from "./checks-ui"
 
 /**
  * Days a store is shut, set ahead of time (Christmas, the week before), so its
- * checks never open and never count as missed. Shared by the desk and phone
- * Store checks page.
+ * checks never open and never count as missed. Or a day it closes early, which
+ * the predictions follow. Shared by the desk and phone Store checks page.
  */
 
 type Days = TodayData["closedDays"]
+
+/** Noon to 11 pm, in minutes after midnight. */
+const CLOSING_HOURS = Array.from({ length: 12 }, (_, i) => i + 12)
 
 /** The apps and the website keep selling on a day marked closed only here. */
 function CloseTheAppsToo() {
@@ -74,32 +78,36 @@ export function ClosedDaysAhead({ days }: { days: Days }) {
   const [outcome, setOutcome] = useState<Outcome>(null)
   const [day, setDay] = useState("")
   const [store, setStore] = useState("all")
+  const [closes, setCloses] = useState("")
   const id = useId()
   if (days.stores.length === 0) return null
   const set = days.set
   return (
     <div className="ck-closed">
-        <p className="ck-meta">Closing for a holiday? Set the day ahead and its checks won&apos;t count as missed.</p>
+        <p className="ck-meta">
+          Closing for a holiday, or closing early? Set the day ahead. Predictions follow from the next morning, and a
+          full day&apos;s checks won&apos;t count as missed.
+        </p>
         <CloseTheAppsToo />
         {set.map((s) => (
-          <div key={s.day} className="ck-spread">
+          <div key={`${s.day}-${s.closes}`} className="ck-spread">
             <span>
-              <b>{s.label}</b> · {s.names} closed
+              <b>{s.label}</b> · {s.names} {s.closes ? `closing at ${s.closes}` : "closed"}
             </span>
             <button
-              {...actMarks(stateOf(s.day))}
+              {...actMarks(stateOf(`${s.day}-${s.closes}`))}
               type="button"
               className="ck-link"
               disabled={busy}
               onClick={() =>
-                act(s.day, async () => {
+                act(`${s.day}-${s.closes}`, async () => {
                   const r = await setStoresClosed({ storeIds: s.storeIds, day: s.day, closed: false })
                   setOutcome(r.ok ? null : { ok: false, text: r.error })
                   return r
                 })
               }
             >
-              Open again
+              {s.closes ? "Usual hours" : "Open again"}
             </button>
           </div>
         ))}
@@ -127,6 +135,17 @@ export function ClosedDaysAhead({ days }: { days: Days }) {
               ))}
             </select>
           </label>
+          <label htmlFor={`${id}-closes`}>
+            <span className="ck-meta">Closed</span>
+            <select id={`${id}-closes`} className="ck-input" value={closes} onChange={(e) => setCloses(e.target.value)}>
+              <option value="">All day</option>
+              {CLOSING_HOURS.map((h) => (
+                <option key={h} value={h * 60}>
+                  From {hourWord(h)}
+                </option>
+              ))}
+            </select>
+          </label>
           <button
             {...actMarks(stateOf("add"))}
             type="button"
@@ -139,6 +158,7 @@ export function ClosedDaysAhead({ days }: { days: Days }) {
                   storeIds: (picked.length > 0 ? picked : days.stores).map((s) => s.id),
                   day,
                   closed: true,
+                  ...(closes === "" ? {} : { closesAtMin: Number(closes) }),
                 })
                 setOutcome(r.ok ? null : { ok: false, text: r.error })
                 if (r.ok) setDay("")
@@ -146,7 +166,7 @@ export function ClosedDaysAhead({ days }: { days: Days }) {
               })
             }
           >
-            Mark closed
+            {closes === "" ? "Mark closed" : "Set early close"}
           </button>
         </div>
         <OutcomeLine outcome={outcome} />

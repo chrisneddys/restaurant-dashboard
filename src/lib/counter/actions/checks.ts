@@ -562,8 +562,18 @@ export async function setStoreClosed(input: { storeId: string; day: string; clos
  * Mark stores closed for a day, or open again. The day can be ahead (Christmas,
  * set the week before): its checks then never open, never count as missed and
  * never raise an alert.
+ *
+ * With `closesAtMin` (minutes after midnight, 1080 for 6 pm) the stores close
+ * early instead: their checks run as usual, and the next nightly forecast
+ * keeps only the hours they are open. A day is one or the other, and opening
+ * it again clears both.
  */
-export async function setStoresClosed(input: { storeIds: string[]; day: string; closed: boolean }): Promise<ActionResult> {
+export async function setStoresClosed(input: {
+  storeIds: string[]
+  day: string
+  closed: boolean
+  closesAtMin?: number
+}): Promise<ActionResult> {
   try {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.day) || Number.isNaN(dayToDb(input.day).getTime())) {
       return { ok: false, error: "Bad date" }
@@ -571,13 +581,27 @@ export async function setStoresClosed(input: { storeIds: string[]; day: string; 
     if (input.day > addDays(todayLA(new Date()), MAX_DAYS_AHEAD)) return { ok: false, error: "Pick a day within the next year" }
     const storeIds = [...new Set(input.storeIds)]
     if (storeIds.length === 0 || storeIds.length > 50) return { ok: false, error: "Pick a store" }
+    const { closesAtMin } = input
+    if (closesAtMin !== undefined && !(closesAtMin % 60 === 0 && closesAtMin >= 6 * 60 && closesAtMin < 24 * 60)) {
+      return { ok: false, error: "Pick a closing time" }
+    }
     await Promise.all(storeIds.map((id) => requireOwnerStore(id)))
     const businessDate = dayToDb(input.day)
-    if (input.closed) {
-      await prisma.checkClosure.createMany({
-        data: storeIds.map((storeId) => ({ storeId, businessDate })),
-        skipDuplicates: true,
-      })
+    const those = { where: { storeId: { in: storeIds }, businessDate } }
+    if (input.closed && closesAtMin !== undefined) {
+      await prisma.$transaction([
+        prisma.checkClosure.deleteMany(those),
+        prisma.earlyClose.deleteMany(those),
+        prisma.earlyClose.createMany({ data: storeIds.map((storeId) => ({ storeId, businessDate, closesAtMin })) }),
+      ])
+    } else if (input.closed) {
+      await prisma.$transaction([
+        prisma.earlyClose.deleteMany(those),
+        prisma.checkClosure.createMany({
+          data: storeIds.map((storeId) => ({ storeId, businessDate })),
+          skipDuplicates: true,
+        }),
+      ])
       // A missed alert raised before the owner said "closed" no longer applies.
       await prisma.alert.updateMany({
         where: {
@@ -591,7 +615,7 @@ export async function setStoresClosed(input: { storeIds: string[]; day: string; 
         data: { status: "DISMISSED", explanation: CLOSED_DAY_NOTE },
       })
     } else {
-      await prisma.checkClosure.deleteMany({ where: { storeId: { in: storeIds }, businessDate } })
+      await prisma.$transaction([prisma.checkClosure.deleteMany(those), prisma.earlyClose.deleteMany(those)])
     }
     await revalidateChecks()
     return { ok: true }
