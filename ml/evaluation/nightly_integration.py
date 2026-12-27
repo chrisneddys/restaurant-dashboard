@@ -26,6 +26,7 @@ import pandas as pd
 
 from ml.evaluation.consistency import compute_revenue_item_discrepancy
 from ml.evaluation.evaluator import EvaluationInput, build_evaluation_row, upsert_evaluation_row
+from ml.features.closed_days import not_a_full_day_sql
 
 _LOG = logging.getLogger(__name__)
 
@@ -50,6 +51,10 @@ _SCORE_WINDOW_DAYS = 28
 _PI95_FROM_PI80 = 1.9599639845400545 / 1.2815515655446004
 _CONSISTENCY_WINDOW_DAYS = 14
 _DISCREPANCY_THRESHOLD_PCT = 15.0
+
+#: Days a store was closed or cut short are not graded, in any of the four
+#: fetches below (#550).
+_FULL_DAY_ONLY = "NOT " + not_a_full_day_sql('f."storeId"', 'f."forecastDate"')
 
 #: `horizonDay` for the pooled row — the one built from the latest forecast
 #: per day, which is what the dashboard has always read. Named rather than
@@ -77,7 +82,7 @@ def _fetch_reconciled_revenue(conn, store_id: str, today: dt.date) -> list[tuple
     """Latest reconciled daily-revenue forecast per (storeId, forecastDate) in
     the trailing 28-day window. Filters `hourBucket = 0` (whole-day rows).
     """
-    sql = """
+    sql = f"""
         SELECT DISTINCT ON (f."forecastDate")
                f."forecastDate"::date,
                f."predictedRevenue"::float,
@@ -90,6 +95,7 @@ def _fetch_reconciled_revenue(conn, store_id: str, today: dt.date) -> list[tuple
           AND f."hourBucket" = 0
           AND f."actualRevenue" IS NOT NULL
           AND f."forecastDate" BETWEEN %s AND %s
+          AND {_FULL_DAY_ONLY}
         ORDER BY f."forecastDate", f."generatedAt" DESC
     """
     window_end = today - dt.timedelta(days=1)
@@ -111,7 +117,7 @@ def _fetch_revenue_by_horizon(conn, store_id: str, today: dt.date) -> list[tuple
     `+ 1` because `forecast()` counts from the last *observed* day, so its
     1-step row lands on the generation date itself (F16).
     """
-    sql = """
+    sql = f"""
         SELECT f."forecastDate"::date,
                f."predictedRevenue"::float,
                f."actualRevenue"::float,
@@ -125,6 +131,7 @@ def _fetch_revenue_by_horizon(conn, store_id: str, today: dt.date) -> list[tuple
           AND f."hourBucket" = 0
           AND f."actualRevenue" IS NOT NULL
           AND f."forecastDate" BETWEEN %s AND %s
+          AND {_FULL_DAY_ONLY}
         ORDER BY f."forecastDate"
     """
     window_end = today - dt.timedelta(days=1)
@@ -145,7 +152,7 @@ def _fetch_reconciled_hourly_orders(conn, store_id: str, today: dt.date) -> list
     lunch scored against closing time — which made `baselineWape` for
     BUSY_HOURS a comparison against nothing in particular.
     """
-    sql = """
+    sql = f"""
         SELECT DISTINCT ON (f."forecastDate", f."hourBucket")
                f."forecastDate"::date,
                f."predictedOrders"::float,
@@ -158,6 +165,7 @@ def _fetch_reconciled_hourly_orders(conn, store_id: str, today: dt.date) -> list
         WHERE f."storeId" = %s
           AND f."actualOrders" IS NOT NULL
           AND f."forecastDate" BETWEEN %s AND %s
+          AND {_FULL_DAY_ONLY}
         ORDER BY f."forecastDate", f."hourBucket", f."generatedAt" DESC
     """
     window_end = today - dt.timedelta(days=1)
@@ -176,7 +184,7 @@ def _fetch_reconciled_menu_item(conn, store_id: str, today: dt.date) -> list[tup
     its hour bucket: one row per SKU per date, and a baseline keyed on the date
     alone compared every SKU to whichever one happened to sort last a week ago.
     """
-    sql = """
+    sql = f"""
         SELECT DISTINCT ON (f."otterItemSkuId", f."forecastDate")
                f."forecastDate"::date,
                f."predictedQty"::float,
@@ -189,6 +197,7 @@ def _fetch_reconciled_menu_item(conn, store_id: str, today: dt.date) -> list[tup
         WHERE f."storeId" = %s
           AND f."actualQty" IS NOT NULL
           AND f."forecastDate" BETWEEN %s AND %s
+          AND {_FULL_DAY_ONLY}
         ORDER BY f."otterItemSkuId", f."forecastDate", f."generatedAt" DESC
     """
     window_end = today - dt.timedelta(days=1)
@@ -558,10 +567,9 @@ def run_consistency_check(conn, store_id: str, today: dt.date) -> None:
     ]
     for _, row in flagged.iterrows():
         _LOG.warning(
-            "consistency: store=%s date=%s revenue=%.2f items=%.2f discrepancy=%.1f%%",
+            # The gap only: job logs are read outside the company.
+            "consistency: store=%s date=%s discrepancy=%.1f%%",
             store_id,
             row["forecastDate"],
-            float(row["predictedRevenue"]),
-            float(row["itemSumRevenue"]),
             float(row["discrepancyPct"]),
         )
