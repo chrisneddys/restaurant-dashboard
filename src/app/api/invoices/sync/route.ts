@@ -1336,6 +1336,8 @@ async function runSync(
         // A bill set aside as not a supply delivery is kept to look at, but its
         // lines must not reach ingredient matching, costs or price alerts.
         if (inv.status !== "REJECTED") createdInvoiceIds.push(created.id)
+        // The owner is told about a first bill from a new sender all the same.
+        else if (inv.reviewReasons.some((r) => r.kind === "not_a_supplier")) heldIds.push(created.id)
         if (identity) seenIdentities.add(identity)
         if (anyVendor) seenIdentities.add(anyVendor)
         const dateless = invoiceIdentityKey({ ...inv, invoiceDate: null })

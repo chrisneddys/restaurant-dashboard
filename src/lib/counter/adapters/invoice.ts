@@ -788,7 +788,7 @@ function countsNote(d: Loaded): string {
  * every rule — and the empty state says that rather than "all good".
  */
 /** Reasons whose rule is about the money itself, not about a reading of it. */
-const MONEY_REASONS = new Set(["no_lines", "total_reconciliation", "line_math"])
+const MONEY_REASONS = new Set(["no_lines", "total_reconciliation", "wrong_total", "line_math"])
 
 function checksOf(d: Loaded, high: HighLines): InvoiceCheck[] {
   const printed = d.reference

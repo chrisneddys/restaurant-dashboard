@@ -287,6 +287,40 @@ export async function setInvoiceReviewDecision(
 const STORE_QUESTIONS = new Set(["low_match_confidence", "no_store_match", "not_a_supplier"])
 
 /**
+ * Takes back the store an owner just gave a bill that had none (#450): back in
+ * review with no store, so it can be picked again. Putting only the status
+ * back would leave it in the wrong store's spend with nowhere to change it.
+ */
+export async function clearInvoiceStore(invoiceId: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const session = await getSession()
+  if (!session?.user) return { ok: false, reason: "unauthenticated" }
+  if (!hasOwnerAccess(session.user.role)) return { ok: false, reason: "forbidden" }
+  const accountId = session.user.accountId
+  const invoice = await prisma.invoice.findFirst({
+    where: { id: invoiceId, accountId, status: { not: "REJECTED" } },
+    select: { id: true, reviewReasons: true },
+  })
+  if (!invoice) return { ok: false, reason: "not-found" }
+  const reasons = Array.isArray(invoice.reviewReasons) ? invoice.reviewReasons : []
+  await prisma.invoice.updateMany({
+    where: { id: invoice.id, accountId, status: { not: "REJECTED" } },
+    data: {
+      storeId: null,
+      status: "REVIEW",
+      matchedAt: null,
+      reviewReasons: [
+        { kind: "no_store_match", message: "No store is set on this bill." },
+        ...reasons,
+      ] as Prisma.InputJsonValue,
+    },
+  })
+  await recostInvoiceItems(accountId, invoice.id)
+  await bustTags(["invoices", `account:${accountId}`])
+  refreshBriefsAfterSync({ accountId })
+  return { ok: true }
+}
+
+/**
  * Answers "which store is this?" for an invoice the sync held because the
  * delivery address only partly matched (`low_match_confidence`).
  *

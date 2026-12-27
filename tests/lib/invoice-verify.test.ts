@@ -119,7 +119,7 @@ describe("verifyInvoice", () => {
     expect(read(goods + 5 + 12).status).toBe("MATCHED")
     const r = read((goods + 5) * 10)
     expect(r.status).toBe("REVIEW")
-    expect(r.reviewReasons[0]).toMatchObject({ kind: "total_reconciliation", message: expect.stringContaining("The total reads") })
+    expect(r.reviewReasons[0]).toMatchObject({ kind: "wrong_total", message: expect.stringContaining("The total reads") })
   })
 })
 

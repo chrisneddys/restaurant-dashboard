@@ -20,7 +20,7 @@ vi.mock("@/lib/prisma", () => ({
 import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
 import { getServerSession } from "next-auth"
 import { prisma } from "@/lib/prisma"
-import { setInvoiceReviewDecision, setInvoiceStore } from "@/app/actions/invoice-actions"
+import { clearInvoiceStore, setInvoiceReviewDecision, setInvoiceStore } from "@/app/actions/invoice-actions"
 
 const m = (f: unknown) => f as ReturnType<typeof vi.fn>
 const held = (over: Record<string, unknown> = {}) => ({
@@ -98,6 +98,14 @@ describe("setInvoiceStore", () => {
       loose(["no_store_match"], { subtotal: 300, totalAmount: 300 })
       expect(await setInvoiceStore("inv_1", "store_g")).toEqual({ ok: true, storeId: "store_g", settled: false })
       expect(written()).toMatchObject({ storeId: "store_g", status: "REVIEW" })
+    })
+
+    it("goes back to having no store on undo, inside the account", async () => {
+      loose(["pack_shape"], { storeId: "store_g", status: "MATCHED" })
+      expect(await clearInvoiceStore("inv_1")).toEqual({ ok: true })
+      const write = m(prisma.invoice.updateMany).mock.calls[0][0]
+      expect(write.where).toMatchObject({ id: "inv_1", accountId: "acct_ours" })
+      expect(write.data).toMatchObject({ storeId: null, status: "REVIEW", reviewReasons: [{ kind: "no_store_match" }, { kind: "pack_shape" }] })
     })
 
     it("cannot be approved before it has one", async () => {

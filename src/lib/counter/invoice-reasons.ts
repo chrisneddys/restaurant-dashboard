@@ -8,6 +8,7 @@ import { titleCase } from "@/lib/counter/format"
 const REASON: Record<string, { label: string; ask: string }> = {
   no_lines: { label: "No lines were read from the PDF", ask: "Open the PDF. Nothing on this delivery is in food cost yet." },
   total_reconciliation: { label: "The lines don't add up to the total", ask: "Compare the lines with the PDF. One may be missing, read twice or misread." },
+  wrong_total: { label: "The total doesn't match the rest of the bill", ask: "Check the total on the PDF. It may be misread, or have an older balance in it." },
   line_math: { label: "A line's price and quantity don't match its total", ask: "Check that line against the PDF. The quantity or the price looks misread." },
   pack_shape: { label: "A case size looks misread", ask: "Check that line's case size against the PDF." },
   date_suspect: { label: "The date looks wrong", ask: "The date we read doesn't fit the day the email came. Check it against the PDF." },

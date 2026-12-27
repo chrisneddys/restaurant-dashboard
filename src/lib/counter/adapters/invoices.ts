@@ -616,7 +616,7 @@ function dueToneOf(due: Date | null, today: Date): "bad" | "warn" | null {
 
 function headlineOf(d: InvoiceData): InvoiceHeadline {
   // As the spend on every other page: a refused or duplicate copy is not a bill.
-  const received = d.received.filter((i) => i.status !== "REJECTED")
+  const received = d.received.filter((i) => i.status !== "REJECTED" && i.storeId !== null)
   const inReview = d.all.filter((i) => i.status === "REVIEW")
   // MATCHED and APPROVED both feed ingredient costs (`PRICED_INVOICE_STATUSES`);
   // counting MATCHED alone left every owner-approved invoice out of "costed".
@@ -1252,7 +1252,7 @@ function weekOf(d: InvoiceData): InvoiceWeek {
     lede.push({ text: "No invoices came in this week." })
   } else {
     lede.push({
-      text: `${plural(live.length, "invoice")} came in this week for ${money(sum(live), { cents: true })}.`,
+      text: `${plural(live.length, "invoice")} came in this week for ${money(sum(live.filter((i) => i.storeId !== null)), { cents: true })}.`,
       strong: true,
     })
     const counted = unlinkedLines.length === 0 ? " checked and counted in food cost." : " checked."

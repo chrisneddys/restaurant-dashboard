@@ -320,6 +320,7 @@ export interface ReviewReason {
     | "line_math"
     | "pack_shape"
     | "total_reconciliation"
+    | "wrong_total"
     | "no_lines"
     | "low_match_confidence"
     | "no_store_match"

@@ -136,7 +136,7 @@ export function verifyInvoice(input: VerifyInput): VerifyResult {
         ...(wrongTotal
           ? [
               {
-                kind: "total_reconciliation" as const,
+                kind: "wrong_total" as const,
                 message:
                   `The total reads ${fmt(wrongTotal.totalAmount)}, but the subtotal, tax and fees on the same ` +
                   `invoice add up to ${fmt(wrongTotal.expected)}. Check the total on the PDF: it may be misread, ` +
