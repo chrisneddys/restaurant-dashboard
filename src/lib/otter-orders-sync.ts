@@ -225,6 +225,25 @@ type OrdersSyncOpts = {
 }
 
 /**
+ * How many order details must fail, with none loading, before the run fails.
+ * A few old orders never get details from Otter; on their own they must not
+ * turn the weekly drain red (#455).
+ */
+const DETAILS_DOWN_MIN = 5
+
+/** Fail the run when order details have stopped loading, and say so when many did not. */
+export function checkDetails(
+  r: { detailsFetched: number; detailsFailed: number },
+  markPartial: (reason: string) => void,
+): void {
+  if (r.detailsFailed < DETAILS_DOWN_MIN) return
+  if (r.detailsFetched === 0) {
+    throw new Error(`Otter sent no order details: all ${r.detailsFailed} requests failed`)
+  }
+  markPartial(`${r.detailsFailed} of ${r.detailsFetched + r.detailsFailed} order details failed`)
+}
+
+/**
  * With `skipIfRecentSuccess`, a run that finds a SUCCESS from the same kind of
  * caller in the last 20 minutes returns `{ skipped: "recent-success" }` and
  * writes nothing — the workflow's backup schedule repeating a window the sync
@@ -256,9 +275,10 @@ export async function runOrdersSync(
         : async () => null,
       metadata: { windowDays: days, ...(opts?.metadata ?? {}) },
     },
-    async ({ addRows }) => {
+    async ({ addRows, markPartial }) => {
       const result = await runOrdersSyncInner(days, endDateOverride)
       addRows(result.ordersCreated + result.ordersUpdated)
+      checkDetails(result, markPartial)
       return result
     }
   )
@@ -545,7 +565,7 @@ export async function runDetailsDrain(
         ...(opts?.metadata ?? {}),
       },
     },
-    async ({ addRows }) => {
+    async ({ addRows, markPartial }) => {
       const cutoff = new Date()
       cutoff.setUTCHours(0, 0, 0, 0)
       cutoff.setUTCDate(cutoff.getUTCDate() - olderThanDays)
@@ -586,6 +606,7 @@ export async function runDetailsDrain(
 
       await withConcurrency(tasks, concurrency)
       addRows(detailsFetched)
+      checkDetails({ detailsFetched, detailsFailed }, markPartial)
 
       const pendingAfter = await prisma.otterOrder.count({
         where: { storeId, detailsFetchedAt: null, referenceTimeLocal: { lt: cutoff } },

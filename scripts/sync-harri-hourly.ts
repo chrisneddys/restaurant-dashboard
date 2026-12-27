@@ -1,7 +1,8 @@
 // scripts/sync-harri-hourly.ts
 // Cron-driven Harri labor sync. Iterates every active HarriBrand and re-syncs
-// the trailing 3 days (covers retroactive punch edits), reaching further back
-// (up to 14 days) for a store whose labor fell behind during an outage. Same engine the manual
+// from the Monday of the week the trailing 3 days touch, and once a night from
+// the Monday before that (`harriEditStart`: punches get fixed days later),
+// reaching up to 14 days back for a store whose labor fell behind. Same engine the manual
 // route at src/app/api/cron/harri/route.ts uses; lifted to a script so the
 // GitHub Actions workflow doesn't depend on a deployed Next.js runtime. Like
 // that route, each store's staff schedule (scheduleSyncWindow: a week back,
@@ -10,7 +11,7 @@
 // stale for weeks.
 //
 // Usage:
-//   pnpm tsx scripts/sync-harri-hourly.ts             # all active brands, last 3 days
+//   pnpm tsx scripts/sync-harri-hourly.ts             # all active brands, this week
 //   pnpm tsx scripts/sync-harri-hourly.ts --store=<id>
 //   pnpm tsx scripts/sync-harri-hourly.ts --days=7
 
@@ -58,7 +59,7 @@ async function main() {
   const weeks = (from: Date, to: Date) => () => laIsoWeeksSpanning(from.toISOString(), to.toISOString())
 
   const { businessQueryDate } = await import("../src/lib/counter/business-date")
-  const { harriSyncStart } = await import("../src/lib/harri-sync-window")
+  const { harriEditStart, harriSyncStart, laHour } = await import("../src/lib/harri-sync-window")
 
   // Today's LA business date, in the @db.Date encoding. UTC midnight was
   // already tomorrow from 4-5pm Pacific, so every evening run wrote a labor
@@ -66,6 +67,9 @@ async function main() {
   const endDate = businessQueryDate(new Date())
   const startDate = new Date(endDate)
   startDate.setUTCDate(startDate.getUTCDate() - (days - 1))
+  // The nightly run, after the closers clock out, also takes last week again.
+  const hour = laHour(new Date())
+  const editStart = daysArg ? startDate : harriEditStart(startDate, hour >= 2 && hour < 6)
 
   try {
     const brands = await prisma.harriBrand.findMany({
@@ -95,7 +99,7 @@ async function main() {
     const newestByStore = new Map(newest.map((n) => [n.storeId, n._max.date]))
 
     console.log(
-      `[harri.sync] window=${startDate.toISOString().slice(0, 10)}..${endDate
+      `[harri.sync] window=${editStart.toISOString().slice(0, 10)}..${endDate
         .toISOString()
         .slice(0, 10)} brands=${brands.length}`
     )
@@ -113,20 +117,24 @@ async function main() {
     let totalAlerts = 0
     let totalChanged = 0
     let totalShifts = 0
+    let scheduleFailed = 0
+    let earliest = editStart
     const { startDate: schedStart, endDate: schedEnd } = scheduleSyncWindow()
 
     for (const b of brands) {
       console.log(
         `[harri.sync] storeId=${b.storeId} brandId=${b.brandId} (${b.brandName ?? "—"})`
       )
-      const storeStart = harriSyncStart({
+      const behindFrom = harriSyncStart({
         defaultStart: startDate,
         endDate,
         newestStored: newestByStore.get(b.storeId) ?? null,
       })
-      if (storeStart < startDate) {
+      const storeStart = behindFrom < editStart ? behindFrom : editStart
+      if (storeStart < earliest) earliest = storeStart
+      if (behindFrom < startDate) {
         console.log(
-          `[harri.sync]   catching up from ${storeStart.toISOString().slice(0, 10)} (labor behind)`
+          `[harri.sync]   catching up from ${behindFrom.toISOString().slice(0, 10)} (labor behind)`
         )
       }
       try {
@@ -146,7 +154,7 @@ async function main() {
           storeStart < startDate
             ? await sync(storeStart).catch((err) => {
                 console.warn(
-                  `[harri.sync]   catch-up failed (${err instanceof Error ? err.message : String(err)}); retrying normal window`
+                  `[harri.sync]   longer window failed (${err instanceof Error ? err.message : String(err)}); retrying normal window`
                 )
                 return sync(startDate)
               })
@@ -170,8 +178,9 @@ async function main() {
           error: message.slice(0, 300),
         })
       }
-      // Schedule after labor, and never fails the run: labor cost is the
-      // money figure, the schedule is planned hours (same as the API route).
+      // Schedule after labor, so it can never cost the labor. A store whose
+      // schedule did not load at all fails the run at the end, once every
+      // store's labor is saved: it used to go unnoticed (#455).
       try {
         const sch = await withScopedWrites(weeks(schedStart, schedEnd), () =>
           runHarriScheduleSync({
@@ -186,6 +195,7 @@ async function main() {
           `[harri.sync]   schedule shiftsWritten=${sch.shiftsWritten} weeksEmpty=${sch.weeksEmpty}`
         )
       } catch (err) {
+        scheduleFailed++
         console.warn(
           `[harri.sync]   schedule sync failed (labor kept): ${err instanceof Error ? err.message : String(err)}`
         )
@@ -198,17 +208,17 @@ async function main() {
     // One bust for the whole run (query rules: bulk writes, one revalidate),
     // over the union of both windows, like the API route.
     if (totalChanged > 0 || totalShifts > 0) {
-      const from = startDate < schedStart ? startDate : schedStart
+      const from = earliest < schedStart ? earliest : schedStart
       const to = endDate > schedEnd ? endDate : schedEnd
       await bustTags(["harri", "dash", ...monthTagsForRange(from, to)])
     }
 
     const failed = summaries.filter((s) => s.error).length
     console.log(
-      `[harri.sync] done · totalDaysWritten=${totalDays} totalAlertsWritten=${totalAlerts} failed=${failed}/${brands.length}`
+      `[harri.sync] done · totalDaysWritten=${totalDays} totalAlertsWritten=${totalAlerts} failed=${failed}/${brands.length} scheduleFailed=${scheduleFailed}/${brands.length}`
     )
 
-    if (failed > 0) process.exit(1)
+    if (failed > 0 || scheduleFailed > 0) process.exit(1)
   } finally {
     await prisma.$disconnect()
   }

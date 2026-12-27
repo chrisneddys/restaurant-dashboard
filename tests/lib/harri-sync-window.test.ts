@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { harriSyncStart } from "@/lib/harri-sync-window"
+import { harriEditStart, harriSyncStart, laHour } from "@/lib/harri-sync-window"
 
 const d = (s: string) => new Date(`${s}T00:00:00.000Z`)
 const end = d("2026-12-12")
@@ -22,5 +22,23 @@ describe("harriSyncStart", () => {
 
   it("never reaches back more than 14 days", () => {
     expect(harriSyncStart({ defaultStart, endDate: end, newestStored: d("2026-10-01") })).toEqual(d("2026-11-29"))
+  })
+})
+
+describe("harriEditStart (#448)", () => {
+  it("starts on the Monday of the week the usual days touch", () => {
+    expect(harriEditStart(d("2026-12-10"), false)).toEqual(d("2026-12-07"))
+    expect(harriEditStart(d("2026-12-07"), false)).toEqual(d("2026-12-07"))
+    // A Sunday belongs to the week before it, not the one starting tomorrow.
+    expect(harriEditStart(d("2026-12-13"), false)).toEqual(d("2026-12-07"))
+  })
+
+  it("takes the week before as well on the nightly run", () => {
+    expect(harriEditStart(d("2026-12-10"), true)).toEqual(d("2026-11-30"))
+  })
+
+  it("reads the hour in LA, summer and winter", () => {
+    expect(laHour(new Date("2026-12-10T11:30:00Z"))).toBe(3)
+    expect(laHour(new Date("2026-07-10T07:30:00Z"))).toBe(0)
   })
 })
