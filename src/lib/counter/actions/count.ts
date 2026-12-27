@@ -17,7 +17,7 @@ import {
 } from "@/lib/counter/count-layers"
 import { packCopies, siblingLayers } from "@/lib/counter/pack-copies"
 import { savePack } from "@/lib/inventory/pack-save"
-import { WEEK_DONE, changeSentCount, closeCount, fileCount, moveFinishedCount, moveNeighbours, openCount, saveCountStop } from "@/lib/inventory/count-core"
+import { WEEK_DONE, changeSentCount, closeCount, fileCount, fillUnsizedLines, moveFinishedCount, moveNeighbours, openCount, saveCountStop } from "@/lib/inventory/count-core"
 import { countWeekFrom, isWeekStartDay, moveCandidates, moveSpan, type CountWeekPick, type CountWeekView } from "@/lib/inventory/count-week"
 import { dayLabel } from "@/lib/checks/time"
 import { loadCrewCount, type CrewCountView } from "@/lib/checks/count"
@@ -426,7 +426,9 @@ export async function saveCountItemSetup(input: z.input<typeof LayersInput>): Pr
         data: { layers: r.layers as unknown as Prisma.InputJsonValue, ...(sort === null ? {} : { area: v.area, sortOrder: sort }) },
       }),
     ])
+    const filled = await fillUnsizedLines(owner.accountId, item.canonicalIngredientId)
     revalidateCount()
+    if (filled > 0) return { ok: true, message: `Saved. ${filled === 1 ? "One saved inventory" : `${filled} saved inventories`} in this box filled in.` }
     return { ok: true, message: repriced ? "Saved. What it costs in recipes was worked out again." : "Saved. Prices, orders and inventory all use it." }
   } catch (err) {
     return fail(err)

@@ -11,7 +11,8 @@ const db = vi.hoisted(() => {
     $transaction: vi.fn(),
     stockCount: { findFirst: vi.fn(), updateMany: vi.fn(), create: vi.fn(), update: vi.fn() },
     countItem: { findFirst: vi.fn(), findMany: vi.fn() },
-    stockCountLine: { findUnique: vi.fn(), findFirst: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
+    canonicalIngredient: { findFirst: vi.fn() },
+    stockCountLine: { findMany: vi.fn(), updateMany: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
   }
   return d
 })
@@ -24,7 +25,7 @@ vi.mock("@/lib/inventory/store-inventory-context", () => ({
   runningOnHandFromContext: vi.fn(() => ({ baseAt: null, onHand: 0 })),
 }))
 
-import { MOVE_NOT_FINISHED, MOVE_OUT_OF_ORDER, MOVE_WEEK_FUTURE, MOVE_WEEK_NOT_OVER, MOVE_WEEK_TAKEN, changeOpen, changeSentCount, closeCount, countDoneThisWeek, fileCount, moveFinishedCount, openCount, saveCountStop, weekDoneView } from "@/lib/inventory/count-core"
+import { MOVE_NOT_FINISHED, MOVE_OUT_OF_ORDER, MOVE_WEEK_FUTURE, MOVE_WEEK_NOT_OVER, MOVE_WEEK_TAKEN, changeOpen, changeSentCount, closeCount, countDoneThisWeek, fileCount, fillUnsizedLines, moveFinishedCount, openCount, saveCountStop, weekDoneView } from "@/lib/inventory/count-core"
 import { countWeekFrom } from "@/lib/inventory/count-week"
 import { APPLIED_KEY, CHANGE_KEY, capChanges, appliedAfter, appliedTo, readApplied, readChanges, type CountChange } from "@/lib/inventory/count-changes"
 import { loadStoreInventoryContext } from "@/lib/inventory/store-inventory-context"
@@ -919,5 +920,37 @@ describe("the change record and everything else that reads a line's breakdown", 
     expect(readChanges({ ci1: [1] })).toEqual([])
     expect(readChanges(null)).toEqual([])
     expect(readChanges({ [CHANGE_KEY]: { log: ["junk", { at: 3 }] } })).toEqual([])
+  })
+})
+
+describe("fillUnsizedLines (#459)", () => {
+  const when = new Date("2026-12-20T10:00:00Z")
+  const box = (over: object = {}) => ({ label: "Boxes", qty: 12, of: "each", per: 12, ...over })
+  const line = (over: object = {}) => ({ id: "l1", breakdown: { i1: [3, 4], [CHANGE_KEY]: { log: [] } }, updatedAt: when, ...over })
+  const setUp = (layers: object[], lines: object[]) => {
+    db.canonicalIngredient.findFirst.mockResolvedValue({ recipeUnit: "each", countItems: [{ id: "i1", layers }] })
+    db.stockCountLine.findMany.mockResolvedValue(lines)
+    db.stockCountLine.updateMany.mockResolvedValue({ count: 1 })
+    db.$transaction.mockImplementation(async (all: unknown) => Promise.all(all as Promise<unknown>[]))
+  }
+  const loose = { label: "Loose", qty: 1, of: "each", per: 1 }
+
+  it("works a saved inventory out again from what was typed, and leaves its time alone", async () => {
+    setUp([box(), loose], [line()])
+    expect(await fillUnsizedLines("acc1", "ing1")).toBe(1)
+    expect(db.stockCountLine.findMany.mock.calls[0][0].where).toEqual({ canonicalIngredientId: "ing1", nativeUnit: "partial", stockCount: { store: { accountId: "acc1" } } })
+    const write = db.stockCountLine.updateMany.mock.calls[0][0]
+    expect(write.where).toEqual({ id: "l1", nativeUnit: "partial", updatedAt: when })
+    expect(write.data).toMatchObject({ qtyInRecipeUnit: 40, nativeQty: 40, nativeUnit: "each", updatedAt: when })
+  })
+
+  it("leaves a line alone while a size is missing, or when the boxes it was counted in are gone", async () => {
+    setUp([box({ unsized: true, per: 0 }), loose], [line()])
+    expect(await fillUnsizedLines("acc1", "ing1")).toBe(0)
+    setUp([box()], [line()])
+    expect(await fillUnsizedLines("acc1", "ing1")).toBe(0)
+    setUp([box(), loose], [line({ breakdown: { i1: [3, 4], gone: [2] } })])
+    expect(await fillUnsizedLines("acc1", "ing1")).toBe(0)
+    expect(db.stockCountLine.updateMany).not.toHaveBeenCalled()
   })
 })
