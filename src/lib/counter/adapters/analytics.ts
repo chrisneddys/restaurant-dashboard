@@ -1,3 +1,5 @@
+import { loadCashView } from "@/lib/counter/adapters/cash"
+import type { CashView } from "@/lib/counter/cash-days"
 import { loadPartDay } from "@/lib/counter/adapters/elapsed-compare"
 import { getStores } from "@/app/actions/store/crud-actions"
 import { buildAnalyticsPlain, type AnalyticsPlain } from "@/lib/counter/analytics-plain"
@@ -268,6 +270,8 @@ interface AnalyticsSectionsInput {
 
 /** The group page — `/dashboard/analytics` and `/m/analytics`. */
 export interface AnalyticsSections {
+  /** The cash that should be there, per store, day and Monday to Sunday week. Its own weeks, not the picked range. */
+  cash: SectionData<CashView>
   /** The page made plain: sales against the comparison, the best day, the apps' share. */
   plain: SectionData<AnalyticsPlain>
   headline: SectionData<AnalyticsHeadline>
@@ -368,6 +372,8 @@ export interface TopItems {
 
 /** The store page — `/dashboard/analytics/[storeId]` and `/m/analytics/[storeId]`. */
 export interface StoreAnalyticsSections {
+  /** The cash that should be there, per store, day and Monday to Sunday week. Its own weeks, not the picked range. */
+  cash: SectionData<CashView>
   /** One store's analytics made plain, from the same builder. */
   plain: SectionData<AnalyticsPlain>
   headline: SectionData<StoreHeadline>
@@ -1327,6 +1333,15 @@ export function getAnalyticsSectionPromises(
   })
 
   return {
+    cash: guardSection(
+      classify(() => loadCashView({ range, storeId, accountId }), {
+        retryAction: "retryStatement",
+        isEmpty: (v) => v.stores.length === 0,
+        emptyReason: "pre_open",
+      }),
+      "retryStatement",
+    ),
+
     plain: guardSection(
       Promise.all([seriesP, cmpCtxP]).then(([seriesSd, cmp]) =>
         mapReady(seriesSd, (s) => plainOf(s.daily, s.series, cmp, range)),
@@ -1502,6 +1517,15 @@ export function getStoreAnalyticsSectionPromises(
   )
 
   return {
+    cash: guardSection(
+      classify(() => loadCashView({ range, storeId, accountId }), {
+        retryAction: "retryStatement",
+        isEmpty: (v) => v.stores.length === 0,
+        emptyReason: "pre_open",
+      }),
+      "retryStatement",
+    ),
+
     plain: guardSection(
       Promise.all([scopeP, channelDaysP, cmpCtxP]).then(([scopeSd, channelSd, cmp]) =>
         mapBoth(scopeSd, channelSd, (daily, channelDays) =>

@@ -1,0 +1,69 @@
+/* Analytics > Cash: what each day should have left in the drawer. Loaded by the tab itself. */
+.csh{display:grid;gap:18px;min-width:0}
+/* The seven days and the week are the page: never cut short. The card is as tall as they are and scrolls inside. */
+.csh .ckk-split{height:auto}
+.csh .ckk-split__list{overflow:visible}
+.csh .ckk-split__pane{height:0;min-height:100%}
+.csh-top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px}
+.csh-say{min-width:0}
+.csh-say p{margin:4px 0 0;font-size:var(--ct-t-mid);line-height:1.45;color:var(--ct-ink-2)}
+.csh-wk{display:flex;align-items:center;gap:6px}
+.csh-wk span{min-width:148px;text-align:center;line-height:1.25}
+.csh-wk b{display:block;font-size:var(--ct-t-mid);font-weight:600;white-space:nowrap}
+.csh-wk small{display:block;font-size:var(--ct-t-body);color:var(--ct-ink-2)}
+.csh-wk button{width:44px;height:44px;border:1px solid var(--ct-line-strong);border-radius:50%;background:none;color:var(--ct-ink);font:inherit;font-size:20px;line-height:1;cursor:pointer;transition:transform var(--ct-dur-tap) var(--ct-ease)}
+.csh-wk button:active{transform:scale(var(--ct-press))}
+.csh-wk button:disabled{opacity:.35;cursor:default}
+.csh-dot{display:inline-block;flex:none;width:10px;height:10px;border-radius:50%;background:var(--c)}
+
+.csh-grid{--g:6px;--d:78px;--h:30px;--r:46px;position:relative;display:grid;grid-template-columns:var(--d) repeat(var(--n),minmax(0,1fr));grid-template-rows:var(--h) repeat(8,var(--r));gap:var(--g)}
+.csh-grid__s{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;font-size:var(--ct-t-mid);font-weight:600;white-space:nowrap}
+.csh-grid__d{display:flex;flex-direction:column;justify-content:center;padding-left:2px;font-size:var(--ct-t-mid);font-weight:600;line-height:1.25}
+.csh-grid__d small{font-size:var(--ct-t-body);font-weight:400;color:var(--ct-ink-2);white-space:nowrap}
+.csh-c{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;padding:0 4px;border:0;border-radius:14px;background:var(--ct-sunk);color:var(--ct-ink);font:inherit;line-height:1.2;transition:transform var(--ct-dur-tap) var(--ct-ease)}
+button.csh-c{cursor:pointer}
+button.csh-c:active{transform:scale(var(--ct-press))}
+.csh-c b{font-size:var(--ct-t-lg);font-weight:700;font-variant-numeric:tabular-nums}
+.csh-c small{font-size:var(--ct-t-body);color:var(--ct-ink-2);white-space:nowrap}
+.csh-c.is-thin{background:none;box-shadow:inset 0 0 0 1.5px var(--ct-line-strong)}
+.csh-c.is-off{background:none;font-size:var(--ct-t-body);color:var(--ct-ink-2)}
+.csh-c.is-week{background:var(--ct-line)}
+.csh-sel{position:absolute;left:calc(var(--d) + var(--g));top:calc(var(--h) + var(--g));width:calc((100% - var(--d) - var(--g) * var(--n)) / var(--n));height:var(--r);border-radius:14px;box-shadow:inset 0 0 0 2.5px var(--ct-ink);pointer-events:none;
+  transform:translate(calc(var(--x) * (100% + var(--g))),calc(var(--y) * (100% + var(--g))));transition:transform var(--ct-dur-spring) var(--ct-ease-spring)}
+
+.csh-card h3{margin:22px 0 8px;font-size:var(--ct-t-mid);font-weight:700;color:var(--ct-ink)}
+.csh-note,.csh-warn{margin:10px 0 0;font-size:var(--ct-t-body);line-height:1.45;color:var(--ct-ink-2)}
+.csh-warn{padding:9px 12px;border-radius:12px;background:var(--ct-signal-wash);color:var(--ct-ink)}
+.csh-sum,.csh-weeks{list-style:none;margin:0;padding:0}
+.csh-sum li{display:grid;grid-template-columns:96px minmax(0,1fr) 92px;align-items:center;gap:12px;min-height:38px;font-size:var(--ct-t-mid);color:var(--ct-ink)}
+.csh-sum b,.csh-weeks b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.csh-sum .is-total{border-top:1px solid var(--ct-line);min-height:48px;font-weight:700}
+.csh-sum li.is-total b{font-size:var(--ct-t-lg);font-weight:700}
+.csh-bar{position:relative;display:block;height:12px;border-radius:6px;overflow:hidden;background:var(--ct-sunk)}
+.csh-bar i{position:absolute;top:0;bottom:0;min-width:2px;background:var(--c)}
+.csh-bar i.is-tax{opacity:.6}
+.csh-bar i.is-in{background:var(--ct-good)}
+.csh-bar i.is-out{background:var(--ct-bad)}
+.csh-bar i.is-total{border:0;min-height:0;background:var(--ct-ink)}
+.csh-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.csh-days button{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;padding:8px 0 7px;border:0;border-radius:12px;background:none;color:var(--ct-ink);font:inherit;font-size:var(--ct-t-body);font-weight:600;font-variant-numeric:tabular-nums;cursor:pointer}
+.csh-days button:disabled{cursor:default;color:var(--ct-ink-2)}
+.csh-days button[aria-pressed=true]{box-shadow:inset 0 0 0 2.5px var(--ct-ink)}
+.csh-days small{font-size:var(--ct-t-body);font-weight:500;color:var(--ct-ink-2)}
+.csh-days__b{display:flex;align-items:flex-end;width:26px;height:58px;border-radius:6px;background:var(--ct-sunk);overflow:hidden}
+.csh-days__b i{display:block;width:100%;border-radius:6px 6px 0 0;background:var(--c)}
+.csh-weeks button{display:grid;grid-template-columns:132px minmax(0,1fr) 62px;align-items:center;gap:12px;width:100%;min-height:48px;padding:0 8px;border:0;border-radius:12px;background:none;color:var(--ct-ink);font:inherit;font-size:var(--ct-t-mid);text-align:left;cursor:pointer}
+.csh-weeks button[aria-current=true]{background:var(--ct-sunk)}
+.csh-weeks button[aria-current=true] .csh-bar{background:var(--ct-line)}
+.csh-weeks small{display:block;font-size:var(--ct-t-body);color:var(--ct-ink-2)}
+.csh-all{min-height:44px;margin-top:10px;padding:0 16px;border:1px solid var(--ct-line-strong);border-radius:22px;background:none;color:var(--ct-ink);font:inherit;font-size:var(--ct-t-mid);font-weight:600;cursor:pointer}
+@media (hover:hover){
+  .csh-days button:not(:disabled):hover,.csh-weeks button:hover{background:var(--ct-sunk)}
+}
+
+.ct-phone .csh-grid{--g:5px;--d:50px;--r:56px}
+.ct-phone .csh-grid__s{font-size:var(--ct-t-body);gap:5px}
+.ct-phone .csh-grid__s .csh-dot{width:8px;height:8px}
+.ct-phone .csh-sel{display:none}
+.ct-phone .csh-wk{width:100%;justify-content:space-between}
+.csh-card.csh-card h3:first-child{margin-top:0}
