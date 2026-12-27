@@ -13,6 +13,7 @@ import {
   setPersonRole,
   type PeopleResult,
 } from "@/lib/counter/actions/people"
+import { safely } from "@/lib/counter/safely"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { PeopleAccessData, PeopleAccessSections, PersonRow, PersonState } from "@/lib/counter/adapters/people-access"
 import { useUrlParam } from "@/components/counter/keep/use-url-param"
@@ -85,7 +86,7 @@ function useRun(setFlash: (f: Flash) => void) {
   const [busy, start] = useTransition()
   const run = (fn: () => Promise<PeopleResult>, opts?: { undo?: string; after?: () => void }) =>
     start(async () => {
-      const r = await fn()
+      const r = await safely(() => fn())
       if (!r.ok) {
         setFlash({ tone: "bad", text: r.error })
         return

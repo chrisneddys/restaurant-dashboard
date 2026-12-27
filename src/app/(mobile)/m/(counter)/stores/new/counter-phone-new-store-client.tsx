@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation"
 import { useState, useTransition } from "react"
 import { MList, Note, Section, useCounterTransition, SubNav } from "@/components/counter"
+import { safely } from "@/lib/counter/safely"
 import { createStoreRecord } from "@/lib/counter/actions/store"
 import { storesViewTabs } from "@/lib/counter/nav"
 import type { SectionSources } from "@/lib/counter/adapters/types"
@@ -46,7 +47,7 @@ export function CounterPhoneNewStoreClient({
   function create() {
     setProblem(null)
     startSaving(async () => {
-      const result = await createStoreRecord({ name, address, phone: "" })
+      const result = await safely(() => createStoreRecord({ name, address, phone: "" }))
       if (!result.ok) {
         setProblem(result.error)
         return

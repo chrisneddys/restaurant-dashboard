@@ -6,6 +6,7 @@ import { MAX_EXTRA_TASK_CHARS, newMessageId } from "@/lib/checks/message-types"
 import { repeatWords, type RepeatDays } from "@/lib/checks/repeats"
 import { addCheckRepeat, changeCheckRepeat, stopCheckRepeat } from "@/lib/counter/actions/checks"
 import type { EditorRepeat, EditorTemplate } from "@/lib/counter/adapters/checks-checklists"
+import { safely } from "@/lib/counter/safely"
 import { Icon, SwitchRow } from "../kit"
 import { daysPicked, RepeatPick } from "../repeat-days"
 import { plural } from "./draft"
@@ -71,7 +72,7 @@ function RepeatSheet({ template: t, repeat, today, phone, say, onClose }: { temp
   const run = (key: string, said: string, write: () => Promise<{ ok: true } | { ok: false; error: string }>) =>
     act(key, async () => {
       setError(null)
-      const r = await write()
+      const r = await safely(() => write())
       if (r.ok) {
         say(said)
         onClose()

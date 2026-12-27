@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { actMarks, useAct } from "@/components/counter/ui"
 import { reviewCheckPhotos } from "@/lib/counter/actions/checks"
+import { safely } from "@/lib/counter/safely"
 import { BurstNote, People, PhotoReview, SectionPhotos, TickStrip } from "../checks-plain-ui"
 import { Lightbox, markPhotoSrc, OutcomeLine, type Outcome } from "../checks-ui"
 import type { Picked } from "./view"
@@ -33,7 +34,7 @@ export function CheckPhotos({ picked }: { picked: Picked }) {
             disabled={busy}
             onClick={() =>
               act("all", async () => {
-                const r = await reviewCheckPhotos({ markIds: left.map((p) => p.id), verdict: "ok" })
+                const r = await safely(() => reviewCheckPhotos({ markIds: left.map((p) => p.id), verdict: "ok" }))
                 setOutcome(r.ok ? null : { ok: false, text: r.error })
                 return r
               })

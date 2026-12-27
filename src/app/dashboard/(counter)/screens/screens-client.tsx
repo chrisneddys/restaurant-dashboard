@@ -4,6 +4,7 @@ import { createContext, startTransition, useContext, useEffect, useOptimistic, u
 import { useRouter, useSearchParams } from "next/navigation"
 import { PageHead, Section, usePageChrome } from "@/components/counter"
 import { Answer, BigNumber, Button, ButtonRow, PageTabs, Status, useAct, type StatusTone } from "@/components/counter/ui"
+import { safely } from "@/lib/counter/safely"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { MediaRow, ScreenRow, ScreensData, ScreensSections, SlideRow } from "@/lib/counter/adapters/screens"
 import { deleteMedia, identifyScreens, setPictures } from "@/lib/counter/actions/screens"
@@ -226,7 +227,7 @@ function Body({ data: saved }: { data: ScreensData }) {
     setIdentifying(next)
     setNote(next ? { words: "Each TV will show its own name within 30 seconds." } : null)
     startTransition(async () => {
-      const r = await identifyScreens(next)
+      const r = await safely(() => identifyScreens(next))
       if (!r.ok) {
         setIdentifying(!next)
         setNote({ words: r.error, bad: true })

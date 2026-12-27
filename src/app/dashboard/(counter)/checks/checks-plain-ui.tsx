@@ -4,6 +4,7 @@ import { useState } from "react"
 import { reviewCheckPhoto } from "@/lib/counter/actions/checks"
 import type { CellView } from "@/lib/counter/adapters/checks"
 import { actMarks, useAct } from "@/components/counter/ui"
+import { safely } from "@/lib/counter/safely"
 import { Lightbox, markPhotoSrc, OutcomeLine, photoSrc, type Outcome } from "./checks-ui"
 
 /**
@@ -96,7 +97,7 @@ function PhotoCard({ p, onOpen, onReviewed }: { p: CellView["markPhotos"][number
   const [outcome, setOutcome] = useState<Outcome>(null)
   const send = (verdict: "ok" | "redo") =>
     act(verdict, async () => {
-      const r = await reviewCheckPhoto({ markId: p.id, verdict, note: verdict === "redo" ? note : undefined })
+      const r = await safely(() => reviewCheckPhoto({ markId: p.id, verdict, note: verdict === "redo" ? note : undefined }))
       setOutcome(r.ok ? { ok: true, text: r.message ?? "Saved." } : { ok: false, text: r.error })
       if (r.ok) {
         setAsking(false)

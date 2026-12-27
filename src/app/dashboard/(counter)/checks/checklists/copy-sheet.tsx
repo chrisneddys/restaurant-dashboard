@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { Button, useAct } from "@/components/counter/ui"
 import type { EditorTemplate } from "@/lib/counter/adapters/checks-checklists"
+import { safely } from "@/lib/counter/safely"
 import { Icon } from "../kit"
 import { plural } from "./draft"
 import { Sheet } from "./row-menu"
@@ -31,7 +32,7 @@ export function CopySheet({ from, others, phone, onCopy, onClose }: { from: Edit
   const copy = () =>
     act("copy", async () => {
       setError(null)
-      const r = await onCopy(chosen.map((o) => o.storeId))
+      const r = await safely(() => onCopy(chosen.map((o) => o.storeId)))
       if (r.ok) onClose()
       else setError(r.error)
       return r

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react"
 import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { PageHead, SubNav, useSurfaceHref } from "@/components/counter"
+import { safely } from "@/lib/counter/safely"
 import { SHOP_TABS } from "@/lib/counter/nav"
 import {
   markOrderPickedUp,
@@ -69,7 +70,7 @@ export function useShopAction() {
   const [outcome, setOutcome] = useState<Outcome>(null)
   const run = (fn: () => Promise<ActionResult>, after?: (r: ActionResult) => void) =>
     start(async () => {
-      const r = await fn()
+      const r = await safely(() => fn())
       setOutcome(r.ok ? (r.message ? { ok: true, text: r.message } : null) : { ok: false, text: r.error })
       // No router.refresh(): every shop action revalidates the /dashboard/shop and /m/shop layouts.
       if (r.ok) after?.(r)

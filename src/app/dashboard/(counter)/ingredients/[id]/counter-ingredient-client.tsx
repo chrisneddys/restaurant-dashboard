@@ -17,6 +17,7 @@ import {
   type SwitchableStore,
 } from "@/components/counter"
 import { BigNumber, BigNumbers, PageTabs } from "@/components/counter/ui"
+import { safely } from "@/lib/counter/safely"
 import { ingredientPhoto } from "@/lib/counter/ingredient-photos"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import { liveParams } from "@/lib/counter/live-params"
@@ -103,14 +104,14 @@ function CostForm({ cost }: { cost: IngredientCost }) {
       return
     }
     startSaving(async () => {
-      const result = await saveIngredientCost({
+      const result = await safely(() => saveIngredientCost({
         ingredientId: cost.ingredientId,
         costPerRecipeUnit: next,
         recipeUnit: unit.trim() === "" ? null : unit.trim(),
         costLocked: nextLocked,
-      })
+      }))
       if (!result.ok) {
-        setError(result.refused ? result.error : "That didn't save. Try again.")
+        setError("refused" in result && result.refused ? result.error : "That didn't save. Try again.")
         return
       }
       setLocked(nextLocked)

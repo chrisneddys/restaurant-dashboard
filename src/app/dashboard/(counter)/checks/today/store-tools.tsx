@@ -7,6 +7,7 @@ import { actMarks, useAct } from "@/components/counter/ui"
 import { setChecksPaused, setStoreClosed } from "@/lib/counter/actions/checks"
 import type { TodayData } from "@/lib/counter/adapters/checks"
 import { checkDayHref } from "@/lib/counter/links"
+import { safely } from "@/lib/counter/safely"
 import { OutcomeLine, type Outcome } from "../checks-ui"
 import { MenuWords, RoundMenu } from "./menu"
 import type { Picked } from "./view"
@@ -26,7 +27,7 @@ export function StoreMenu({ picked, today, onDays }: { picked: Picked; today: st
     act(
       key,
       async () => {
-        const r = await work()
+        const r = await safely(() => work())
         setOutcome(r.ok ? null : { ok: false, text: r.error })
         return r
       },
@@ -103,7 +104,7 @@ export function PausedNote({ storeId, since }: { storeId: string; since: string 
           disabled={busy}
           onClick={() =>
             act("go", async () => {
-              const r = await setChecksPaused({ storeId, paused: false })
+              const r = await safely(() => setChecksPaused({ storeId, paused: false }))
               setOutcome(r.ok ? null : { ok: false, text: r.error })
               return r
             })

@@ -1,5 +1,6 @@
 "use client"
 
+import { safely } from "@/lib/counter/safely"
 import { noRecipeWords } from "@/lib/counter/page-words"
 import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useCallback, useMemo, useState, useTransition, type CSSProperties } from "react"
@@ -76,10 +77,10 @@ function Behind({ b }: { b: ItemBehind }) {
     }
     setSaid(null)
     startSaving(async () => {
-      const result = await mapItemToRecipe({
+      const result = await safely(() => mapItemToRecipe({
         otterItemName: b.otterItemName,
         recipeId,
-      })
+      }))
       if (!result.ok) {
         setSaid({ ok: false, text: `Not linked: ${result.error}.` })
         return
