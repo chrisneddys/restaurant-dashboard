@@ -20,12 +20,13 @@ vi.mock("@/lib/prisma", () => ({
 import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
 import { getServerSession } from "next-auth"
 import { prisma } from "@/lib/prisma"
-import { setInvoiceStore } from "@/app/actions/invoice-actions"
+import { setInvoiceReviewDecision, setInvoiceStore } from "@/app/actions/invoice-actions"
 
 const m = (f: unknown) => f as ReturnType<typeof vi.fn>
 const held = (over: Record<string, unknown> = {}) => ({
   id: "inv_1",
   status: "REVIEW",
+  storeId: "store_a",
   reviewReasons: [{ kind: "low_match_confidence", message: "75%" }],
   subtotal: 100,
   taxAmount: 0,
@@ -44,7 +45,7 @@ describe("setInvoiceStore", () => {
 
   it("moves and approves a store-only hold, scoped to the account and to REVIEW", async () => {
     m(prisma.invoice.findFirst).mockResolvedValue(held())
-    expect(await setInvoiceStore("inv_1", "store_g")).toEqual({ ok: true, storeId: "store_g" })
+    expect(await setInvoiceStore("inv_1", "store_g")).toEqual({ ok: true, storeId: "store_g", settled: true })
     expect(m(prisma.invoice.findFirst).mock.calls[0][0].where).toEqual({ id: "inv_1", accountId: "acct_ours" })
     expect(m(prisma.store.findFirst).mock.calls[0][0].where).toEqual({ id: "store_g", accountId: "acct_ours" })
     const write = m(prisma.invoice.updateMany).mock.calls[0][0]
@@ -74,5 +75,34 @@ describe("setInvoiceStore", () => {
     m(prisma.invoice.findFirst).mockResolvedValue(held())
     m(prisma.invoice.updateMany).mockResolvedValueOnce({ count: 0 })
     expect(await setInvoiceStore("inv_1", "store_g")).toEqual({ ok: false, reason: "not-in-review" })
+  })
+
+  describe("a bill no store matched (#450)", () => {
+    const loose = (kinds: string[], over: Record<string, unknown> = {}) =>
+      m(prisma.invoice.findFirst).mockResolvedValue(held({ storeId: null, reviewReasons: kinds.map((kind) => ({ kind, message: "" })), ...over }))
+    const written = () => m(prisma.invoice.updateMany).mock.calls[0][0].data
+
+    it("is counted once it has its store, when that was the only question", async () => {
+      loose(["not_a_supplier", "no_store_match"])
+      expect(await setInvoiceStore("inv_1", "store_g")).toEqual({ ok: true, storeId: "store_g", settled: true })
+      expect(written()).toMatchObject({ storeId: "store_g", status: "APPROVED", reviewReasons: [] })
+    })
+
+    it("keeps the note on a line that must set no price", async () => {
+      loose(["no_store_match", "pack_shape"])
+      expect(await setInvoiceStore("inv_1", "store_g")).toMatchObject({ settled: true })
+      expect(written()).toMatchObject({ status: "MATCHED", reviewReasons: [{ kind: "pack_shape", message: "" }] })
+    })
+
+    it("takes the store but stays in review when something else is wrong", async () => {
+      loose(["no_store_match"], { subtotal: 300, totalAmount: 300 })
+      expect(await setInvoiceStore("inv_1", "store_g")).toEqual({ ok: true, storeId: "store_g", settled: false })
+      expect(written()).toMatchObject({ storeId: "store_g", status: "REVIEW" })
+    })
+
+    it("cannot be approved before it has one", async () => {
+      loose(["no_store_match"])
+      expect(await setInvoiceReviewDecision("inv_1", "APPROVED")).toEqual({ ok: false, reason: "no-store" })
+    })
   })
 })

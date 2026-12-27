@@ -67,9 +67,9 @@ export async function markInvoiceReturn(
 export async function confirmInvoiceStore(
   invoiceId: string,
   storeId: string,
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; settled: boolean } | { ok: false; error: string }> {
   const result = await setInvoiceStore(invoiceId, storeId)
   if (!result.ok) return { ok: false, error: result.reason }
   revalidateInvoices()
-  return { ok: true }
+  return { ok: true, settled: result.settled }
 }

@@ -243,6 +243,43 @@ export function findUnsettledPaper(
   return chargesNothing || extraction.isReturn ? { goods, chargesNothing } : null
 }
 
+/**
+ * Smallest gap between the total and what the rest of the paper adds up to
+ * that means the total was misread. Wide on purpose: vendors print small fees
+ * the reader misses, and none of the stored bills is further out than this.
+ */
+const WRONG_TOTAL_MIN = 30
+const WRONG_TOTAL_SHARE = 0.02
+
+/**
+ * A total that its own subtotal, tax and fees do not add up to (#452).
+ *
+ * The tie-out checks the lines against the subtotal and never reads the total,
+ * so a slipped digit, or a "total due" with last month's balance in it, went
+ * straight into spend. Not asked when the tie-out settled on the total itself.
+ */
+export function findWrongTotal(
+  extraction: Pick<InvoiceExtraction, "lineItems" | "subtotal" | "taxAmount" | "totalAmount">,
+): { totalAmount: number; expected: number } | null {
+  if (extraction.totalAmount == null || extraction.subtotal == null) return null
+  const totalAmount = Number(extraction.totalAmount)
+  const subtotal = Number(extraction.subtotal)
+  const taxAmount = Number(extraction.taxAmount ?? 0)
+  if (![totalAmount, subtotal, taxAmount].every(Number.isFinite)) return null
+  const t = tieOut(extraction.lineItems, { subtotal, taxAmount, totalAmount })
+  if (!t.reconciles || t.referenceKind !== "subtotal") return null
+  const fees = [...t.outside].reduce((sum, i) => {
+    const line = extraction.lineItems[i]
+    // A tax row is the tax again, not one more fee.
+    if (taxAmount !== 0 && /\btax\b/i.test(line.productName)) return sum
+    const price = Number(line.extendedPrice)
+    return Number.isFinite(price) ? sum + price : sum
+  }, 0)
+  const expected = subtotal + taxAmount + fees
+  const allowed = Math.max(WRONG_TOTAL_MIN, Math.abs(expected) * WRONG_TOTAL_SHARE)
+  return Math.abs(totalAmount - expected) > allowed ? { totalAmount, expected } : null
+}
+
 interface EmptyExtraction {
   totalAmount: number
   /** Rows stored against the invoice, including unpriced and charge rows. */
@@ -999,6 +1036,13 @@ export function describeMoneyProblems(extraction: InvoiceExtraction): string[] {
         `${fmt(total.closestReference)}. A line was probably missed, read twice, or had its quantity or price misread.`,
     )
   }
+  const wrong = findUnsettledPaper(extraction) ? null : findWrongTotal(extraction)
+  if (wrong) {
+    problems.push(
+      `The total was read as ${fmt(wrong.totalAmount)}, but the subtotal, tax and fees come to ${fmt(wrong.expected)}. ` +
+        "Read this invoice's own total again, not an account balance.",
+    )
+  }
   for (const m of findLineMathMismatches(extraction.lineItems)) {
     problems.push(
       `Line ${m.lineNumber} "${m.productName}": ${m.quantity} × ${fmt(m.unitPrice)} is ${fmt(m.computed)}, not the printed ${fmt(m.extendedPrice)}.`,
@@ -1012,6 +1056,7 @@ export function moneyProblemScore(extraction: InvoiceExtraction): number {
   if (findEmptyExtraction(extraction)) return 1_000
   return (
     (findTotalReconciliationMismatch(extraction) ? 100 : 0) +
+    (findWrongTotal(extraction) && !findUnsettledPaper(extraction) ? 100 : 0) +
     findLineMathMismatches(extraction.lineItems).length * 10
   )
 }

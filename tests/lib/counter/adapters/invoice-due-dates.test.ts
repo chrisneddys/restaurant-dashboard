@@ -82,7 +82,8 @@ describe("invoices adapter · the due date on the list", () => {
     const args = asMock(prisma.invoice.findMany).mock.calls[0][0]
     expect(args.select.dueDate).toBe(true)
     expect(args.where.accountId).toBe("acct_ours")
-    expect(args.where.storeId).toEqual({ in: ["store_a"] })
+    expect(args.where.storeId).toBeUndefined()
+    expect(args.where.OR).toEqual([{ storeId: { in: ["store_a"] } }, { storeId: null, status: { in: ["REVIEW", "PENDING"] } }])
   })
 
   it("prints the printed due date on every row, and names what has none", async () => {

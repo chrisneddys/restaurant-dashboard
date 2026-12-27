@@ -346,7 +346,7 @@ function Task({
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const others = stores.filter((s) => s.id !== item.confirmStore?.storeId);
-  const [moveTo, setMoveTo] = useState(others[0]?.id ?? "");
+  const [moveTo, setMoveTo] = useState(item.pickStore ? "" : (others[0]?.id ?? ""));
   const label = `${item.vendor} #${item.number}`;
 
   // Approving puts the invoice into food cost, so the row waits for the save
@@ -356,11 +356,16 @@ function Task({
     setError(null);
     act(key, () => confirmInvoiceStore(item.key, storeId), {
       done: `Saved to ${name}`,
-      onDone: () => {
+      onDone: (saved) => {
+        if (!saved.settled) {
+          // It has its store now, but something else is wrong with it too.
+          onNote({ tone: "good", text: `${label} saved to ${name}. It still needs a look.` });
+          return;
+        }
         leaving.keep(item.key);
         onNote({
           tone: "good",
-          text: `${label} saved to ${name} and approved.`,
+          text: `${label} saved to ${name} and ${item.pickStore ? "counted" : "approved"}.`,
           undo: () =>
             act("undo", () => resolveInvoiceReview(item.key, "REVIEW"), {
               onDone: () => {
@@ -460,6 +465,32 @@ function Task({
             </div>
           ) : null}
         </>
+      ) : item.pickStore ? (
+        <div className="iv-move">
+          <label htmlFor={`store-${item.key}`}>Which store is it for?</label>
+          <select id={`store-${item.key}`} value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
+            <option value="" disabled>
+              Pick a store
+            </option>
+            {stores.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+          <Button
+            variant="primary"
+            state={stateOf("pick")}
+            doneLabel={doneOf("pick")}
+            disabled={saving || !moveTo}
+            onClick={() => save("pick", moveTo, stores.find((s) => s.id === moveTo)?.name ?? "that store")}
+          >
+            Save to this store
+          </Button>
+          <ButtonLink variant="quiet" href={surface(item.href)}>
+            Open invoice
+          </ButtonLink>
+        </div>
       ) : (
         <ButtonRow>
           <ButtonLink variant="primary" href={surface(item.href)}>

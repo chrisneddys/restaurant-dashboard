@@ -31,6 +31,7 @@ import {
   findPackShapeAnomalies,
   findTotalReconciliationMismatch,
   findUnsettledPaper,
+  findWrongTotal,
   type ReviewReason,
 } from "@/lib/invoice-sanity"
 
@@ -64,7 +65,7 @@ interface VerifyInput {
 }
 
 interface VerifyResult {
-  status: "MATCHED" | "REVIEW" | "PENDING"
+  status: "MATCHED" | "REVIEW"
   reviewReasons: ReviewReason[]
   /** Line numbers whose per-unit price must not be used. */
   unpricedLines: number[]
@@ -102,6 +103,8 @@ export function verifyInvoice(input: VerifyInput): VerifyResult {
   const totalMismatch = findTotalReconciliationMismatch(extraction)
   const emptyExtraction = findEmptyExtraction(extraction)
   const unsettled = findUnsettledPaper(extraction)
+  // A $0 total over real goods is `unsettled`'s to explain.
+  const wrongTotal = unsettled ? null : findWrongTotal(extraction)
 
   const unpricedLines = [
     ...new Set([
@@ -115,7 +118,7 @@ export function verifyInvoice(input: VerifyInput): VerifyResult {
   const totalMissing = extraction.totalAmount == null || !Number.isFinite(totalAmount)
 
   // The money or the date is not proved: held, every reason recorded.
-  if (input.dateSuspect || totalMismatch || emptyExtraction || totalMissing || unsettled) {
+  if (input.dateSuspect || totalMismatch || emptyExtraction || totalMissing || unsettled || wrongTotal) {
     return {
       status: "REVIEW",
       reviewReasons: [
@@ -130,6 +133,17 @@ export function verifyInvoice(input: VerifyInput): VerifyResult {
             ]
           : []),
         ...(unsettled ? [{ kind: "total_reconciliation" as const, message: unsettledMessage(unsettled, Boolean(extraction.isReturn)) }] : []),
+        ...(wrongTotal
+          ? [
+              {
+                kind: "total_reconciliation" as const,
+                message:
+                  `The total reads ${fmt(wrongTotal.totalAmount)}, but the subtotal, tax and fees on the same ` +
+                  `invoice add up to ${fmt(wrongTotal.expected)}. Check the total on the PDF: it may be misread, ` +
+                  "or include an older balance.",
+              },
+            ]
+          : []),
         ...composeReviewReasons({
         dateSuspect: input.dateSuspect,
         mathMismatches,
@@ -167,7 +181,16 @@ export function verifyInvoice(input: VerifyInput): VerifyResult {
   ]
 
   if (!input.match) {
-    return { status: "PENDING", reviewReasons: lineNotes, unpricedLines }
+    // Held, so the owner is told and can pick the store. It used to be PENDING,
+    // which no page listed and no email mentioned (#450).
+    return {
+      status: "REVIEW",
+      reviewReasons: [
+        { kind: "no_store_match", message: "No store matched the delivery address on this bill." },
+        ...lineNotes,
+      ],
+      unpricedLines,
+    }
   }
 
   if (input.match.confidence < STORE_MATCH_VERIFIED) {

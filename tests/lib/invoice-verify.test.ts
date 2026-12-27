@@ -103,9 +103,23 @@ describe("verifyInvoice", () => {
     expect(r.reviewReasons.at(-1)?.kind).toBe("low_match_confidence")
   })
 
-  it("leaves an invoice with no store match PENDING", () => {
+  it("holds an invoice with no store match, so the owner can pick one (#450)", () => {
     const r = verifyInvoice({ extraction: invoice([line(1)]), dateSuspect: false, match: null })
-    expect(r.status).toBe("PENDING")
+    expect(r.status).toBe("REVIEW")
+    expect(r.reviewReasons.map((x) => x.kind)).toEqual(["no_store_match"])
+  })
+
+  it("holds a total its own subtotal, tax and fees do not add up to (#452)", () => {
+    const lines = [line(1), line(2)]
+    const goods = lines.reduce((n, l) => n + l.extendedPrice, 0)
+    const read = (totalAmount: number) =>
+      verifyInvoice({ extraction: { ...invoice(lines), subtotal: goods, taxAmount: 5, totalAmount }, dateSuspect: false, match: { confidence: 0.99 } })
+    expect(read(goods + 5).status).toBe("MATCHED")
+    // A small fee the reader missed is not a wrong total.
+    expect(read(goods + 5 + 12).status).toBe("MATCHED")
+    const r = read((goods + 5) * 10)
+    expect(r.status).toBe("REVIEW")
+    expect(r.reviewReasons[0]).toMatchObject({ kind: "total_reconciliation", message: expect.stringContaining("The total reads") })
   })
 })
 
