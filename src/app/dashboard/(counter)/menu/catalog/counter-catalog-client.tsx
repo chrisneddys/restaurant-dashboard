@@ -24,7 +24,7 @@ import {
 } from "@/components/counter"
 import { PageTabs } from "@/components/counter/ui"
 import { CatalogPlainView } from "./catalog-plain-ui"
-import { safely } from "@/lib/counter/safely"
+import { safely, sentence } from "@/lib/counter/safely"
 import { MENU_TABS } from "@/lib/counter/nav"
 import { useUrlParam, useUrlFlag } from "@/components/counter/keep/use-url-param"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
@@ -136,7 +136,7 @@ function Proposals({ data }: { data: CatalogProposals }) {
     startBusy(async () => {
       const result = await safely(() => decideProposal(picked, outcome))
       if (!result.ok) {
-        setSaid({ ok: false, text: `Not saved: ${result.error}.` })
+        setSaid({ ok: false, text: `Not saved: ${sentence(result.error)}` })
         return
       }
       setPicked(null)
@@ -150,7 +150,7 @@ function Proposals({ data }: { data: CatalogProposals }) {
     startBusy(async () => {
       const result = await safely(() => proposeMatches())
       if (!result.ok) {
-        setSaid({ ok: false, text: `Could not propose: ${result.error}.` })
+        setSaid({ ok: false, text: `Could not propose: ${sentence(result.error)}` })
         return
       }
       setSaid({

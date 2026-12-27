@@ -1,6 +1,6 @@
 "use client"
 
-import { safely } from "@/lib/counter/safely"
+import { safely, sentence } from "@/lib/counter/safely"
 import { PLATFORM_LABEL } from "@/lib/counter/channels"
 import { stageWord } from "@/lib/counter/words"
 import { STORE_COST } from "@/lib/counter/page-words"
@@ -186,14 +186,14 @@ function StoreFileForm({
     for (const f of RATE_FIELDS) {
       const r = parseRatePercent(form[f.key], f.label, { required: f.required })
       if (!r.ok) {
-        setSaid({ ok: false, text: `${r.error}.` })
+        setSaid({ ok: false, text: sentence(r.error) })
         return
       }
       rates[f.key] = r.value
     }
     const tax = parseRatePercent(form.payrollTax, "Employer payroll tax", { required: false })
     if (!tax.ok) {
-      setSaid({ ok: false, text: `${tax.error}.` })
+      setSaid({ ok: false, text: sentence(tax.error) })
       return
     }
     startSaving(async () => {
@@ -519,9 +519,6 @@ function StoreFileForm({
     </>
   )
 }
-
-/** An action's error as the end of a sentence: some come with their full stop, some without. */
-const sentence = (error: string) => `${error.replace(/\.$/, "")}.`
 
 /**
  * Store checks on or paused, for training crew. Its own button rather than a

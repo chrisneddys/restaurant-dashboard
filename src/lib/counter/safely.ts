@@ -1,7 +1,10 @@
 import { unstable_rethrow } from "next/navigation"
 
 /** What a page says when a save never reached the server. */
-export const NOT_SENT = "That did not reach the server, so nothing was saved. Check the connection and try again."
+export const NOT_SENT = "The connection dropped, so this may not have saved. Check your signal and try again."
+
+/** An action's error as the end of a sentence: some come with their full stop, some without. */
+export const sentence = (error: string) => `${error.replace(/\.$/, "")}.`
 
 /**
  * Calls a server action from a form, and answers like one when the call never

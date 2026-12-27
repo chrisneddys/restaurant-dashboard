@@ -19,7 +19,7 @@ import {
   saveNotificationPreferences,
   saveTimezone,
 } from "@/lib/counter/actions/settings"
-import { safely } from "@/lib/counter/safely"
+import { safely, sentence } from "@/lib/counter/safely"
 import { NOTIFICATION_SWITCHES, zoneWords } from "@/lib/counter/settings-words"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type {
@@ -74,7 +74,7 @@ function AccountControls({ data }: { data: SettingsAccount }) {
     setZoneSaid(null)
     startSaving(async () => {
       const result = await safely(() => saveTimezone({ name: editable!.name, timezone: value }))
-      setZoneSaid({ ok: result.ok, text: result.ok ? "Saved." : `Could not save: ${result.error}.` })
+      setZoneSaid({ ok: result.ok, text: result.ok ? "Saved." : `Could not save: ${sentence(result.error)}` })
       if (!result.ok) setZone(editable!.timezone)
     })
   }
