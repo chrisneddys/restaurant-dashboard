@@ -13,8 +13,9 @@ import { forecastRevenueOf, type ForecastRevenueColumns } from "@/lib/forecasts/
  *     today      = sold so far + morning sales x share of the day left x factor
  *
  * D is the morning's orders forecast for the whole day, S the orders so far,
- * E what the morning forecast had for the same part of the day. A big TRUST
- * keeps the rest of the day near the morning forecast.
+ * E what the morning forecast had for the same part of the day, both from 5 AM
+ * on: trade past midnight was last night's. A big TRUST keeps the rest of the
+ * day near the morning forecast.
  *
  * TRUST was picked on days to Nov 29 2026 and checked on Nov 30 to Dec 23, on
  * the forecast of 2026-12-25. Miss on the full day's sales, all days:
@@ -107,7 +108,8 @@ export function storeToday(input: {
     came[r.hour]! += r.orderCount
     sold += r.netSales
   }
-  const orders = came.reduce((a, b) => a + b, 0)
+  const orders = came.reduce((a, o, h) => (h < DAY_STARTS ? a : a + o), 0)
+  const due = expected.reduce((a, o, h) => (h < DAY_STARTS ? a : a + o * (1 - hourLeft[h]!)), 0)
   const lastOrder = came.findLastIndex((o) => o > 0)
   if (lastOrder < DAY_STARTS) return null
 
@@ -115,7 +117,7 @@ export function storeToday(input: {
   const shut = silent >= SILENT_ORDERS
   if (shut) hourLeft.fill(0)
 
-  const factor = (TRUST * day + orders) / (TRUST * day + day * (1 - ahead))
+  const factor = (TRUST * day + orders) / (TRUST * day + due)
   return {
     factor,
     left: shut ? 0 : ahead,

@@ -49,6 +49,14 @@ describe("storeToday", () => {
     expect(s.orders[18]).toBeCloseTo(12.5)
   })
 
+  it("judges the pace from 5 am, not by last night's trade", () => {
+    // The store was closed the night before, so the 20 orders forecast before 2 am never came.
+    const morning = new Map([...MORNING, [0, 10], [1, 10]])
+    const s = storeToday({ morning, soFar: came(10, 11, 16), now: 16 })!
+    expect(s.factor).toBeCloseTo(1)
+    expect(s.left).toBeCloseTo(50 / 120)
+  })
+
   it("counts the hour the sync fell in by the part that has passed", () => {
     const s = storeToday({ morning: MORNING, soFar: [...came(10, 11, 15), { hour: 15, orderCount: 5, netSales: 100 }], now: 15.5 })!
     expect(s.factor).toBeCloseTo(1)

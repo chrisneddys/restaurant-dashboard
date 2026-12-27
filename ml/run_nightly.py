@@ -56,7 +56,7 @@ from ml.evaluation.promotion import (
 )
 from ml.evaluation.reconcile import reconcile_past_forecasts
 from ml.evaluation.horizon_calibration import load_horizon_widths
-from ml.features.closed_days import load_closed_days
+from ml.features.closed_days import load_closed_days, load_early_closes
 from ml.features.hourly_orders import load_hourly_orders
 from ml.features.menu_item import load_item_quantities, load_top_items
 from ml.features.revenue import (
@@ -137,11 +137,17 @@ def _history(store_id: str) -> pd.DataFrame:
 
 
 @functools.lru_cache(maxsize=None)
+def _early_closes(store_id: str) -> dict:
+    return load_early_closes(store_id)
+
+
+@functools.lru_cache(maxsize=None)
 def _shared_shape(store_ids: tuple[str, ...]) -> tuple:
     """What an account's stores share: a week to lean on, and past holidays."""
     histories = {s: _history(s) for s in store_ids}
     prior = recent_pattern.longest_history_shape(histories)
-    return prior, recent_pattern.holiday_effects(histories, prior)
+    early = {s: _early_closes(s) for s in store_ids}
+    return prior, recent_pattern.holiday_effects(histories, prior, early)
 
 
 @functools.lru_cache(maxsize=None)
@@ -153,6 +159,8 @@ def _store_pattern(store_id: str) -> StorePattern | None:
         prior=prior,
         effects=effects,
         closed=load_closed_days(store_id, _store_today()),
+        early=_early_closes(store_id),
+        hourly=lambda: load_hourly_orders(store_id),
     )
 
 
@@ -394,7 +402,7 @@ def _serve_xgboost_revenue(
         horizon_widths=load_horizon_widths(store_id),
         history=history,
     )
-    written = _write_revenue_forecasts(store_id, version, _zero_closed(rows, store.closed))
+    written = _write_revenue_forecasts(store_id, version, _to_open_hours(rows, store))
     # The decision is recorded whatever it was: Gate 2 of the operator check
     # reads a run that says nothing as a gate that never ran.
     _close_run(
@@ -417,13 +425,19 @@ def _serve_xgboost_revenue(
     }
 
 
-def _zero_closed(rows: list, closed) -> list:
-    """The same rows, taking nothing on days the store is marked closed."""
-    return [
-        dataclasses.replace(r, predicted_revenue=0.0, p10=0.0, p90=0.0, attribution=None)
-        if r.forecast_date in closed else r
-        for r in rows
-    ]
+def _to_open_hours(rows: list, store: StorePattern) -> list:
+    """The same rows, with only the hours the store is open on a day it closes or is cut short."""
+    out = []
+    for r in rows:
+        share = store.open_share(r.forecast_date)
+        out.append(r if share == 1.0 else dataclasses.replace(
+            r,
+            predicted_revenue=r.predicted_revenue * share,
+            p10=r.p10 * share,
+            p90=r.p90 * share,
+            attribution=None,
+        ))
+    return out
 
 
 def _write_menu_item_forecasts(

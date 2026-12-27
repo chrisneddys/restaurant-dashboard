@@ -47,6 +47,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Callable, Collection, Iterable, Mapping, Optional
 
 import numpy as np
@@ -75,6 +76,8 @@ OTHER_WEEKDAY_HOUR_WEIGHT = 0.15
 #: Before this hour a weekday speaks only for itself: some nights the shop
 #: trades past midnight and some it does not.
 FIRST_SHARED_HOUR = 10
+#: Orders before this hour belong to the night before.
+DAY_STARTS_HOUR = 5
 #: Days that shape the split over hours. It moves slower than the level.
 HOUR_WINDOW_DAYS = 84
 
@@ -99,6 +102,7 @@ MIN_EFFECT_DAYS = 14
 #: Holidays followed by slow days, and how many.
 QUIET_AFTER = ("thanksgiving", "christmas")
 QUIET_DAYS = 2
+AFTER_HOLIDAY = "_after_holiday"
 
 #: A menu item has stopped, or nearly, when its rate at least halves with this
 #: much evidence (log likelihood ratio over the usual spread of its counts).
@@ -241,12 +245,14 @@ def special_day(day: dt.date) -> Optional[tuple[str, int]]:
     for after in range(1, QUIET_DAYS + 1):
         before = classify_holiday(day - dt.timedelta(days=after))
         if before is not None and before.name in QUIET_AFTER:
-            return f"{after}_after_holiday", after + 1
+            return f"{after}{AFTER_HOLIDAY}", after + 1
     return None
 
 
 def holiday_effects(
-    histories: Mapping[str, pd.DataFrame], prior: np.ndarray
+    histories: Mapping[str, pd.DataFrame],
+    prior: np.ndarray,
+    early: Mapping[str, Collection[dt.date]] = MappingProxyType({}),
 ) -> dict[str, float]:
     """How much each holiday moved sales, from every past one at every store.
 
@@ -255,17 +261,18 @@ def holiday_effects(
 
     A holiday seen `n` times keeps `n / (n + 1)` of its measured effect, so one
     odd Fourth of July does not decide the next. A day a store took nothing was
-    a closure, which says nothing about a day it opens.
+    a closure, which says nothing about a day it opens. A day in `early` was cut
+    short, which is counted on its own (`StorePattern.open_share`).
     """
     seen: dict[str, list[float]] = {}
-    for history in histories.values():
+    for store, history in histories.items():
         if history.empty:
             continue
         revenue = _series(history, "revenue")
         ordinary = ordinary_days(revenue)
         for day, actual in revenue.items():
             special = special_day(day.date())
-            if special is None or not actual > 0:
+            if special is None or not actual > 0 or day.date() in early.get(store, ()):
                 continue
             name, since = special
             pattern = fit(ordinary, day - pd.Timedelta(days=since), prior, MIN_EFFECT_DAYS)
@@ -396,7 +403,7 @@ def target_days(
 
 
 def _attribution(
-    pattern: Pattern, day: dt.date, carry: float, factor: float, closed: bool
+    pattern: Pattern, day: dt.date, carry: float, factor: float, share: float
 ) -> dict:
     """The day's parts in dollars, in the shape `ml.models.attribution` writes."""
     base = round(pattern.level, 2)
@@ -409,8 +416,11 @@ def _attribution(
     if factor != 1.0:
         groups.append({"label": "Holiday", "value": round(predicted - carried, 2)})
     groups.sort(key=lambda g: abs(g["value"]), reverse=True)
-    if closed:
-        groups.append({"label": "Store closed", "value": -predicted})
+    if share != 1.0:
+        groups.append({
+            "label": "Store closed" if share == 0 else "Fewer open hours",
+            "value": round(predicted * share, 2) - predicted,
+        })
     return {"base": base, "groups": groups}
 
 
@@ -425,12 +435,55 @@ class StorePattern:
     effects: Mapping[str, float]
     closed: Collection[dt.date]
     miss: float = 0.0
+    #: Days that close early, and the minute of the day they do.
+    early: Mapping[dt.date, int] = field(default_factory=dict)
+    #: Share of a full day's orders per weekday and hour. Only needed next to
+    #: a day marked closed or closing early.
+    hours: Optional[np.ndarray] = None
+
+    def open_hours(self, day: dt.date) -> tuple[np.ndarray, np.ndarray]:
+        """How much of each hour the store trades: after the night before, and in all.
+
+        A day closed or cut short takes the hours past midnight with it, and
+        those are on the next day's date.
+        """
+        night, full = np.ones(24), np.ones(24)
+        before = day - dt.timedelta(days=1)
+        if before in self.closed or before in self.early:
+            until = self.early.get(before, 0) / 60 - 24
+            hours = np.arange(DAY_STARTS_HOUR)
+            night[:DAY_STARTS_HOUR] = np.clip(until - hours, 0.0, 1.0)
+        full *= night
+        if day in self.early:
+            hours = np.arange(DAY_STARTS_HOUR, 24)
+            full[DAY_STARTS_HOUR:] = np.clip(self.early[day] / 60 - hours, 0.0, 1.0)
+        return night, full
+
+    def open_share(self, day: dt.date) -> float:
+        """The share of its usual sales a day keeps with the hours it is open.
+
+        On Christmas Eve 2026 two stores closed at 6 PM. A normal Thursday cut
+        there by its usual hours is 2% under and 5% over what they took.
+        """
+        if day in self.closed:
+            return 0.0
+        if self.hours is None:
+            return 1.0
+        night, full = self.open_hours(day)
+        usual = self.hours[day.weekday()]
+        special = special_day(day)
+        # The slow days after Christmas and Thanksgiving were measured on days
+        # that had no trade past midnight either: it is already in there.
+        slow = special is not None and special[0].endswith(AFTER_HOLIDAY)
+        measured = night if slow and special[0] in self.effects else 1.0
+        whole = float((usual * measured).sum())
+        return float((usual * full).sum()) / whole if whole > 0 else 1.0
 
     def factor(self, day: dt.date, horizon: int) -> float:
         """What the day does to everything the store sells."""
-        if day in self.closed:
-            return 0.0
-        return _carry(self.miss, horizon) * _holiday_factor(day, self.effects)
+        return (
+            _carry(self.miss, horizon) * _holiday_factor(day, self.effects) * self.open_share(day)
+        )
 
     @property
     def open_days(self) -> int:
@@ -449,7 +502,7 @@ class StorePattern:
                 p90=predicted + half,
                 attribution=_attribution(
                     self.pattern, day, _carry(self.miss, h),
-                    _holiday_factor(day, self.effects), day in self.closed,
+                    _holiday_factor(day, self.effects), self.open_share(day),
                 ),
             ))
         return rows
@@ -461,12 +514,26 @@ def fit_store(
     prior: np.ndarray,
     effects: Mapping[str, float],
     closed: Collection[dt.date] = (),
+    early: Mapping[dt.date, int] = MappingProxyType({}),
+    hourly: Optional[Callable[[], pd.DataFrame]] = None,
 ) -> Optional[StorePattern]:
-    """None until the store has `MIN_OPEN_DAYS` ordinary days lately."""
+    """None until the store has `MIN_OPEN_DAYS` ordinary days lately.
+
+    `hourly` loads orders per hour, and is called only when a day marked closed
+    or closing early is close enough to matter.
+    """
     if history.empty:
         return None
     revenue = _series(history, "revenue")
     ordinary = ordinary_days(revenue)
+    # Nor does a day cut short, or the one after it, which lost its night.
+    short = pd.DatetimeIndex(list(early))
+    ordinary = ordinary[
+        ~ordinary.index.isin(short) & ~ordinary.index.isin(short + pd.Timedelta(days=1))
+    ]
+    # A day marked closed that sold was open.
+    sold = {d.date() for d in revenue.index[revenue > 0]}
+    closed = frozenset(d for d in closed if d not in sold)
     last = revenue.index[-1]
     pattern = fit(ordinary, last, prior, MIN_OPEN_DAYS)
     accuracy = _score(
@@ -474,9 +541,15 @@ def fit_store(
     )
     if pattern is None or accuracy is None:
         return None
+    shapes = None
+    if hourly is not None and any(d >= last.date() for d in (*closed, *early)):
+        recent = _hour_grid(hourly(), ordinary.index)
+        recent = recent[recent.index > last - pd.Timedelta(days=HOUR_WINDOW_DAYS)]
+        if not recent.empty:
+            shapes = _hour_shapes(recent.to_numpy(), recent.index.weekday.to_numpy())
     return StorePattern(
         ordinary, pattern, accuracy, last.date(), effects, closed,
-        miss=last_miss(ordinary, pattern, last),
+        miss=last_miss(ordinary, pattern, last), early=dict(early), hours=shapes,
     )
 
 
@@ -634,6 +707,19 @@ def forecast_items(
     return out
 
 
+def _hour_grid(hourly: pd.DataFrame, ordinary: pd.DatetimeIndex) -> pd.DataFrame:
+    """Orders with a row per ordinary day and a column per hour."""
+    if hourly.empty:
+        return pd.DataFrame(columns=range(24), index=pd.DatetimeIndex([]), dtype=float)
+    grid = (
+        hourly.assign(date=pd.to_datetime(hourly["date"]))
+        .pivot_table(index="date", columns="hour", values="orders", aggfunc="sum")
+        .reindex(columns=range(24))
+        .fillna(0.0)
+    )
+    return grid[grid.index.isin(ordinary) & (grid.sum(axis=1) > 0)]
+
+
 def _hour_shapes(grid: np.ndarray, weekdays: np.ndarray) -> np.ndarray:
     """Share of the day's orders in each hour, per weekday. Shape (7, 24)."""
     own = np.stack([grid[weekdays == w].sum(axis=0) for w in range(7)])
@@ -657,13 +743,7 @@ def forecast_hours(
     if hourly.empty:
         return None, []
     last = pd.Timestamp(store.last_observed)
-    grid = (
-        hourly.assign(date=pd.to_datetime(hourly["date"]))
-        .pivot_table(index="date", columns="hour", values="orders", aggfunc="sum")
-        .reindex(columns=range(24))
-        .fillna(0.0)
-    )
-    grid = grid[grid.index.isin(store.ordinary.index) & (grid.sum(axis=1) > 0)]
+    grid = _hour_grid(hourly, store.ordinary.index)
     totals = grid.sum(axis=1)
 
     def at(origin: pd.Timestamp, min_days: int):
@@ -719,8 +799,12 @@ def forecast_hours(
     rows = []
     for day, ahead in target_days(store.last_observed, today, horizon_days):
         total = pattern.on(day) * store.factor(day, ahead)
+        split = shapes[day.weekday()]
+        if store.hours is not None:
+            split = split * store.open_hours(day)[1]
+            split = split / split.sum() if split.sum() > 0 else split
         for hour in range(24):
-            orders = total * float(shapes[day.weekday()][hour])
+            orders = total * float(split[hour])
             p10, p90 = _count_range(orders, accuracy.width(ahead))
             rows.append(HourForecastRow(day, hour, orders, p10, p90))
     return accuracy, rows

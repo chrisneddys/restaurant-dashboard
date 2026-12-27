@@ -28,15 +28,17 @@ HISTORY = pd.DataFrame({
 @pytest.fixture
 def nightly(monkeypatch):
     """The nightly with the database replaced by one made-up store."""
-    for cached in (rn._history, rn._shared_shape, rn._store_pattern):
+    for cached in (rn._history, rn._shared_shape, rn._store_pattern, rn._early_closes):
         cached.cache_clear()
     runs = SimpleNamespace(
-        closed=None, rows={}, versions=[], model=None, history=HISTORY, shut=frozenset()
+        closed=None, rows={}, versions=[], model=None, history=HISTORY, shut=frozenset(), early={}
     )
     monkeypatch.setattr(rn, "_store_today", lambda: TODAY)
     monkeypatch.setattr(rn, "load_daily_revenue", lambda store_id: runs.history)
     monkeypatch.setattr(rn, "load_account_store_ids", lambda store_id: (store_id,))
     monkeypatch.setattr(rn, "load_closed_days", lambda store_id, today: runs.shut)
+    monkeypatch.setattr(rn, "load_early_closes", lambda store_id: runs.early)
+    monkeypatch.setattr(rn, "load_hourly_orders", lambda store_id: _hourly())
     monkeypatch.setattr(rn, "_open_run", lambda target, scope, version: "run-1")
     monkeypatch.setattr(
         rn, "_set_run_model", lambda run_id, version, kind: setattr(runs, "model", kind)
@@ -54,7 +56,7 @@ def nightly(monkeypatch):
     monkeypatch.setattr(rn, "_write_menu_item_forecasts", write("items"))
     monkeypatch.setattr(rn, "_write_hourly_order_forecasts", write("hours"))
     yield runs
-    for cached in (rn._history, rn._shared_shape, rn._store_pattern):
+    for cached in (rn._history, rn._shared_shape, rn._store_pattern, rn._early_closes):
         cached.cache_clear()
 
 
@@ -199,7 +201,18 @@ def test_a_store_borrows_only_from_its_own_account():
     assert params == ("a",)
 
 
-def test_only_closures_ahead_are_read():
+def test_a_challenger_is_cut_to_the_hours_the_store_is_open():
+    store = SimpleNamespace(open_share=lambda day: 0.5 if day == TODAY else 1.0)
+    rows = [
+        rn.recent_pattern.RevenueForecastRow(TODAY + dt.timedelta(days=i), i + 1, 900.0, 800.0, 990.0)
+        for i in range(2)
+    ]
+    cut, whole = rn._to_open_hours(rows, store)
+    assert (cut.predicted_revenue, cut.p10, cut.p90) == (450.0, 400.0, 495.0)
+    assert whole is rows[1]
+
+
+def test_only_closures_from_yesterday_on_are_read():
     from ml.features import closed_days
 
     with patch.object(closed_days, "connect") as connect:
@@ -208,4 +221,4 @@ def test_only_closures_ahead_are_read():
         assert closed_days.load_closed_days("a", TODAY) == {dt.date(2026, 12, 25)}
         sql, params = cur.execute.call_args.args
     assert '"businessDate" >= %s' in sql
-    assert params == ("a", TODAY)
+    assert params == ("a", TODAY - dt.timedelta(days=1))

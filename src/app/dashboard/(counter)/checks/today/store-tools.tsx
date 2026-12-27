@@ -141,7 +141,9 @@ export function Notices({ data, onOpen }: { data: TodayData; onOpen: (n: NoticeK
       )}
       {set.length > 0 && (
         <button type="button" onClick={() => onOpen("days")}>
-          Closed {set.length > 2 ? `${set.length} days ahead` : set.map((s) => s.label).join(", ")}
+          {set.length > 2
+            ? `Closed or closing early ${set.length} days ahead`
+            : set.map((s) => (s.closes ? `Closing ${s.closes} ${s.label}` : `Closed ${s.label}`)).join(", ")}
         </button>
       )}
     </div>

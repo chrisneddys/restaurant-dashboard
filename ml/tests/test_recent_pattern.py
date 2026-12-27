@@ -23,8 +23,11 @@ def _history(start: str, days: int, level: float = 1000.0, noise: float = 0.0, s
     })
 
 
-def _store(history, *, prior=WEEK, effects=None, closed=()):
-    store = rp.fit_store(history, prior=prior, effects=effects or {}, closed=closed)
+def _store(history, *, prior=WEEK, effects=None, closed=(), early=None, hourly=None):
+    store = rp.fit_store(
+        history, prior=prior, effects=effects or {}, closed=closed, early=early or {},
+        hourly=hourly,
+    )
     assert store is not None
     return store
 
@@ -390,3 +393,112 @@ def test_the_contest_scores_both_on_the_same_unseen_days():
     assert rp.challenger_wapes(
         history, prior=WEEK, predict=lambda known: None, cutoffs=cutoffs
     ) is None
+
+
+NIGHT_SHARE = np.array([0.1, 0.1, *[0.0] * 10, *[0.8 / 12] * 12])
+
+
+def _night_hours(history):
+    """A shop open noon to 2 AM: a fifth of a date's orders are before 2 AM."""
+    return pd.DataFrame([
+        {"date": d, "hour": h, "orders": 100 * WEEK[d.weekday()] * NIGHT_SHARE[h]}
+        for d in history["date"] for h in range(24)
+    ])
+
+
+def _shares(store, history=HISTORY, today=TODAY):
+    """Each day's sales, and its orders by hour, over a full day's."""
+    sales = {
+        r.forecast_date: r.predicted_revenue / (1000 * WEEK[r.forecast_date.weekday()])
+        for r in store.revenue_rows(today, 14)
+    }
+    _, rows = rp.forecast_hours(store, _night_hours(history), today=today, horizon_days=14)
+    hours = {}
+    for r in rows:
+        full = 100 * WEEK[r.forecast_date.weekday()]
+        hours.setdefault(r.forecast_date, np.zeros(24))[r.hour_bucket] = r.predicted_orders / full
+    return sales, hours
+
+
+def test_an_early_close_keeps_the_hours_before_it_and_empties_the_night_after():
+    short, after = dt.date(2026, 8, 20), dt.date(2026, 8, 21)
+    store = _store(HISTORY, early={short: 18 * 60 + 30}, hourly=lambda: _night_hours(HISTORY))
+    sales, hours = _shares(store)
+    # The night before, and 12:00 to 6:30 PM of the twelve hours after noon.
+    assert sales[short] == pytest.approx(0.2 + 0.8 * 6.5 / 12, rel=0.03)
+    assert hours[short].sum() == pytest.approx(sales[short], rel=0.03)
+    assert hours[short][18] == pytest.approx(NIGHT_SHARE[18] / 2, rel=0.03)
+    assert hours[short][19:].sum() == 0
+    assert sales[after] == pytest.approx(0.8, rel=0.03)
+    assert hours[after][:5].sum() == 0
+    assert hours[after][12:] == pytest.approx(NIGHT_SHARE[12:], rel=0.03)
+    assert sales[dt.date(2026, 8, 22)] == pytest.approx(1.0, rel=0.03)
+    row = next(r for r in store.revenue_rows(TODAY, 14) if r.forecast_date == short)
+    assert row.attribution["groups"][-1]["label"] == "Fewer open hours"
+    assert row.p10 < row.predicted_revenue < row.p90
+
+    sold = pd.Series(20.0, index=pd.DatetimeIndex(HISTORY["date"]))
+    _, items = _item(store, sold)
+    _, plain = _item(_store(HISTORY), sold)
+    kept = {a.forecast_date: a.predicted_qty / b.predicted_qty for a, b in zip(items, plain)}
+    assert kept[short] == pytest.approx(sales[short], rel=0.03)
+
+
+def test_the_day_after_a_closed_day_has_no_trade_past_midnight():
+    closed = LAST + dt.timedelta(days=1)
+    today = closed + dt.timedelta(days=1)
+    sales, hours = _shares(
+        _store(HISTORY, closed={closed}, hourly=lambda: _night_hours(HISTORY)), today=today
+    )
+    assert sales[today] == pytest.approx(0.8, rel=0.03)
+    assert hours[today][:5].sum() == 0
+
+
+def test_a_mark_on_a_day_that_sold_is_not_a_closure():
+    sales, _ = _shares(_store(HISTORY, closed={LAST}, hourly=lambda: _night_hours(HISTORY)))
+    assert sales[TODAY] == pytest.approx(1.0, rel=0.03)
+
+
+def test_a_measured_day_after_christmas_already_lacks_its_night():
+    history = _history("2026-11-13", 42)
+    christmas, after = dt.date(2026, 12, 25), dt.date(2026, 12, 26)
+    store = _store(
+        history, effects={"1_after_holiday": 0.7}, closed={christmas},
+        hourly=lambda: _night_hours(history),
+    )
+    sales, hours = _shares(store, history, today=christmas)
+    assert sales[after] == pytest.approx(0.7, rel=0.02)
+    assert hours[after][:5].sum() == 0
+    assert hours[after].sum() == pytest.approx(sales[after], rel=0.03)
+
+
+def test_new_years_day_loses_its_night_whatever_it_did_last_year():
+    history = _history("2026-11-19", 42)
+    eve, day = dt.date(2026, 12, 31), dt.date(2027, 1, 1)
+    store = _store(
+        history, effects={"new_years": 0.8}, early={eve: 18 * 60},
+        hourly=lambda: _night_hours(history),
+    )
+    sales, hours = _shares(store, history, today=eve)
+    assert sales[day] == pytest.approx(0.8 * 0.8, rel=0.03)
+    assert hours[day].sum() == pytest.approx(sales[day], rel=0.03)
+
+
+def test_a_day_cut_short_says_nothing_about_a_full_one():
+    history = HISTORY.copy()
+    history.loc[history["date"] == "2026-08-12", "revenue"] *= 0.4
+    history.loc[history["date"] == "2026-08-13", "revenue"] *= 0.8
+    early = {dt.date(2026, 8, 12): 18 * 60}
+    assert _store(history, early=early).pattern.level == pytest.approx(1000.0, rel=0.01)
+
+    holiday = _history("2026-08-03", 42)
+    holiday.loc[holiday["date"] == "2026-09-07", "revenue"] *= 0.5
+    assert "labor_day" in rp.holiday_effects({"a": holiday}, WEEK)
+    assert rp.holiday_effects({"a": holiday}, WEEK, {"a": {dt.date(2026, 9, 7)}}) == {}
+
+
+def test_hours_are_loaded_only_when_a_mark_is_near():
+    def load():
+        raise AssertionError("not needed")
+
+    _store(HISTORY, early={dt.date(2026, 8, 5): 18 * 60}, hourly=load)

@@ -27,6 +27,7 @@ import {
   type CheckKindName,
 } from "@/lib/checks/time"
 import { loadShifts, onShiftFor, type ShiftRow } from "@/lib/checks/on-shift"
+import { hourWord } from "@/lib/counter/when"
 import { byDay, SCHEDULE_MARGIN_DAYS, unscheduledDays } from "@/lib/checks/closed-days"
 import { classify, guardSection, type StreamedSections } from "./types"
 import type { SectionData } from "@/lib/counter/section-data"
@@ -340,7 +341,14 @@ function missedPreview(missed: Array<{ item: string }>): string | null {
 // ─── Today ──────────────────────────────────────────────────────────────────
 
 /** One day, "Fri Dec 25", and the stores it holds for: "Glendale and Van Nuys". */
-export type ClosedDayRow = { day: string; label: string; names: string; storeIds: string[] }
+export type ClosedDayRow = {
+  day: string
+  label: string
+  names: string
+  storeIds: string[]
+  /** "6 pm" on a day they close early, null when closed all day. */
+  closes: string | null
+}
 
 /** How many days ahead the schedule is checked for a day nobody works. */
 const OFFER_DAYS = 7
@@ -375,7 +383,7 @@ export type TodayData = {
   days: TodayDay[]
   /** Days a store is shut, set ahead: what is marked, and days the schedule suggests. */
   closedDays: {
-    /** Coming days marked closed, after today. */
+    /** Coming days marked closed, after today, and days closing early, today too. */
     set: ClosedDayRow[]
     /** Days with nobody on the posted schedule and not marked yet, a week ahead. */
     offers: ClosedDayRow[]
@@ -570,11 +578,15 @@ function openPlan(
 
 /** Closures from today on, and which store-days have anyone on the posted schedule. */
 async function loadDaysAhead(accountId: string, today: string) {
-  const [closures, shifts] = await Promise.all([
+  const [closures, early, shifts] = await Promise.all([
     prisma.checkClosure.findMany({
       where: { businessDate: { gte: dayToDb(today) }, store: { accountId } },
       select: { storeId: true, businessDate: true },
       orderBy: { businessDate: "asc" },
+    }),
+    prisma.earlyClose.findMany({
+      where: { businessDate: { gte: dayToDb(today) }, store: { accountId } },
+      select: { storeId: true, businessDate: true, closesAtMin: true },
     }),
     prisma.harriShift.groupBy({
       by: ["storeId", "date"],
@@ -586,6 +598,7 @@ async function loadDaysAhead(accountId: string, today: string) {
   ])
   return {
     closed: closures.map((c) => ({ storeId: c.storeId, day: dbToDay(c.businessDate) })),
+    early: early.map((c) => ({ storeId: c.storeId, day: dbToDay(c.businessDate), closesAtMin: c.closesAtMin })),
     scheduled: shifts.map((s) => ({ storeId: s.storeId, day: dbToDay(s.date) })),
   }
 }
@@ -597,16 +610,26 @@ function closedDaysView(
 ): TodayData["closedDays"] {
   // A store not open yet has no checks to close.
   const stores = grid.filter((s) => !s.preOpen).map((s) => ({ id: s.id, name: shortStoreName(s.name) }))
-  const view = (rows: Array<{ day: string; id: string; name: string }>): ClosedDayRow[] =>
+  const view = (rows: Array<{ day: string; id: string; name: string }>, closes: string | null = null): ClosedDayRow[] =>
     byDay(rows).map((d) => ({
       day: d.day,
       label: dayLabel(d.day),
       names: andList(d.stores.map((s) => s.name)),
       storeIds: d.stores.map((s) => s.id),
+      closes,
     }))
   const isClosed = (id: string, day: string) => ahead.closed.some((c) => c.storeId === id && c.day === day)
+  const shortDays = [...new Set(ahead.early.map((c) => c.closesAtMin))].flatMap((min) =>
+    view(
+      stores.flatMap((s) => ahead.early.filter((c) => c.storeId === s.id && c.closesAtMin === min).map((c) => ({ day: c.day, ...s }))),
+      hourWord(min / 60),
+    ),
+  )
   return {
-    set: view(stores.flatMap((s) => ahead.closed.filter((c) => c.storeId === s.id && c.day > today).map((c) => ({ day: c.day, ...s })))),
+    set: [
+      ...view(stores.flatMap((s) => ahead.closed.filter((c) => c.storeId === s.id && c.day > today).map((c) => ({ day: c.day, ...s })))),
+      ...shortDays,
+    ].sort((a, b) => a.day.localeCompare(b.day)),
     offers: view(
       stores.flatMap((s) =>
         unscheduledDays(new Set(ahead.scheduled.filter((x) => x.storeId === s.id).map((x) => x.day)), today, addDays(today, OFFER_DAYS))

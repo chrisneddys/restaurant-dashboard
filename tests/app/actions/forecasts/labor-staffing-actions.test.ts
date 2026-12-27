@@ -230,6 +230,27 @@ describe("getLaborStaffingForecast", () => {
     expect(hour12.recommendedStaff).toBe(Math.ceil(30 / COVERS_PER_STAFF_HOUR))
   })
 
+  it("staffs nobody in an hour the nightly says has no orders, whatever that weekday usually does", async () => {
+    vi.mocked(getServerSession).mockResolvedValue(sessionWith() as never)
+    vi.mocked(prisma.store.findMany).mockResolvedValue([
+      { id: "s1", name: "S1", accountId: "acct-A", isActive: true },
+    ] as never)
+    const asOf = new Date("2026-12-31T12:00:00Z")
+    const day0 = new Date("2026-12-31T00:00:00Z")
+    vi.mocked(prisma.otterHourlySummary.findMany).mockResolvedValue(
+      [12, 20].map((hour) => ({ storeId: "s1", date: new Date("2026-12-24T00:00:00Z"), hour, orderCount: 20, netSales: 200 })) as never,
+    )
+    vi.mocked(prisma.forecastHourlyOrders.findMany).mockResolvedValue(
+      [[12, 20], [20, 0]].map(([hourBucket, predictedOrders]) => ({
+        storeId: "s1", forecastDate: day0, hourBucket, predictedOrders, p10: null, p90: null, generatedAt: day0,
+      })) as never,
+    )
+    const result = await getLaborStaffingForecast({ storeId: "s1", horizonDays: 1, asOf })
+    if (!result || !result.ok) throw new Error("expected ok")
+    expect(result.data.days[0].hours[12].recommendedStaff).toBeGreaterThan(0)
+    expect(result.data.days[0].hours[20].recommendedStaff).toBe(0)
+  })
+
   it("surfaces weather and event demand drivers from stored signals", async () => {
     vi.mocked(getServerSession).mockResolvedValue(sessionWith() as never)
     vi.mocked(prisma.store.findMany).mockResolvedValue([

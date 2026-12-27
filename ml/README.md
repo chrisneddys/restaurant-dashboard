@@ -61,8 +61,11 @@ not fail. An item is forecast from its first day and scored from its 14th.
 - A new store leans on the week of its account's longest-running store, and
   every store uses holidays measured at all of the account's stores.
 - A day marked closed on Store checks (`CheckClosure`) is predicted at zero.
-  Only days ahead are read; a mark made today shows after the next nightly.
-  Short days (closing at 6 pm) are not known to it.
+- A day marked as closing early (`EarlyClose`) keeps the share of its orders
+  that usually come before that hour. After either, the next day loses its hours
+  before 5 AM. A normal Thursday cut at 6 PM is within 5% of what the two
+  stores that closed then took on Christmas Eve 2026.
+  A mark made today shows after the next nightly.
 - Ranges come from replaying the method on past days, by how far ahead: 56 for
   sales, 28 for hours and items.
 - Every night the XGBoost sales model is scored against it on the last eight
