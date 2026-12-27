@@ -453,6 +453,11 @@ def predicthq_allowed_earliest_date(exc: Exception) -> dt.date | None:
     return dt.date.fromisoformat(match.group(1))
 
 
+#: Seconds to wait before asking a service again. The job runs once a day, so
+#: one slow answer used to cost a store that whole day's weather (#549).
+RETRY_WAITS_SECONDS = (5, 20)
+
+
 def http_json(
     url: str,
     *,
@@ -461,12 +466,22 @@ def http_json(
     body: bytes | None = None,
 ) -> dict[str, Any]:
     req = urllib.request.Request(url, method=method, headers=headers or {}, data=body)
-    try:
-        with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310 - controlled provider URLs
-            return json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"HTTP {exc.code}: {detail[:1000]}") from exc
+    for wait in (*RETRY_WAITS_SECONDS, None):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310 - controlled provider URLs
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            # The service answered. A refusal is a refusal; a 5xx is its bad moment.
+            if exc.code >= 500 and wait is not None:
+                exc.close()
+            else:
+                detail = exc.read().decode("utf-8", errors="replace")
+                raise RuntimeError(f"HTTP {exc.code}: {detail[:1000]}") from exc
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if wait is None:
+                raise
+        time.sleep(wait)
+    raise AssertionError("unreachable")
 
 
 def upsert_weather(rows: list[tuple[Any, ...]]) -> int:
