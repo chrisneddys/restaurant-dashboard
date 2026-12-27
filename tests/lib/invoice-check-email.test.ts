@@ -40,8 +40,13 @@ describe("who gets it", () => {
 
   it("asks only for this account's invoices in review, and owners with the switch on", async () => {
     expect(await emailInvoicesToCheck("acc", ["a"])).toEqual({ sent: 1 })
-    expect(invoices.mock.calls[0][0].where).toEqual({ accountId: "acc", id: { in: ["a"] }, status: "REVIEW" })
-    expect(users.mock.calls[0][0].where).toEqual({ accountId: "acc", role: "OWNER", notifyInvoices: true })
+    expect(invoices.mock.calls[0][0].where).toEqual({
+      accountId: "acc",
+      id: { in: ["a"] },
+      // A bill set aside because its sender is new is still a bill to look at (#450).
+      OR: [{ status: "REVIEW" }, { status: "REJECTED", reviewReasons: { array_contains: [{ kind: "not_a_supplier" }] } }],
+    })
+    expect(users.mock.calls[0][0].where).toEqual({ accountId: "acc", role: "OWNER", notifyInvoices: true, removedAt: null })
     expect(send.mock.calls[0][0].to).toEqual(["o@x.test"])
   })
 
