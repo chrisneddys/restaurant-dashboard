@@ -1,5 +1,6 @@
 "use client"
 
+import { safely, sentence } from "@/lib/counter/safely"
 import { PLATFORM_LABEL } from "@/lib/counter/channels"
 import { stageWord } from "@/lib/counter/words"
 import { STORE_COST } from "@/lib/counter/page-words"
@@ -185,18 +186,18 @@ function StoreFileForm({
     for (const f of RATE_FIELDS) {
       const r = parseRatePercent(form[f.key], f.label, { required: f.required })
       if (!r.ok) {
-        setSaid({ ok: false, text: `${r.error}.` })
+        setSaid({ ok: false, text: sentence(r.error) })
         return
       }
       rates[f.key] = r.value
     }
     const tax = parseRatePercent(form.payrollTax, "Employer payroll tax", { required: false })
     if (!tax.ok) {
-      setSaid({ ok: false, text: `${tax.error}.` })
+      setSaid({ ok: false, text: sentence(tax.error) })
       return
     }
     startSaving(async () => {
-      const result = await saveStoreFile(data.storeId, {
+      const result = await safely(() => saveStoreFile(data.storeId, {
         name: data.name,
         address: null,
         phone: null,
@@ -212,9 +213,9 @@ function StoreFileForm({
         grubhubCommissionRate: rates.grubhub,
         employerPayrollTaxRate: tax.value,
         ...(form.stage !== data.stage ? { lifecycleStage: form.stage } : {}),
-      })
+      }))
       if (!result.ok) {
-        setSaid({ ok: false, text: `Could not save: ${result.error}.` })
+        setSaid({ ok: false, text: `Could not save: ${sentence(result.error)}` })
         return
       }
       /*
@@ -232,9 +233,9 @@ function StoreFileForm({
         return
       }
       if (wanted !== data.cogsTarget) {
-        const t = await saveTargetCogsPct(data.storeId, wanted)
+        const t = await safely(() => saveTargetCogsPct(data.storeId, wanted))
         if (!t.ok) {
-          setSaid({ ok: false, text: `Inputs saved, but the target did not: ${t.error}.` })
+          setSaid({ ok: false, text: `Inputs saved, but the target did not: ${sentence(t.error)}` })
           return
         }
       }
@@ -246,9 +247,9 @@ function StoreFileForm({
         return
       }
       if (laborWanted !== data.laborTarget) {
-        const t = await saveTargetLaborPct(data.storeId, laborWanted)
+        const t = await safely(() => saveTargetLaborPct(data.storeId, laborWanted))
         if (!t.ok) {
-          setSaid({ ok: false, text: `Inputs saved, but the labor target did not: ${t.error}.` })
+          setSaid({ ok: false, text: `Inputs saved, but the labor target did not: ${sentence(t.error)}` })
           return
         }
       }
@@ -266,7 +267,7 @@ function StoreFileForm({
   const deactivate = () => {
     setSaid(null)
     startSaving(async () => {
-      const result = await deactivateStore(data.storeId)
+      const result = await safely(() => deactivateStore(data.storeId))
       if (!result.ok) {
         setSaid({ ok: false, text: result.error })
         return
@@ -532,7 +533,7 @@ function ChecksPauseRow({ storeId, since }: { storeId: string; since: string | n
   const flip = () => {
     setError(null)
     start(async () => {
-      const r = await setChecksPaused({ storeId, paused: !paused })
+      const r = await safely(() => setChecksPaused({ storeId, paused: !paused }))
       // No router.refresh(): the action revalidates /stores, and Next sends the
       // re-rendered page back with the action's own response.
       if (!r.ok) setError(r.error)
@@ -687,7 +688,7 @@ function ExpenseEditor({
     if (!selected) return
     setSaid(null)
     startSaving(async () => {
-      const result = await removeFixedExpense(selected)
+      const result = await safely(() => removeFixedExpense(selected))
       if (!result.ok) {
         setSaid(result.error)
         return

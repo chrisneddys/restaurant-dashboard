@@ -6,6 +6,19 @@ import {
 } from "@/lib/monitoring/github-incidents"
 
 describe("github incident helpers", () => {
+  it("keeps dollar amounts in the log out of the issue", () => {
+    const body = buildIncidentIssueBody({
+      workflowName: "Sync",
+      runUrl: "https://github.com/acme/app/actions/runs/1",
+      startedAt: "2026-12-27T00:00:00Z",
+      exitCode: "1",
+      commitSha: "abc",
+      logText: "store=s1 gross=$1,234.50 rows=12",
+    })
+    expect(body).toContain("store=s1 gross=$(amount) rows=12")
+    expect(body).not.toContain("1,234")
+  })
+
   it("builds an issue body with run metadata and a capped log tail", () => {
     const logText = Array.from({ length: 8 }, (_, i) => `line-${i + 1}`).join("\n")
 

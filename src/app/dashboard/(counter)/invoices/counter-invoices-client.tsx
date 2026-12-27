@@ -18,9 +18,10 @@ import type {
   InvoicesSections,
 } from "@/lib/counter/adapters/invoices";
 import type { PriceSections } from "@/lib/counter/adapters/prices";
-import { confirmInvoiceStore, resolveInvoiceReview } from "@/lib/counter/actions/invoice";
+import { confirmInvoiceStore, resolveInvoiceReview, undoInvoiceStore } from "@/lib/counter/actions/invoice";
 import {
   Answer,
+  type ActResult,
   Freshness,
   Button,
   ButtonLink,
@@ -81,6 +82,12 @@ export function CounterInvoicesClient({
   const scoped = useScoped();
   const { pending } = useCounterTransition();
 
+  // Held here and shown above the section, not in it: a save brings the section
+  // fresh figures and a fresh body, folded, and the note and its Undo went with
+  // the old one.
+  const [notes, setNotes] = useState<Note[]>([]);
+  const note = (n: Note) => setNotes((all) => [...all.slice(-2), n]);
+
   return (
     <>
       <InvoicesHead sub={sub} />
@@ -90,6 +97,7 @@ export function CounterInvoicesClient({
       </Section>
 
       <div id="iv-needs" className="iv-needs">
+        <Notes notes={notes} onClear={(x) => setNotes((all) => all.filter((y) => y !== x))} />
         <Section
           title="Needs you"
           fold="closed"
@@ -98,7 +106,7 @@ export function CounterInvoicesClient({
           pending={pending}
           pad={false}
         >
-          {(w) => <Needs week={w} />}
+          {(w) => <Needs week={w} onNote={note} />}
         </Section>
       </div>
 
@@ -236,48 +244,43 @@ function Lede({ week }: { week: InvoiceWeek }) {
   );
 }
 
-function Needs({ week }: { week: InvoiceWeek }) {
+/** What the last taps did, each with its way back. */
+function Notes({ notes, onClear }: { notes: Note[]; onClear: (n: Note) => void }) {
+  if (notes.length === 0) return null;
+  return (
+    <div className="iv-notes" role="status">
+      {notes.map((x, i) => (
+        <Notice
+          key={i}
+          tone={x.tone}
+          onUndo={
+            x.undo
+              ? () => {
+                  onClear(x);
+                  x.undo!();
+                }
+              : undefined
+          }
+        >
+          {x.text}
+        </Notice>
+      ))}
+    </div>
+  );
+}
+
+function Needs({ week, onNote }: { week: InvoiceWeek; onNote: (n: Note) => void }) {
   const scoped = useScoped();
-  // Held here, not in the task: a saved task leaves the list on refresh, and
-  // its own confirmation would leave with it.
-  const [notes, setNotes] = useState<Array<Note>>([]);
   const leaving = useLeaving();
-  const note = (n: Note) => setNotes((all) => [...all.slice(-2), n]);
-  const banner =
-    notes.length > 0 ? (
-      <div className="iv-notes" role="status">
-        {notes.map((x, i) => (
-          <Notice
-            key={i}
-            tone={x.tone}
-            onUndo={
-              x.undo
-                ? () => {
-                    const undo = x.undo!;
-                    setNotes((all) => all.filter((y) => y !== x));
-                    undo();
-                  }
-                : undefined
-            }
-          >
-            {x.text}
-          </Notice>
-        ))}
-      </div>
-    ) : null;
   if (week.needs.length === 0 && !week.unlinked) {
     return (
-      <>
-        {banner}
-        <p className="sh-empty">
-          Nothing needs you. Every invoice is checked and every line is linked.
-        </p>
-      </>
+      <p className="sh-empty">
+        Nothing needs you. Every invoice is checked and every line is linked.
+      </p>
     );
   }
   return (
     <>
-      {banner}
       <NeedsYouList numbered>
         {week.needs.map((it, i) => (
           <Task
@@ -285,7 +288,7 @@ function Needs({ week }: { week: InvoiceWeek }) {
             n={i + 1}
             item={it}
             stores={week.stores}
-            onNote={note}
+            onNote={onNote}
             leaving={leaving}
           />
         ))}
@@ -346,7 +349,7 @@ function Task({
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const others = stores.filter((s) => s.id !== item.confirmStore?.storeId);
-  const [moveTo, setMoveTo] = useState(others[0]?.id ?? "");
+  const [moveTo, setMoveTo] = useState(item.pickStore ? "" : (others[0]?.id ?? ""));
   const label = `${item.vendor} #${item.number}`;
 
   // Approving puts the invoice into food cost, so the row waits for the save
@@ -356,20 +359,27 @@ function Task({
     setError(null);
     act(key, () => confirmInvoiceStore(item.key, storeId), {
       done: `Saved to ${name}`,
-      onDone: () => {
+      onDone: (saved) => {
+        // A bill that had no store goes back to having none, so it can be picked again.
+        const undo = () =>
+          act<ActResult>("undo", () => (item.pickStore ? undoInvoiceStore(item.key) : resolveInvoiceReview(item.key, "REVIEW")), {
+            onDone: () => {
+              leaving.restore(item.key);
+              onNote({ tone: "good", text: `${label} needs a look again.` });
+              // No router.refresh(): both revalidate /dashboard/invoices and /m/invoices.
+            },
+            onFailed: () => onNote({ tone: "bad", text: `${label} could not be changed back. Open it to change it.` }),
+          });
+        if (!saved.settled) {
+          // It has its store now, but something else is wrong with it too.
+          onNote({ tone: "good", text: `${label} saved to ${name}. It still needs a look.`, undo });
+          return;
+        }
         leaving.keep(item.key);
         onNote({
           tone: "good",
-          text: `${label} saved to ${name} and approved.`,
-          undo: () =>
-            act("undo", () => resolveInvoiceReview(item.key, "REVIEW"), {
-              onDone: () => {
-                leaving.restore(item.key);
-                onNote({ tone: "good", text: `${label} needs a look again.` });
-                // No router.refresh(): resolveInvoiceReview revalidates /dashboard/invoices and /m/invoices.
-              },
-              onFailed: () => onNote({ tone: "bad", text: `${label} could not be changed back. Open it to change it.` }),
-            }),
+          text: `${label} saved to ${name} and ${item.pickStore ? "counted" : "approved"}.`,
+          undo,
         });
         // No router.refresh(): confirmInvoiceStore revalidates /dashboard/invoices and /m/invoices.
       },
@@ -460,6 +470,32 @@ function Task({
             </div>
           ) : null}
         </>
+      ) : item.pickStore ? (
+        <div className="iv-move">
+          <label htmlFor={`store-${item.key}`}>Which store is it for?</label>
+          <select id={`store-${item.key}`} value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
+            <option value="" disabled>
+              Pick a store
+            </option>
+            {stores.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+          <Button
+            variant="primary"
+            state={stateOf("pick")}
+            doneLabel={doneOf("pick")}
+            disabled={saving || !moveTo}
+            onClick={() => save("pick", moveTo, stores.find((s) => s.id === moveTo)?.name ?? "that store")}
+          >
+            Save to this store
+          </Button>
+          <ButtonLink variant="quiet" href={surface(item.href)}>
+            Open invoice
+          </ButtonLink>
+        </div>
       ) : (
         <ButtonRow>
           <ButtonLink variant="primary" href={surface(item.href)}>

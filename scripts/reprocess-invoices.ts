@@ -203,10 +203,10 @@ async function main() {
     const mathMismatches = findLineMathMismatches(fresh.lineItems)
     const packAnomalies = findPackShapeAnomalies(fresh.lineItems)
 
-    let nextStatus: "MATCHED" | "REVIEW" | "PENDING"
+    let nextStatus: "MATCHED" | "REVIEW"
     if (dateSuspect || mathMismatches.length > 0 || packAnomalies.length > 0) nextStatus = "REVIEW"
     else if (match) nextStatus = match.confidence >= 0.85 ? "MATCHED" : "REVIEW"
-    else nextStatus = "PENDING"
+    else nextStatus = "REVIEW"
 
     const missingPackAfter = fresh.lineItems.filter((li) => li.unit === "CS" && li.packSize == null).length
     const withPack = fresh.lineItems.filter((li) => li.packSize != null).length
@@ -266,6 +266,8 @@ async function main() {
         taxAmount: fresh.taxAmount,
         totalAmount: fresh.totalAmount,
         status: nextStatus,
+        // Held with no store: the owner picks one under Needs you (#450).
+        ...(match ? {} : { reviewReasons: [{ kind: "no_store_match", message: "No store matched the delivery address on this bill." }] }),
         storeId: match?.storeId ?? null,
         matchConfidence: match?.confidence ?? null,
         matchedAt: match ? new Date() : null,

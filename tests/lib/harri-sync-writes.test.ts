@@ -12,13 +12,14 @@ type RawSql = { sql: string; values: unknown[] }
 const raw: RawSql[] = []
 let affected: (sql: RawSql) => number = () => 0
 
+const markPartial = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/monitoring/job-run", () => ({
   withJobRun: vi.fn(
     async (
       _name: string,
       _opts: unknown,
-      fn: (ctx: { jobRunId: string; addRows: (n: number) => void }) => Promise<unknown>,
-    ) => fn({ jobRunId: "jr", addRows: () => {} }),
+      fn: (ctx: { jobRunId: string; addRows: (n: number) => void; markPartial: (reason: string) => void }) => Promise<unknown>,
+    ) => fn({ jobRunId: "jr", addRows: () => {}, markPartial }),
   ),
 }))
 
@@ -176,6 +177,7 @@ describe("runHarriLaborSync — change-only bulk writes", () => {
     warn.mockRestore()
     expect(raw.some((w) => w.sql.includes(`DELETE FROM "HarriPositionDaily"`))).toBe(false)
     expect(r.positionsWritten).toBe(0)
+    expect(markPartial).toHaveBeenCalledWith(expect.stringContaining("hours by position failed"))
   })
 })
 

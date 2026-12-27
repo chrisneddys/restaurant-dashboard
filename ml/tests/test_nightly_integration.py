@@ -244,8 +244,8 @@ def test_baseline_pairs_each_hour_with_the_same_hour_a_week_earlier():
 
     out = ni._seasonal_naive_baseline(dates, np.asarray(actuals), series)
 
-    # The 1st has no t-7 in the window, so it falls back to its own actual.
-    assert list(out[:3]) == [40.0, 5.0, 60.0]
+    # The 1st has no earlier week in the window, so it is left out.
+    assert np.isnan(out[:3]).all()
     # The 8th takes each hour's own value from the 1st — not hour 19's for all.
     assert list(out[3:]) == [40.0, 5.0, 60.0]
 
@@ -254,7 +254,14 @@ def test_baseline_without_a_series_still_keys_on_the_date():
     """Daily revenue has one row per date and passes no series."""
     dates = [dt.date(2026, 5, 1), dt.date(2026, 5, 8)]
     out = ni._seasonal_naive_baseline(dates, np.asarray([100.0, 130.0]))
-    assert list(out) == [100.0, 100.0]
+    assert np.isnan(out[0]) and out[1] == 100.0
+
+
+def test_a_week_with_the_store_shut_is_compared_with_the_one_before():
+    """Christmas is not graded (#550), so the week after it looks back two."""
+    dates = [dt.date(2026, 12, 18), dt.date(2027, 1, 1)]
+    out = ni._seasonal_naive_baseline(dates, np.asarray([100.0, 130.0]))
+    assert out[1] == 100.0
 
 
 def test_hourly_and_item_fetches_select_the_column_the_baseline_needs():
@@ -285,13 +292,11 @@ def test_build_eval_input_reads_the_series_column_it_is_pointed_at():
     assert inp.baseline_predictions[3] == 5.0
 
 
-def test_a_window_mostly_falling_back_says_so_out_loud(caplog):
-    """A fallback row scores zero error, so a window full of them makes the
-    baseline look perfect and the model look beaten by it."""
+def test_a_window_mostly_without_an_earlier_week_says_so_out_loud(caplog):
     dates = [dt.date(2026, 5, 1) + dt.timedelta(days=i) for i in range(5)]
     with caplog.at_level(logging.WARNING):
         ni._seasonal_naive_baseline(dates, np.asarray([1.0] * 5))
-    assert any("fell back to actual" in r.message for r in caplog.records)
+    assert any("no earlier week" in r.message for r in caplog.records)
 
 
 def test_only_the_trailing_28_days_are_scored():

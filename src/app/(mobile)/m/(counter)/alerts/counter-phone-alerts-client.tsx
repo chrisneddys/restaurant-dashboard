@@ -4,6 +4,7 @@ import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { useMemo, useState, useTransition } from "react"
 import { PageTabs } from "@/components/counter/ui"
 import { AlertsPlainView } from "@/app/dashboard/(counter)/alerts/alerts-plain-ui"
+import { safely } from "@/lib/counter/safely"
 import { writeCounterParams } from "@/lib/counter/url-state"
 import {
   MList,
@@ -125,7 +126,7 @@ function PhoneAlertDecision({
        * folded row would let the queue refill under a reader who thinks they
        * cleared it. One save for all of them, all or nothing.
        */
-      const result = await closeAlertRow(alert.ids, how)
+      const result = await safely(() => closeAlertRow(alert.ids, how))
       if (!result.ok) {
         setFailed(true)
         return

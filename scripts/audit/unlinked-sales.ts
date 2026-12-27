@@ -7,7 +7,8 @@
 // the account has that name (case/space-insensitive); a modifier is linked when
 // an OtterSubItemMapping exists for (store, skuId). Cancelled orders are left out.
 //
-// A report, not a failure: exits 0, errors included (logged to stderr and the summary). In CI the table goes to $GITHUB_STEP_SUMMARY.
+// A report, not a failure: exits 0, errors included (logged to stderr and the summary). In CI it
+// prints only how many there are per store; the names and amounts are for a run on your own machine.
 //
 // Run standalone: npx tsx scripts/audit/unlinked-sales.ts
 
@@ -106,6 +107,12 @@ async function main(): Promise<void> {
   const lines: string[] = [`### Sales that reach no recipe — last ${DAYS} days`, ""]
   if (out.length === 0) {
     lines.push("Every sold item and modifier reaches a recipe.")
+  } else if (process.env.CI) {
+    lines.push("| Store | Not linked |", "| --- | ---: |")
+    const perStore = new Map<string, number>()
+    for (const r of out) for (const s of r.stores) perStore.set(s, (perStore.get(s) ?? 0) + 1)
+    for (const [store, n] of [...perStore].sort()) lines.push(`| ${store} | ${n} |`)
+    lines.push("", "Run scripts/audit/unlinked-sales.ts on your own machine for the names.")
   } else {
     lines.push("| Name | Kind | Stores | Qty |", "| --- | --- | --- | ---: |")
     for (const r of out) {

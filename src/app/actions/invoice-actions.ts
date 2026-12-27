@@ -4,6 +4,7 @@
 import "server-only"
 import { getSession } from "@/lib/auth-scope"
 import { hasOwnerAccess } from "@/lib/auth"
+import type { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
@@ -259,10 +260,12 @@ export async function setInvoiceReviewDecision(
 
   const invoice = await prisma.invoice.findFirst({
     where: { id: invoiceId, accountId },
-    select: { id: true, status: true, invoiceDate: true, emailReceivedAt: true },
+    select: { id: true, status: true, storeId: true, invoiceDate: true, emailReceivedAt: true },
   })
   if (!invoice) return { ok: false, reason: "not-found" }
   if (invoice.status === decision) return { ok: true, status: invoice.status }
+  // Approving counts the bill, and a bill with no store counts nowhere.
+  if (decision === "APPROVED" && invoice.storeId === null) return { ok: false, reason: "no-store" }
 
   const updated = await prisma.invoice.update({
     where: { id: invoice.id },
@@ -280,6 +283,43 @@ export async function setInvoiceReviewDecision(
   return { ok: true, status: updated.status }
 }
 
+/** Reasons that naming the store answers. An owner who names one for a new sender's bill vouches for the sender. */
+const STORE_QUESTIONS = new Set(["low_match_confidence", "no_store_match", "not_a_supplier"])
+
+/**
+ * Takes back the store an owner just gave a bill that had none (#450): back in
+ * review with no store, so it can be picked again. Putting only the status
+ * back would leave it in the wrong store's spend with nowhere to change it.
+ */
+export async function clearInvoiceStore(invoiceId: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const session = await getSession()
+  if (!session?.user) return { ok: false, reason: "unauthenticated" }
+  if (!hasOwnerAccess(session.user.role)) return { ok: false, reason: "forbidden" }
+  const accountId = session.user.accountId
+  const invoice = await prisma.invoice.findFirst({
+    where: { id: invoiceId, accountId, status: { not: "REJECTED" } },
+    select: { id: true, reviewReasons: true },
+  })
+  if (!invoice) return { ok: false, reason: "not-found" }
+  const reasons = Array.isArray(invoice.reviewReasons) ? invoice.reviewReasons : []
+  await prisma.invoice.updateMany({
+    where: { id: invoice.id, accountId, status: { not: "REJECTED" } },
+    data: {
+      storeId: null,
+      status: "REVIEW",
+      matchedAt: null,
+      reviewReasons: [
+        { kind: "no_store_match", message: "No store is set on this bill." },
+        ...reasons,
+      ] as Prisma.InputJsonValue,
+    },
+  })
+  await recostInvoiceItems(accountId, invoice.id)
+  await bustTags(["invoices", `account:${accountId}`])
+  refreshBriefsAfterSync({ accountId })
+  return { ok: true }
+}
+
 /**
  * Answers "which store is this?" for an invoice the sync held because the
  * delivery address only partly matched (`low_match_confidence`).
@@ -290,11 +330,17 @@ export async function setInvoiceReviewDecision(
  * the invoice is APPROVED in the same write (and `matchedAt` stamped, as
  * `setInvoiceReviewDecision` does). Only REVIEW invoices are moved this way:
  * a settled invoice changing store is a different question, asked on its page.
+ *
+ * A bill with NO store (#450) takes the store whatever else is wrong with it,
+ * because no page of a single store shows it until it has one. It is approved
+ * only when the store was the whole question; with a line the sync could not
+ * price it is MATCHED, so that line still sets no price; held for anything
+ * else, it stays in review (`settled: false`).
  */
 export async function setInvoiceStore(
   invoiceId: string,
   storeId: string,
-): Promise<{ ok: true; storeId: string } | { ok: false; reason: string }> {
+): Promise<{ ok: true; storeId: string; settled: boolean } | { ok: false; reason: string }> {
   const session = await getSession()
   if (!session?.user) return { ok: false, reason: "unauthenticated" }
   if (!hasOwnerAccess(session.user.role)) return { ok: false, reason: "forbidden" }
@@ -306,6 +352,7 @@ export async function setInvoiceStore(
       select: {
         id: true,
         status: true,
+        storeId: true,
         reviewReasons: true,
         invoiceDate: true,
         emailReceivedAt: true,
@@ -324,17 +371,36 @@ export async function setInvoiceStore(
   // else, or whose lines do not tie out, is approved on its own page, where
   // the Approve gate can say why it is locked.
   const reasons = Array.isArray(invoice.reviewReasons) ? invoice.reviewReasons : []
-  const storeOnly =
-    reasons.length > 0 &&
-    reasons.every((r) => !!r && typeof r === "object" && "kind" in r && r.kind === "low_match_confidence")
-  if (!storeOnly) return { ok: false, reason: "not-store-only" }
-  if (!tieOut(invoice.lineItems, invoice).reconciles) return { ok: false, reason: "does-not-tie-out" }
+  let next: { status: "APPROVED" | "MATCHED" | "REVIEW"; reviewReasons?: Prisma.InputJsonValue } = { status: "APPROVED" }
+  if (invoice.storeId === null) {
+    const kindOf = (r: unknown) => (r && typeof r === "object" && "kind" in r ? String(r.kind) : "unknown")
+    const left = reasons.filter((r) => !STORE_QUESTIONS.has(kindOf(r)))
+    const notes = left.every((r) => ["line_math", "pack_shape"].includes(kindOf(r)))
+    const status =
+      reasons.length === 0 || !notes || !tieOut(invoice.lineItems, invoice).reconciles
+        ? "REVIEW"
+        : left.length > 0
+          ? "MATCHED"
+          : "APPROVED"
+    next = { status, reviewReasons: left as Prisma.InputJsonValue }
+  } else {
+    const storeOnly =
+      reasons.length > 0 &&
+      reasons.every((r) => !!r && typeof r === "object" && "kind" in r && r.kind === "low_match_confidence")
+    if (!storeOnly) return { ok: false, reason: "not-store-only" }
+    if (!tieOut(invoice.lineItems, invoice).reconciles) return { ok: false, reason: "does-not-tie-out" }
+  }
 
   // Conditional on REVIEW in the write itself, so a reject from another tab
   // between the read and this write is not silently turned into an approval.
   const moved = await prisma.invoice.updateMany({
     where: { id: invoice.id, accountId, status: "REVIEW" },
-    data: { storeId: store.id, status: "APPROVED", matchedAt: new Date(), ...approvedBillDate(invoice) },
+    data: {
+      storeId: store.id,
+      ...next,
+      matchedAt: new Date(),
+      ...(next.status === "REVIEW" ? {} : approvedBillDate(invoice)),
+    },
   })
   if (moved.count === 0) return { ok: false, reason: "not-in-review" }
   await recostInvoiceItems(accountId, invoice.id)
@@ -342,5 +408,5 @@ export async function setInvoiceStore(
   await bustTags(["invoices", `account:${accountId}`])
   // The chat answers "latest invoice" from its brief: rebuild it now.
   refreshBriefsAfterSync({ accountId })
-  return { ok: true, storeId: store.id }
+  return { ok: true, storeId: store.id, settled: next.status !== "REVIEW" }
 }

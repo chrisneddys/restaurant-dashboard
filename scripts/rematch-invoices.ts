@@ -76,10 +76,10 @@ async function main() {
     // (i.e. invoiceDate is null). We only promote rows whose REVIEW was match-confidence-driven.
     const dateSuspect = r.invoiceDate === null
 
-    let nextStatus: "MATCHED" | "REVIEW" | "PENDING"
+    let nextStatus: "MATCHED" | "REVIEW"
     if (dateSuspect) nextStatus = "REVIEW"
     else if (match) nextStatus = match.confidence >= 0.85 ? "MATCHED" : "REVIEW"
-    else nextStatus = "PENDING"
+    else nextStatus = "REVIEW"
 
     const matchedStore = match ? accountStores.find((s) => s.id === match.storeId) : null
     const changedSomething =
@@ -101,6 +101,8 @@ async function main() {
       where: { id: r.id },
       data: {
         status: nextStatus,
+        // Held with no store: the owner picks one under Needs you (#450).
+        ...(match || dateSuspect ? {} : { reviewReasons: [{ kind: "no_store_match", message: "No store matched the delivery address on this bill." }] }),
         storeId: match?.storeId ?? null,
         matchConfidence: match?.confidence ?? null,
         matchedAt: match ? new Date() : null,

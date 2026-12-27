@@ -1,5 +1,6 @@
 "use client"
 
+import { safely } from "@/lib/counter/safely"
 import { APP_FEES } from "@/lib/counter/words"
 import { STORE_COST } from "@/lib/counter/page-words"
 
@@ -66,7 +67,7 @@ export function CounterNewStoreClient({
   function create() {
     setProblem(null)
     startSaving(async () => {
-      const result = await createStoreRecord({ name, address, phone })
+      const result = await safely(() => createStoreRecord({ name, address, phone }))
       if (!result.ok) {
         setProblem(result.error)
         return

@@ -137,6 +137,39 @@ describe("Invoices · This week", () => {
     expect(screen.getByRole("link", { name: "Every price that changed" }).getAttribute("href")).toBe("/dashboard/invoices/prices")
   })
 
+  it("asks which store a bill with no store is for, with none picked for them (#450)", async () => {
+    const loose = {
+      ...inv("loose", "REVIEW", [1779], 1779),
+      storeId: null,
+      store: null,
+      reviewReasons: [{ kind: "no_store_match", message: "No store matched the delivery address on this bill." }],
+    }
+    asMock(prisma.invoice.findMany).mockResolvedValue([loose])
+    asMock(getScopedStores).mockResolvedValue([
+      { id: "store_a", name: "Chris N Eddys - Van Nuys" },
+      { id: "store_g", name: "Chris N Eddys - Glendale" },
+    ])
+    asMock(confirmInvoiceStore).mockResolvedValue({ ok: true, settled: false })
+    const s = await resolved(
+      getInvoicesSectionPromises({
+        range: { start: new Date("2026-10-14T00:00:00.000Z"), end: new Date("2026-10-20T00:00:00.000Z") },
+        presetId: "d7",
+        storeId: null,
+        accountId: "acct_ours",
+        today: TODAY,
+      }),
+    )
+    render(<CounterInvoicesClient sub="All stores" sections={{ week: s.week }} prices={{ movers }} />)
+    const pick = screen.getByLabelText("Which store is it for?") as HTMLSelectElement
+    const save = screen.getByRole("button", { name: "Save to this store" }) as HTMLButtonElement
+    expect(pick.value).toBe("")
+    expect(save.disabled).toBe(true)
+    fireEvent.change(pick, { target: { value: "store_g" } })
+    fireEvent.click(save)
+    expect(confirmInvoiceStore).toHaveBeenCalledWith("loose", "store_g")
+    expect(await screen.findByText(/saved to Glendale. It still needs a look/)).toBeTruthy()
+  })
+
   it("answers a store-only hold in one tap, and counts lines with no ingredient", async () => {
     const held = {
       ...inv("glen", "REVIEW", [1779], 1779),
@@ -150,7 +183,7 @@ describe("Invoices · This week", () => {
       { id: "store_a", name: "Chris N Eddys - Van Nuys" },
       { id: "store_g", name: "Chris N Eddys - Glendale" },
     ])
-    asMock(confirmInvoiceStore).mockResolvedValue({ ok: true })
+    asMock(confirmInvoiceStore).mockResolvedValue({ ok: true, settled: true })
     const s = await resolved(
       getInvoicesSectionPromises({
         range: { start: new Date("2026-10-14T00:00:00.000Z"), end: new Date("2026-10-20T00:00:00.000Z") },

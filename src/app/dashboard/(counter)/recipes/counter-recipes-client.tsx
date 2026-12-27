@@ -15,6 +15,7 @@ import {
   type Column,
   type SwitchableStore,
 } from "@/components/counter"
+import { safely } from "@/lib/counter/safely"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import { liveParams } from "@/lib/counter/live-params"
 import { createRecipe } from "@/lib/counter/actions/recipe"
@@ -238,7 +239,7 @@ function NewRecipe({ categories }: { categories: string[] }) {
   const create = () => {
     setError(null)
     start(async () => {
-      const result = await createRecipe({ itemName: name, category })
+      const result = await safely(() => createRecipe({ itemName: name, category }))
       if (result.ok && result.recipeId) {
         router.push(`/dashboard/recipes/${result.recipeId}?new=1`)
         return

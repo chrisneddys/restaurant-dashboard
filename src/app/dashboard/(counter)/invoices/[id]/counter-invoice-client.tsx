@@ -202,7 +202,9 @@ function ReviewDecision({
         <Note tight>
           {error === "forbidden"
             ? "This account can't change an invoice."
-            : "That didn't save. Try again."}
+            : error === "no-store"
+              ? `This bill has no store yet. ${quiet.to === "REVIEW" ? `Tap "${quiet.label}", then pick` : "Pick"} one under Needs you on Invoices, with all stores showing.`
+              : "That didn't save. Try again."}
         </Note>
       ) : blocked ? (
         <Note tight>

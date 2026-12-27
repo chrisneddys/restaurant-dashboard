@@ -207,10 +207,10 @@ async function main() {
       ? matchInvoiceToStore(fresh.deliveryAddress, ownerStores)
       : null
 
-    let nextStatus: "MATCHED" | "REVIEW" | "PENDING"
+    let nextStatus: "MATCHED" | "REVIEW"
     if (dateSuspect) nextStatus = "REVIEW"
     else if (match) nextStatus = match.confidence >= 0.85 ? "MATCHED" : "REVIEW"
-    else nextStatus = "PENDING"
+    else nextStatus = "REVIEW"
 
     console.log(`  → model used:     ${extractionModel}`)
     console.log(`  → fresh date:     ${fresh.invoiceDate ?? "null"}` + (dateSuspect ? "  ← still suspect, will null + REVIEW" : ""))
@@ -254,6 +254,8 @@ async function main() {
         taxAmount: fresh.taxAmount,
         totalAmount: fresh.totalAmount,
         status: nextStatus,
+        // Held with no store: the owner picks one under Needs you (#450).
+        ...(match ? {} : { reviewReasons: [{ kind: "no_store_match", message: "No store matched the delivery address on this bill." }] }),
         storeId: match?.storeId ?? null,
         matchConfidence: match?.confidence ?? null,
         matchedAt: match ? new Date() : null,

@@ -4,6 +4,7 @@ import { useState, useTransition } from "react"
 import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useRouter } from "next/navigation"
 import { RowLine, Tag, useSurfaceHref } from "@/components/counter"
+import { safely } from "@/lib/counter/safely"
 import type { InboxCluster } from "@/lib/counter/adapters/ingredients"
 import { acceptClusterMatch } from "@/lib/counter/actions/ingredient-match"
 
@@ -75,7 +76,7 @@ export function InboxRow({
     }
     setSaid(null)
     startSaving(async () => {
-      const result = await acceptClusterMatch({
+      const result = await safely(() => acceptClusterMatch({
         lineIds: cluster.lineIds,
         canonicalIngredientId: choice === NEW_INGREDIENT ? null : choice,
         newName: choice === NEW_INGREDIENT ? newName : null,
@@ -85,7 +86,7 @@ export function InboxRow({
         // to correct — so the ingredient starts "each" and its own page is
         // where the real unit and price get set.
         newUnit: "each",
-      })
+      }))
       if (!result.ok) {
         setSaid(result.error)
         return

@@ -50,7 +50,7 @@ export async function runHarriScheduleSync(opts: {
         endDate: endDate.toISOString(),
       },
     },
-    async ({ addRows }) => {
+    async ({ addRows, markPartial }) => {
       const brand = await prisma.harriBrand.findFirst({
         where: { storeId, active: true },
       })
@@ -71,6 +71,7 @@ export async function runHarriScheduleSync(opts: {
 
       let weeksOk = 0
       let weeksEmpty = 0
+      let lastError = ""
       let shiftsWritten = 0
 
       for (const weekStart of weeks) {
@@ -85,6 +86,7 @@ export async function runHarriScheduleSync(opts: {
           console.warn(
             `[harri.schedule] week ${weekStart.toISOString().slice(0, 10)} failed: ${msg.slice(0, 160)}`
           )
+          lastError = msg.slice(0, 160)
           continue
         }
 
@@ -120,6 +122,15 @@ export async function runHarriScheduleSync(opts: {
           }),
         ])
         shiftsWritten += rows.length
+      }
+
+      // Nothing came back at all: the stored schedule is only getting older,
+      // and a run recorded as a success told nobody (#455).
+      if (weeks.length > 0 && weeksOk === 0) {
+        throw new Error(`Harri sent no schedule for any of ${weeks.length} weeks: ${lastError}`)
+      }
+      if (weeksOk < weeks.length) {
+        markPartial(`${weeks.length - weeksOk} of ${weeks.length} schedule weeks failed: ${lastError}`)
       }
 
       addRows(shiftsWritten)

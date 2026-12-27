@@ -13,7 +13,16 @@ import { normalizeVendorName } from "@/lib/vendor-normalize"
 export async function emailInvoicesToCheck(accountId: string, ids: string[]): Promise<{ sent: number; reason?: string }> {
   if (ids.length === 0) return { sent: 0 }
   const rows = await prisma.invoice.findMany({
-    where: { accountId, id: { in: ids }, status: "REVIEW" },
+    where: {
+      accountId,
+      id: { in: ids },
+      OR: [
+        { status: "REVIEW" },
+        // Set aside, not held: the first bill from a sender we don't know. If
+        // it is a real new supplier, nobody would ever hear of it (#450).
+        { status: "REJECTED", reviewReasons: { array_contains: [{ kind: "not_a_supplier" }] } },
+      ],
+    },
     select: {
       id: true, vendorName: true, invoiceNumber: true, invoiceDate: true, totalAmount: true, reviewReasons: true,
       store: { select: { name: true } },
@@ -21,7 +30,7 @@ export async function emailInvoicesToCheck(accountId: string, ids: string[]): Pr
     orderBy: { totalAmount: "desc" },
   })
   if (rows.length === 0) return { sent: 0 }
-  const owners = await prisma.user.findMany({ where: { accountId, role: "OWNER", notifyInvoices: true }, select: { email: true } })
+  const owners = await prisma.user.findMany({ where: { accountId, role: "OWNER", notifyInvoices: true, removedAt: null }, select: { email: true } })
   const base = dashboardBaseUrl()
   if (owners.length === 0) return { sent: 0, reason: "nobody has Invoice review on" }
   if (base === "") return { sent: 0, reason: "NEXTAUTH_URL is not set, so the buttons would go nowhere" }

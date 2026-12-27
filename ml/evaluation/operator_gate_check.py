@@ -58,6 +58,7 @@ from psycopg2.extras import Json
 from ml.db import connect, cuid_like
 from ml.evaluation.audit import fetch_reconciliation_rows, summarize_reconciliation
 from ml.evaluation.horizon_calibration import CALIBRATION_EPOCH
+from ml.features.closed_days import not_a_full_day_sql
 
 
 _JOB_NAME = "ml.operator-gate-check"
@@ -246,7 +247,7 @@ def gate1_eval_rows_today(conn, target_date: date) -> tuple[bool, str]:
                   )
             ),
             -- Nothing to grade yet: the pair's first forecast ever was made
-            -- after the graded day, or the store was shut that day.
+            -- after the graded day, or the store was shut or cut short that day.
             ungraded AS (
                 SELECT scope AS "storeId", target
                 FROM "MlTrainingRun"
@@ -255,7 +256,9 @@ def gate1_eval_rows_today(conn, target_date: date) -> tuple[bool, str]:
                 HAVING MIN("startedAt")::date > %s
                 UNION
                 SELECT c."storeId", t.target
-                FROM "CheckClosure" c
+                FROM (SELECT "storeId", "businessDate" FROM "CheckClosure"
+                      UNION
+                      SELECT "storeId", "businessDate" FROM "EarlyClose") c
                 CROSS JOIN (VALUES ('REVENUE'::"MlTarget"),
                                    ('BUSY_HOURS'::"MlTarget"),
                                    ('MENU_ITEM'::"MlTarget")) AS t(target)
@@ -332,7 +335,7 @@ def gate1_eval_rows_today(conn, target_date: date) -> tuple[bool, str]:
                 skipped += 1
         elif count == 0 and is_ungraded:
             lines.append(
-                f"  {name:<24} {target:<11} nothing to grade (new forecast, or shut that day)"
+                f"  {name:<24} {target:<11} nothing to grade (new forecast, or shut or cut short that day)"
             )
         else:
             lines.append(f"  {name:<24} {target:<11} {count} rows")
@@ -536,10 +539,14 @@ def _post_epoch_coverage(conn) -> dict[str, tuple[int, float | None, int]]:
     called a model that does not exist BROKEN (2026-11-16 check).
     With them out, such a store reads "warming up" until its own model has
     reconciled _COVERAGE_MIN_SAMPLE days.
+
+    Days the store was closed or cut short are left out (#550): with 14 days to
+    judge, each would move the figure about 7 points and say nothing about the
+    ranges.
     """
     with conn.cursor() as cur:
         cur.execute(
-            '''
+            f'''
             SELECT s.name,
                    COUNT(*),
                    AVG(CASE WHEN f."actualRevenue" BETWEEN f.p10 AND f.p90
@@ -553,6 +560,7 @@ def _post_epoch_coverage(conn) -> dict[str, tuple[int, float | None, int]]:
               AND f.p10 IS NOT NULL
               AND f.p90 IS NOT NULL
               AND f."generatedAt" >= %s::date
+              AND NOT {not_a_full_day_sql('f."storeId"', 'f."forecastDate"')}
             GROUP BY 1
             ''',
             (max(CALIBRATION_EPOCH, _BAND_EPOCH),),

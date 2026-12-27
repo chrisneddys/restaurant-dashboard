@@ -163,7 +163,7 @@ function loadHarri(accountId: string): Promise<HarriRow[]> {
            EXISTS (SELECT 1 FROM "HarriBrand" b WHERE b."storeId" = s.id AND b.active) AS linked,
            (SELECT max(e."syncedAt") FROM "HarriEmployee" e WHERE e."storeId" = s.id) AS roster,
            (SELECT coalesce(j."completedAt", j."startedAt") FROM "JobRun" j
-             WHERE j."jobName" = 'harri-employee-sync' AND j."storeId" = s.id AND j.status = 'SUCCESS' AND j."rowsWritten" > 0
+             WHERE j."jobName" = 'harri-employee-sync' AND j."storeId" = s.id AND j.status IN ('SUCCESS', 'PARTIAL') AND j."rowsWritten" > 0
              ORDER BY j."startedAt" DESC LIMIT 1) AS run
       FROM "Store" s
      WHERE s."accountId" = ${accountId} AND s."isActive"

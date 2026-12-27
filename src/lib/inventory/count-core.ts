@@ -258,6 +258,44 @@ function breakdownOf(kept: Record<string, number[]>, applied: Record<string, str
   } as unknown as Prisma.InputJsonValue
 }
 
+/**
+ * After a box gets its size (Items & sizes), works out again the inventories
+ * already saved in that box (#459). Such a line is kept as typed with a total
+ * that is short by the box, and the page tells the owner "add the size once
+ * and this line fills in".
+ *
+ * Only lines still short, only when every number on them now has a size, and
+ * from the numbers as typed. `updatedAt` stays: it says when the crew counted.
+ * A line somebody saves in the same moment is left to that save.
+ */
+export async function fillUnsizedLines(accountId: string, ingredientId: string): Promise<number> {
+  const [ing, lines] = await Promise.all([
+    prisma.canonicalIngredient.findFirst({
+      where: { id: ingredientId, accountId },
+      select: { recipeUnit: true, countItems: { where: { accountId, active: true }, select: { id: true, layers: true } } },
+    }),
+    prisma.stockCountLine.findMany({
+      where: { canonicalIngredientId: ingredientId, nativeUnit: UNCONVERTED_UNIT, stockCount: { store: { accountId } } },
+      select: { id: true, breakdown: true, updatedAt: true },
+    }),
+  ])
+  const unit = ing?.recipeUnit
+  if (!ing || !unit || lines.length === 0) return 0
+  const writes = lines.flatMap((l) => {
+    const stops = stopsOf(l.breakdown)
+    const shelf = addShelf(ing.countItems, unit, stops)
+    if (shelf.partial || Object.keys(stops).length === 0 || Object.keys(stops).some((id) => !shelf.kept[id])) return []
+    return [
+      prisma.stockCountLine.updateMany({
+        where: { id: l.id, nativeUnit: UNCONVERTED_UNIT, updatedAt: l.updatedAt },
+        data: { qtyInRecipeUnit: shelf.total, nativeQty: shelf.total, nativeUnit: unit, note: shelf.note, updatedAt: l.updatedAt },
+      }),
+    ]
+  })
+  if (writes.length === 0) return 0
+  return (await prisma.$transaction(writes)).reduce((n, r) => n + r.count, 0)
+}
+
 /** The item being saved, with every stop of its ingredient as set up now: one query. */
 const itemSelect = (accountId: string) => ({
   id: true,

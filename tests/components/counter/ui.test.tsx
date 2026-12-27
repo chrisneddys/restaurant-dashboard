@@ -313,7 +313,7 @@ describe("shared blocks", () => {
     const { result } = renderHook(() => useAct())
     let resolve!: (v: { ok: true }) => void
     rtlAct(() => {
-      result.current.act("a", () => new Promise((r) => (resolve = r)), { done: "Saved" })
+      result.current.act("a", () => new Promise<{ ok: true }>((r) => (resolve = r)), { done: "Saved" })
     })
     expect(result.current.stateOf("a")).toBe("busy")
     expect(result.current.stateOf("b")).toBe("idle")

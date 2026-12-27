@@ -19,6 +19,7 @@ import {
   saveNotificationPreferences,
   saveTimezone,
 } from "@/lib/counter/actions/settings"
+import { safely, sentence } from "@/lib/counter/safely"
 import { NOTIFICATION_SWITCHES, zoneWords } from "@/lib/counter/settings-words"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type {
@@ -72,8 +73,8 @@ function AccountControls({ data }: { data: SettingsAccount }) {
     setZone(value)
     setZoneSaid(null)
     startSaving(async () => {
-      const result = await saveTimezone({ name: editable!.name, timezone: value })
-      setZoneSaid({ ok: result.ok, text: result.ok ? "Saved." : `Could not save: ${result.error}.` })
+      const result = await safely(() => saveTimezone({ name: editable!.name, timezone: value }))
+      setZoneSaid({ ok: result.ok, text: result.ok ? "Saved." : `Could not save: ${sentence(result.error)}` })
       if (!result.ok) setZone(editable!.timezone)
     })
   }
@@ -81,11 +82,11 @@ function AccountControls({ data }: { data: SettingsAccount }) {
   function submitPassword() {
     setPwSaid(null)
     startSaving(async () => {
-      const result = await saveNewPassword({
+      const result = await safely(() => saveNewPassword({
         currentPassword: current,
         newPassword: next,
         confirmPassword: confirm,
-      })
+      }))
       if (result.ok) {
         setCurrent("")
         setNext("")
@@ -201,7 +202,7 @@ function Notifications({ data }: { data: SettingsNotifications }) {
     setState(next)
     setProblem(null)
     startSaving(async () => {
-      const result = await saveNotificationPreferences(next)
+      const result = await safely(() => saveNotificationPreferences(next))
       if (!result.ok) {
         setProblem(result.error)
         setState(state)

@@ -39,7 +39,11 @@ def build_evaluation_row(inp: EvaluationInput) -> dict:
     Returns a dict keyed by Prisma column names (camelCase) ready for INSERT.
     """
     sample_size = int(inp.actuals.size)
-    baseline_wape = metrics.wape(inp.actuals, inp.baseline_predictions)
+    # NaN marks a row with no earlier week to compare with.
+    has_baseline = np.isfinite(inp.baseline_predictions)
+    baseline_wape = metrics.wape(
+        inp.actuals[has_baseline], inp.baseline_predictions[has_baseline]
+    )
     enriched_wape = (
         metrics.wape(inp.actuals, inp.enriched_predictions)
         if inp.enriched_predictions is not None and inp.enriched_predictions.size

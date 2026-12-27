@@ -1,5 +1,6 @@
 "use client"
 
+import { safely } from "@/lib/counter/safely"
 import { unitCost } from "@/lib/counter/format"
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import dynamic from "next/dynamic"
@@ -913,7 +914,7 @@ function Builder({
   const save = () => {
     setNote(null)
     start(async () => {
-      const result = await saveRecipeLines({
+      const result = await safely(() => saveRecipeLines({
         recipeId: builder.recipeId,
         itemName: draft.fields.itemName?.trim() || undefined,
         category: draft.fields.category?.trim() || undefined,
@@ -930,7 +931,7 @@ function Builder({
           quantity: l.quantity,
           unit: l.unit,
         })),
-      })
+      }))
       setNote({ ok: result.ok, text: result.ok ? "Saved." : result.error ?? "Could not save." })
       // No router.refresh(): the action revalidates this recipe's path, so the
       // server's rows arrive with the action's response.
@@ -941,7 +942,7 @@ function Builder({
   const confirm = () => {
     setNote(null)
     start(async () => {
-      const result = await markRecipeConfirmed(builder.recipeId)
+      const result = await safely(() => markRecipeConfirmed(builder.recipeId))
       setNote({ ok: result.ok, text: result.ok ? "Confirmed." : result.error ?? "Could not confirm." })
       if (result.ok) {
         // The action's re-render replaces the rows with the server's, so the draft has
@@ -957,7 +958,7 @@ function Builder({
   const remove = () => {
     setNote(null)
     start(async () => {
-      const result = await removeRecipe(builder.recipeId)
+      const result = await safely(() => removeRecipe(builder.recipeId))
       if (result.ok) {
         router.push(surface("/dashboard/recipes"))
         return

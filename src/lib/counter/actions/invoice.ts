@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import {
+  clearInvoiceStore,
   setInvoiceIsReturn,
   setInvoiceReviewDecision,
   setInvoiceStore,
@@ -67,8 +68,16 @@ export async function markInvoiceReturn(
 export async function confirmInvoiceStore(
   invoiceId: string,
   storeId: string,
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; settled: boolean } | { ok: false; error: string }> {
   const result = await setInvoiceStore(invoiceId, storeId)
+  if (!result.ok) return { ok: false, error: result.reason }
+  revalidateInvoices()
+  return { ok: true, settled: result.settled }
+}
+
+/** Undo of a store picked for a bill that had none. See `clearInvoiceStore`. */
+export async function undoInvoiceStore(invoiceId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const result = await clearInvoiceStore(invoiceId)
   if (!result.ok) return { ok: false, error: result.reason }
   revalidateInvoices()
   return { ok: true }

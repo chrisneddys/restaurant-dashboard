@@ -2,6 +2,7 @@
 
 import { useState, useTransition, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
+import { safely } from "@/lib/counter/safely"
 import { deleteAskThread, renameAskThread } from "@/lib/counter/actions/conversation"
 
 /**
@@ -77,7 +78,7 @@ export function ThreadActions({
       return
     }
     startTransition(async () => {
-      const result = await renameAskThread({ id, title: trimmed })
+      const result = await safely(() => renameAskThread({ id, title: trimmed }))
       if (!result.ok) {
         setSaid(result.error)
         return
@@ -97,7 +98,7 @@ export function ThreadActions({
       return
     }
     startTransition(async () => {
-      const result = await deleteAskThread({ id })
+      const result = await safely(() => deleteAskThread({ id }))
       if (!result.ok) {
         setSaid(result.error)
         setArming(false)

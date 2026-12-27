@@ -23,6 +23,7 @@ import {
   type Row,
   SubNav,
 } from "@/components/counter"
+import { safely } from "@/lib/counter/safely"
 import { ALERT_TABS } from "@/lib/counter/nav"
 import { alertSeverityLabel, alertSeverityTone, ALERT_SEGMENTS, type AlertSegment } from "@/lib/counter/alert-filters"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
@@ -203,7 +204,7 @@ function AlertDecision({
   const close = (how: "acknowledge" | "dismiss") => {
     setFailed(false)
     startSaving(async () => {
-      const result = await closeAlertRow(alert.ids, how, how === "acknowledge" ? why : undefined)
+      const result = await safely(() => closeAlertRow(alert.ids, how, how === "acknowledge" ? why : undefined))
       if (!result.ok) {
         setFailed(true)
         return

@@ -73,7 +73,7 @@ export async function refreshHarriEmployees(
   return withJobRun(
     "harri-employee-sync",
     { storeId, triggeredBy, metadata: { brandId } },
-    async ({ addRows }) => {
+    async ({ addRows, markPartial }) => {
       // Pull every userId we've ever seen in alerts for this store. Distinct
       // gives us a stable, bounded list — no need to paginate the directory.
       const seen = await prisma.harriTimekeepingAlert.findMany({
@@ -104,6 +104,8 @@ export async function refreshHarriEmployees(
       }
 
       let fetched = 0
+      let chunksFailed = 0
+      let lastError = ""
       const employees: UpsertRow[] = []
       for (let i = 0; i < userIds.length; i += CHUNK_SIZE) {
         const chunk = userIds.slice(i, i + CHUNK_SIZE)
@@ -112,6 +114,8 @@ export async function refreshHarriEmployees(
           payload = await harriFetch<{ data?: HarriUser[] }>(buildTeamUsersUrl(brandId, chunk))
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err)
+          chunksFailed++
+          lastError = msg.slice(0, 200)
           console.warn(`[harri.employees] chunk failed for ${chunk.join(",")}: ${msg.slice(0, 200)}`)
           continue
         }
@@ -134,6 +138,15 @@ export async function refreshHarriEmployees(
             status: u.status ?? null,
           })
         }
+      }
+
+      // Not one person came back: the staff list has stopped loading, which a
+      // success row used to hide (#455).
+      if (fetched === 0) {
+        throw new Error(`Harri sent nobody for ${userIds.length} people asked for${lastError ? `: ${lastError}` : ""}`)
+      }
+      if (chunksFailed > 0) {
+        markPartial(`${chunksFailed} of ${Math.ceil(userIds.length / CHUNK_SIZE)} staff list requests failed: ${lastError}`)
       }
 
       // One bulk write that only touches new or changed people (last

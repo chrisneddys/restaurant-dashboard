@@ -43,21 +43,22 @@ export function useAct() {
     return () => clearTimeout(t)
   }, [run])
 
-  const act = (
+  const act = <R extends ActResult>(
     key: string,
-    work: () => Promise<ActResult>,
+    work: () => Promise<R>,
     opts: {
       /** The words the button shows when done, fixed at the tap (the page may refresh under it). */
       done?: string
       optimistic?: () => void
-      onDone?: () => void
+      /** Called with what the action answered. */
+      onDone?: (result: Extract<R, { ok: true }>) => void
       onFailed?: (error: string) => void
     } = {},
   ) => {
     setRun({ key, phase: "busy", error: null, done: opts.done })
     start(async () => {
       opts.optimistic?.()
-      let result: ActResult
+      let result: R | { ok: false; error: string }
       try {
         result = await work()
       } catch {
@@ -69,7 +70,7 @@ export function useAct() {
         return
       }
       setRun({ key, phase: "done", error: null, done: opts.done })
-      opts.onDone?.()
+      opts.onDone?.(result as Extract<R, { ok: true }>)
     })
   }
 

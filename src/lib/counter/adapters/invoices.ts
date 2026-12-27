@@ -70,9 +70,8 @@ const DUE_SOON_DAYS = 7
 /**
  * `REJECTED` is its own status. It used to fall through `isStatus` into
  * `MATCHED`, so an invoice an owner had rejected was listed as "Matched" and
- * summed into "Matched and costed". `PENDING` still reads as `MATCHED`: the
- * sync writes it only when no store matched, and this page loads store-scoped
- * invoices, so it does not reach here.
+ * summed into "Matched and costed". Nothing writes `PENDING` any more (a bill
+ * with no store is held as `REVIEW` since #450); an old one reads as `REVIEW`.
  */
 export type InvoiceStatusId = "REVIEW" | "APPROVED" | "MATCHED" | "REJECTED"
 
@@ -245,6 +244,8 @@ export interface DeskItem {
    * Glendale", or moved with "Different store", without opening the invoice.
    */
   confirmStore: { storeId: string; storeName: string } | null
+  /** No store matched the bill: the owner picks one here before anything else. */
+  pickStore: boolean
 }
 
 export interface InvoiceDesk {
@@ -414,7 +415,15 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
   const rows = storeIds.length === 0
     ? []
     : await prisma.invoice.findMany({
-        where: { accountId, storeId: { in: storeIds } },
+        where: {
+          accountId,
+          // A held bill no store matched belongs to no store's view, so it is
+          // listed under all stores until someone picks one (#450). Papers set
+          // aside without a store stay out.
+          ...(storeId
+            ? { storeId: { in: storeIds } }
+            : { OR: [{ storeId: { in: storeIds } }, { storeId: null, status: { in: ["REVIEW", "PENDING"] } }] }),
+        },
         select: {
           id: true,
           storeId: true,
@@ -469,7 +478,7 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
     totalAmount: r.totalAmount,
     subtotal: r.subtotal,
     taxAmount: r.taxAmount,
-    status: isStatus(r.status) ? r.status : "MATCHED",
+    status: isStatus(r.status) ? r.status : "REVIEW",
     hasPdf: r.pdfBlobPathname !== null,
     reviewReasons: reasonsOf(r.reviewReasons),
     lines: r.lineItems.map((l) => ({
@@ -499,7 +508,8 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
       // A rejected bill (a second copy, a statement) is not money spent, so
       // neither the spend figure nor what it was spent on may count it.
       (i) =>
-        i.status !== "REJECTED" && i.invoiceDate !== null && i.invoiceDate >= startDate && i.invoiceDate <= endDate,
+        // Nor one with no store yet: no store's spend has it.
+        i.status !== "REJECTED" && i.storeId !== null && i.invoiceDate !== null && i.invoiceDate >= startDate && i.invoiceDate <= endDate,
     )
   }
 
@@ -606,7 +616,7 @@ function dueToneOf(due: Date | null, today: Date): "bad" | "warn" | null {
 
 function headlineOf(d: InvoiceData): InvoiceHeadline {
   // As the spend on every other page: a refused or duplicate copy is not a bill.
-  const received = d.received.filter((i) => i.status !== "REJECTED")
+  const received = d.received.filter((i) => i.status !== "REJECTED" && i.storeId !== null)
   const inReview = d.all.filter((i) => i.status === "REVIEW")
   // MATCHED and APPROVED both feed ingredient costs (`PRICED_INVOICE_STATUSES`);
   // counting MATCHED alone left every owner-approved invoice out of "costed".
@@ -1090,6 +1100,7 @@ function deskOf(d: InvoiceData): InvoiceDesk {
         gap: off,
         act: "Open and fix",
         confirmStore: null,
+        pickStore: i.storeId === null,
       },
     })
   }
@@ -1130,6 +1141,7 @@ function deskOf(d: InvoiceData): InvoiceDesk {
         gap: null,
         act: "Check it",
         confirmStore: store && i.storeId ? { storeId: i.storeId, storeName: store } : null,
+        pickStore: i.storeId === null,
       },
     })
   }
@@ -1240,7 +1252,7 @@ function weekOf(d: InvoiceData): InvoiceWeek {
     lede.push({ text: "No invoices came in this week." })
   } else {
     lede.push({
-      text: `${plural(live.length, "invoice")} came in this week for ${money(sum(live), { cents: true })}.`,
+      text: `${plural(live.length, "invoice")} came in this week for ${money(sum(live.filter((i) => i.storeId !== null)), { cents: true })}.`,
       strong: true,
     })
     const counted = unlinkedLines.length === 0 ? " checked and counted in food cost." : " checked."

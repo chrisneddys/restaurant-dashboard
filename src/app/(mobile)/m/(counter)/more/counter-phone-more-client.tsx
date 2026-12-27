@@ -4,6 +4,7 @@ import { signOutToLogin } from "@/components/counter/shell/sign-out"
 import { useEffect, useState, useTransition } from "react"
 import { Logo, MHead, MList, Note, Section, ThemeRow, useCounterTransition, type MListRow } from "@/components/counter"
 import { Count } from "@/components/counter/ui"
+import { safely } from "@/lib/counter/safely"
 import { useUnreadChats } from "@/lib/counter/unread-chats"
 import { PhoneFind } from "./phone-find"
 import { navById, type NavId } from "@/lib/counter/nav"
@@ -60,7 +61,7 @@ function Switches({ data }: { data: SettingsNotifications }) {
     setState(next)
     setProblem(null)
     startSaving(async () => {
-      const result = await saveNotificationPreferences(next)
+      const result = await safely(() => saveNotificationPreferences(next))
       if (!result.ok) {
         setProblem(result.error)
         setState(previous)

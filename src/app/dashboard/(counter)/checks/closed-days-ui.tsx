@@ -5,6 +5,7 @@ import { setStoresClosed } from "@/lib/counter/actions/checks"
 import type { TodayData } from "@/lib/counter/adapters/checks"
 import { hourWord } from "@/lib/counter/when"
 import { actMarks, useAct } from "@/components/counter/ui"
+import { safely } from "@/lib/counter/safely"
 import { OutcomeLine, type Outcome } from "./checks-ui"
 
 /**
@@ -58,7 +59,7 @@ function Offer({ offer }: { offer: Days["offers"][number] }) {
           disabled={busy}
           onClick={() =>
             act("go", async () => {
-              const r = await setStoresClosed({ storeIds: offer.storeIds, day: offer.day, closed: true })
+              const r = await safely(() => setStoresClosed({ storeIds: offer.storeIds, day: offer.day, closed: true }))
               setOutcome(r.ok ? null : { ok: false, text: r.error })
               return r
             })
@@ -101,7 +102,7 @@ export function ClosedDaysAhead({ days }: { days: Days }) {
               disabled={busy}
               onClick={() =>
                 act(`${s.day}-${s.closes}`, async () => {
-                  const r = await setStoresClosed({ storeIds: s.storeIds, day: s.day, closed: false })
+                  const r = await safely(() => setStoresClosed({ storeIds: s.storeIds, day: s.day, closed: false }))
                   setOutcome(r.ok ? null : { ok: false, text: r.error })
                   return r
                 })
@@ -154,12 +155,12 @@ export function ClosedDaysAhead({ days }: { days: Days }) {
             onClick={() =>
               act("add", async () => {
                 const picked = days.stores.filter((s) => s.id === store)
-                const r = await setStoresClosed({
+                const r = await safely(() => setStoresClosed({
                   storeIds: (picked.length > 0 ? picked : days.stores).map((s) => s.id),
                   day,
                   closed: true,
                   ...(closes === "" ? {} : { closesAtMin: Number(closes) }),
-                })
+                }))
                 setOutcome(r.ok ? null : { ok: false, text: r.error })
                 if (r.ok) setDay("")
                 return r

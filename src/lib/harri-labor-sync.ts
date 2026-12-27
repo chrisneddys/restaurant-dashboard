@@ -154,7 +154,7 @@ export async function runHarriLaborSync(opts: RunHarriLaborSyncOpts): Promise<Ha
         endDate: endDate.toISOString(),
       },
     },
-    async ({ addRows, jobRunId }) => {
+    async ({ addRows, jobRunId, markPartial }) => {
       const brand = await prisma.harriBrand.findFirst({
         where: { storeId, active: true },
       })
@@ -391,6 +391,7 @@ export async function runHarriLaborSync(opts: RunHarriLaborSyncOpts): Promise<Ha
       // Surface positions endpoint health on the JobRun row so a recurring
       // gateway issue is visible without grepping container logs.
       if (positionsFailures > 0) {
+        markPartial(`${positionsFailures} of ${positionsByDay.length} weeks of hours by position failed`)
         const failedDates = positionsByDay
           .filter((r): r is Extract<PositionsResult, { ok: false }> => !r.ok)
           .map((r) => ({ weekStart: r.week.toISOString().slice(0, 10), error: r.error }))

@@ -26,6 +26,7 @@ import pandas as pd
 
 from ml.evaluation.consistency import compute_revenue_item_discrepancy
 from ml.evaluation.evaluator import EvaluationInput, build_evaluation_row, upsert_evaluation_row
+from ml.features.closed_days import not_a_full_day_sql
 
 _LOG = logging.getLogger(__name__)
 
@@ -50,6 +51,10 @@ _SCORE_WINDOW_DAYS = 28
 _PI95_FROM_PI80 = 1.9599639845400545 / 1.2815515655446004
 _CONSISTENCY_WINDOW_DAYS = 14
 _DISCREPANCY_THRESHOLD_PCT = 15.0
+
+#: Days a store was closed or cut short are not graded, in any of the four
+#: fetches below (#550).
+_FULL_DAY_ONLY = "NOT " + not_a_full_day_sql('f."storeId"', 'f."forecastDate"')
 
 #: `horizonDay` for the pooled row — the one built from the latest forecast
 #: per day, which is what the dashboard has always read. Named rather than
@@ -77,7 +82,7 @@ def _fetch_reconciled_revenue(conn, store_id: str, today: dt.date) -> list[tuple
     """Latest reconciled daily-revenue forecast per (storeId, forecastDate) in
     the trailing 28-day window. Filters `hourBucket = 0` (whole-day rows).
     """
-    sql = """
+    sql = f"""
         SELECT DISTINCT ON (f."forecastDate")
                f."forecastDate"::date,
                f."predictedRevenue"::float,
@@ -90,6 +95,7 @@ def _fetch_reconciled_revenue(conn, store_id: str, today: dt.date) -> list[tuple
           AND f."hourBucket" = 0
           AND f."actualRevenue" IS NOT NULL
           AND f."forecastDate" BETWEEN %s AND %s
+          AND {_FULL_DAY_ONLY}
         ORDER BY f."forecastDate", f."generatedAt" DESC
     """
     window_end = today - dt.timedelta(days=1)
@@ -111,7 +117,7 @@ def _fetch_revenue_by_horizon(conn, store_id: str, today: dt.date) -> list[tuple
     `+ 1` because `forecast()` counts from the last *observed* day, so its
     1-step row lands on the generation date itself (F16).
     """
-    sql = """
+    sql = f"""
         SELECT f."forecastDate"::date,
                f."predictedRevenue"::float,
                f."actualRevenue"::float,
@@ -125,6 +131,7 @@ def _fetch_revenue_by_horizon(conn, store_id: str, today: dt.date) -> list[tuple
           AND f."hourBucket" = 0
           AND f."actualRevenue" IS NOT NULL
           AND f."forecastDate" BETWEEN %s AND %s
+          AND {_FULL_DAY_ONLY}
         ORDER BY f."forecastDate"
     """
     window_end = today - dt.timedelta(days=1)
@@ -145,7 +152,7 @@ def _fetch_reconciled_hourly_orders(conn, store_id: str, today: dt.date) -> list
     lunch scored against closing time — which made `baselineWape` for
     BUSY_HOURS a comparison against nothing in particular.
     """
-    sql = """
+    sql = f"""
         SELECT DISTINCT ON (f."forecastDate", f."hourBucket")
                f."forecastDate"::date,
                f."predictedOrders"::float,
@@ -158,6 +165,7 @@ def _fetch_reconciled_hourly_orders(conn, store_id: str, today: dt.date) -> list
         WHERE f."storeId" = %s
           AND f."actualOrders" IS NOT NULL
           AND f."forecastDate" BETWEEN %s AND %s
+          AND {_FULL_DAY_ONLY}
         ORDER BY f."forecastDate", f."hourBucket", f."generatedAt" DESC
     """
     window_end = today - dt.timedelta(days=1)
@@ -176,7 +184,7 @@ def _fetch_reconciled_menu_item(conn, store_id: str, today: dt.date) -> list[tup
     its hour bucket: one row per SKU per date, and a baseline keyed on the date
     alone compared every SKU to whichever one happened to sort last a week ago.
     """
-    sql = """
+    sql = f"""
         SELECT DISTINCT ON (f."otterItemSkuId", f."forecastDate")
                f."forecastDate"::date,
                f."predictedQty"::float,
@@ -189,6 +197,7 @@ def _fetch_reconciled_menu_item(conn, store_id: str, today: dt.date) -> list[tup
         WHERE f."storeId" = %s
           AND f."actualQty" IS NOT NULL
           AND f."forecastDate" BETWEEN %s AND %s
+          AND {_FULL_DAY_ONLY}
         ORDER BY f."otterItemSkuId", f."forecastDate", f."generatedAt" DESC
     """
     window_end = today - dt.timedelta(days=1)
@@ -264,9 +273,8 @@ def _fetch_future_items_with_price(conn, store_id: str, today: dt.date) -> list[
 # ---------------------------------------------------------------------------
 
 
-#: Share of rows that may fall back to their own actual before the baseline
-#: stops being a baseline. A fallback row scores zero error, so a window full
-#: of them makes seasonal-naive look perfect and the model look beaten by it.
+#: Share of scored rows that may have no earlier week to compare with before
+#: the baseline stops speaking for the window, and we say so.
 _BASELINE_FALLBACK_WARN = 0.10
 
 
@@ -276,8 +284,9 @@ def _seasonal_naive_baseline(
     series: list | None = None,
     score_from: dt.date | None = None,
 ) -> np.ndarray:
-    """Compute y[t-7] from the observed actuals, falling back to the row's own
-    actual when t-7 is not in the window.
+    """Compute y[t-7] from the observed actuals, or y[t-14] when t-7 was not a
+    day to compare with (closed or cut short, #550). With neither, NaN, which
+    the evaluator leaves out of `baselineWape`.
 
     `series` names which series each row belongs to — the hour bucket for
     BUSY_HOURS, the SKU for MENU_ITEM — and the lookup is keyed on
@@ -295,32 +304,32 @@ def _seasonal_naive_baseline(
     the result lines up with the scored rows alone. Passing None returns one
     value per input row.
 
-    With the 7-day prefix in front of the scored window the fallback should be
-    rare — every scored date has its t-7 reference. A fallback row scores zero
-    error and flatters the baseline, so past `_BASELINE_FALLBACK_WARN` of the
-    window we say so at warning level rather than publishing a skill ratio
-    nobody can read.
+    Such a row used to take its own actual, which scores zero error: a holiday
+    week made last week's sales look like a perfect prediction a week later.
+    With the 7-day prefix in front of the scored window it should be rare, so
+    past `_BASELINE_FALLBACK_WARN` of the window we say so at warning level.
     """
     keys = series if series is not None else [None] * len(dates)
     by_key = {(k, d): float(a) for k, d, a in zip(keys, dates, actuals)}
     out = []
     fallback_count = 0
-    for k, d, a in zip(keys, dates, actuals):
+    for k, d in zip(keys, dates):
         if score_from is not None and d < score_from:
             continue
         prev = by_key.get((k, d - dt.timedelta(days=7)))
         if prev is None:
+            prev = by_key.get((k, d - dt.timedelta(days=14)))
+        if prev is None:
             fallback_count += 1
-            out.append(float(a))
+            out.append(float("nan"))
         else:
             out.append(float(prev))
     if fallback_count > 0:
         share = fallback_count / len(out) if out else 0.0
         _LOG.log(
             logging.WARNING if share > _BASELINE_FALLBACK_WARN else logging.DEBUG,
-            "_seasonal_naive_baseline: %d/%d scored rows (%.0f%%) fell back to "
-            "actual (no t-7 reference in window); baselineWape is flattered by "
-            "that much",
+            "_seasonal_naive_baseline: %d/%d scored rows (%.0f%%) have no "
+            "earlier week to compare with; baselineWape leaves them out",
             fallback_count,
             len(out),
             share * 100.0,
@@ -558,10 +567,9 @@ def run_consistency_check(conn, store_id: str, today: dt.date) -> None:
     ]
     for _, row in flagged.iterrows():
         _LOG.warning(
-            "consistency: store=%s date=%s revenue=%.2f items=%.2f discrepancy=%.1f%%",
+            # The gap only: job logs are read outside the company.
+            "consistency: store=%s date=%s discrepancy=%.1f%%",
             store_id,
             row["forecastDate"],
-            float(row["predictedRevenue"]),
-            float(row["itemSumRevenue"]),
             float(row["discrepancyPct"]),
         )

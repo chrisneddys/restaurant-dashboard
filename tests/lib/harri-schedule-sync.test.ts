@@ -9,13 +9,14 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
+const markPartial = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/monitoring/job-run", () => ({
   withJobRun: vi.fn(
     async (
       _name: string,
       _opts: unknown,
-      fn: (ctx: { jobRunId: string; addRows: (n: number) => void }) => Promise<unknown>,
-    ) => fn({ jobRunId: "jr", addRows: () => {} }),
+      fn: (ctx: { jobRunId: string; addRows: (n: number) => void; markPartial: (reason: string) => void }) => Promise<unknown>,
+    ) => fn({ jobRunId: "jr", addRows: () => {}, markPartial }),
   ),
 }))
 
@@ -109,10 +110,19 @@ describe("runHarriScheduleSync", () => {
     warn.mockRestore()
 
     expect(r).toMatchObject({ weeksOk: 1, weeksEmpty: 0 })
+    expect(markPartial).toHaveBeenCalledWith(expect.stringMatching(/^1 of 2 schedule weeks failed/))
     const deleted = vi.mocked(prisma.harriShift.deleteMany).mock.calls.map(
       ([a]) => JSON.stringify(a),
     )
     expect(deleted.join()).not.toContain(WEEK2.toISOString())
+  })
+
+  it("fails when no week came back at all (#455)", async () => {
+    vi.mocked(harriFetch).mockRejectedValue(new Error("Harri API error 401"))
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    await expect(run()).rejects.toThrow(/no schedule for any of 2 weeks: Harri API error 401/)
+    warn.mockRestore()
+    expect(prisma.harriShift.deleteMany).not.toHaveBeenCalled()
   })
 
   it("moves a shift stored under another week: its id is deleted with the week, in one transaction", async () => {
