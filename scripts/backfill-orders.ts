@@ -69,10 +69,19 @@ async function runDetailPasses(
 
   while (true) {
     console.log(`[${elapsed()}] ${label} pass #${pass}: runOrdersSync(${days}${endDate ? `, ${endDate.toISOString()}` : ""})…`)
-    const result = await runOrdersSync(days, endDate, {
-      triggeredBy: "manual",
-      metadata: { backfill: true, chunkDays: days, detailPass: pass, ...(extraMetadata ?? {}) },
-    })
+    let result: Awaited<ReturnType<typeof runOrdersSync>>
+    try {
+      result = await runOrdersSync(days, endDate, {
+        triggeredBy: "manual",
+        metadata: { backfill: true, chunkDays: days, detailPass: pass, ...(extraMetadata ?? {}) },
+      })
+    } catch (err) {
+      // A later pass only has the orders Otter never sends details for left,
+      // and a run in which every one of them fails is an error (#455).
+      if (pass === 1) throw err
+      console.log(`  stopping here: ${err instanceof Error ? err.message : String(err)}`)
+      break
+    }
     console.log(`  storesProcessed:  ${result.storesProcessed}`)
     console.log(`  ordersFetched:    ${result.ordersFetched}`)
     console.log(`  ordersCreated:    ${result.ordersCreated}`)

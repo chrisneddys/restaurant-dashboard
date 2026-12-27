@@ -1,4 +1,4 @@
-import { Prisma } from "@/generated/prisma/client"
+import { Prisma, type JobStatus } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import type { ChatToolName } from "./tools"
@@ -186,12 +186,15 @@ const SOURCE_JOBS: Partial<Record<AsOfSource, readonly string[]>> = {
   ratings: ["otter.metrics.sync"],
 }
 
+/** A labor run is PARTIAL when only the split by position is short: the daily costs are all in. */
+const COUNTS_AS_READ: Record<string, JobStatus[]> = { "harri-labor-sync": ["SUCCESS", "PARTIAL"] }
+
 /** Newest SUCCESS completion across a source's jobs, or null if none exists. */
 async function readFromJobRuns(jobs: readonly string[]): Promise<Date | null> {
   const runs = await Promise.all(
     jobs.map((jobName) =>
       prisma.jobRun.findFirst({
-        where: { jobName, status: "SUCCESS", completedAt: { not: null } },
+        where: { jobName, status: { in: COUNTS_AS_READ[jobName] ?? ["SUCCESS"] }, completedAt: { not: null } },
         orderBy: { startedAt: "desc" },
         select: { completedAt: true },
       }),

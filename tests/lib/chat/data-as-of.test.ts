@@ -29,7 +29,7 @@ describe("asOfForTool from JobRun", () => {
     const { asOfForTool } = await load()
     expect(await asOfForTool("getDailySales")).toBe("2026-11-20T08:00:00.000Z")
     expect(findFirst).toHaveBeenCalledWith({
-      where: { jobName: "otter.metrics.sync", status: "SUCCESS", completedAt: { not: null } },
+      where: { jobName: "otter.metrics.sync", status: { in: ["SUCCESS"] }, completedAt: { not: null } },
       orderBy: { startedAt: "desc" },
       select: { completedAt: true },
     })
