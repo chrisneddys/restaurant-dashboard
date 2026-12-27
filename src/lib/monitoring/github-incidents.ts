@@ -23,6 +23,11 @@ export function tailLogLines(logText: string, maxLines = DEFAULT_LOG_TAIL_LINES)
   return lines.slice(-Math.max(maxLines, 0)).join("\n")
 }
 
+/** Dollar amounts out of a log: the issue it goes into is read outside the company. */
+export function withoutAmounts(text: string): string {
+  return text.replace(/\$\s?\d[\d,]*(?:\.\d+)?/g, "$(amount)")
+}
+
 export function findExistingIncidentIssue(
   issues: IncidentIssue[],
   title: string,
@@ -39,7 +44,7 @@ export function findExistingIncidentIssue(
 }
 
 export function buildIncidentIssueBody(input: IncidentIssueBodyInput): string {
-  const logTail = tailLogLines(input.logText, input.maxLogLines ?? DEFAULT_LOG_TAIL_LINES)
+  const logTail = withoutAmounts(tailLogLines(input.logText, input.maxLogLines ?? DEFAULT_LOG_TAIL_LINES))
 
   return [
     `## ${input.workflowName} failed`,
