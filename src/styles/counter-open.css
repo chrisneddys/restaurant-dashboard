@@ -283,6 +283,8 @@ body:has(.askp[open]) .askpill { visibility: hidden }
 .askmini { padding-inline: 0 }
 .strip > div { background: none }
 .cu-bigs__in { grid-auto-columns: minmax(max-content, 1fr); min-width: 0 }
+/* The number sets the column's narrowest width; the note under it wraps. */
+.cu-bigs__in > .cu-big > .cu-big__vs { width: 0; min-width: 100% }
 .cu-needs__n { color: var(--ct-on-ai) }
 .ct-phone .dr__next { border-radius: 0 999px 999px 0 }
 .ct-phone .tbl tr[data-goto] { position: relative }
