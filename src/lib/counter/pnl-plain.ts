@@ -431,8 +431,6 @@ export function buildPlain(input: PlainInput): PnlPlain {
   /* ── the sentence ── */
   const parts: string[] = []
   if (sales > 0) {
-    // An unfinished last day is said once, here; the line under the figure only names what it is against.
-    if (elapsed) parts.push(elapsed.note)
     parts.push(
       `You ${s.bottomLine >= 0 ? "kept" : "lost"} ${perDollar(Math.abs(keptPct ?? 0))} of every dollar on ${money(sales)} in sales.`,
     )
@@ -460,6 +458,8 @@ export function buildPlain(input: PlainInput): PnlPlain {
     if (missing.length > 0) parts.push("Some labor is missing, so you really kept less.")
     else if (atMost !== null) parts.push("Some costs are not on file, so you really kept less.")
     if (keptNote !== null && atMost === null) parts.push("Part of it is estimated.")
+    // An unfinished last day is said once, here; the line under the figure only names what it is against.
+    if (elapsed) parts.push(elapsed.note)
   }
 
   /* ── statuses, in words ── */

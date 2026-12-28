@@ -349,7 +349,7 @@ describe("buildPlain with an incomplete last day", () => {
     expect(p.vsPrior).toMatchObject({ kept: null, pts: null, sales: 4500 - 4050, salesPrior: 4050 })
     expect(p.vsPrior?.label).toBe("the same time last Wednesday")
     // Said once, in the sentence.
-    expect(p.sentence).toMatch(/^So far today, through 11 am, compared with the same time last Wednesday\. /)
+    expect(p.sentence).toMatch(/^You kept .* So far today, through 11 am, compared with the same time last Wednesday\.$/)
     expect(p.stores.find((s) => s.storeId === "h")).toMatchObject({ salesChange: 600, salesPrior: 2400, keptChange: null })
     expect(p.stores.find((s) => s.storeId === "g")).toMatchObject({ salesChange: -150, salesPrior: 1650 })
     // The full-day figures themselves are unchanged.

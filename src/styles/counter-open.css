@@ -285,6 +285,13 @@ body:has(.askp[open]) .askpill { visibility: hidden }
 .cu-bigs__in { grid-auto-columns: minmax(max-content, 1fr); min-width: 0 }
 /* The number sets the column's narrowest width; the note under it wraps. */
 .cu-bigs__in > .cu-big > .cu-big__vs { width: 0; min-width: 100% }
+/* Four in a row are narrow enough for notes to wrap to different heights:
+   labels and figures stay level, and the notes hang below. */
+@container (min-width: 520.02px) {
+  .cu-bigs__in:has(> .cu-big:nth-child(4)):not(.stk-top *) { align-items: start }
+  .cu-bigs__in:has(> .cu-big:nth-child(4)):not(.stk-top *) > .cu-big { grid-template-rows: auto 64px auto }
+  .cu-bigs__in:has(> .cu-big:nth-child(4)):not(.stk-top *) > .cu-big > .cu-big__value { align-self: end }
+}
 .cu-needs__n { color: var(--ct-on-ai) }
 .ct-phone .dr__next { border-radius: 0 999px 999px 0 }
 .ct-phone .tbl tr[data-goto] { position: relative }

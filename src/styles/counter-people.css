@@ -29,7 +29,7 @@
 
 .pp-panel{display:grid;gap:14px;padding:18px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line)}
 .pp-panel h3{margin:0;font-size:var(--t-mid);font-weight:700}
-.pp-panel .inp input{flex:1;min-width:0;border:0;padding:0;background:transparent;outline:0;font:inherit;color:var(--ink)}
+.pp-panel .inp input,.pp-dialog .inp input{flex:1;min-width:0;border:0;padding:0;background:transparent;outline:0;font:inherit;color:var(--ink)}
 .pp-panel .inp:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-wash)}
 .pp-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px}
 .pp-choice{border:0;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0}
