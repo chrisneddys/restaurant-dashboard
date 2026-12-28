@@ -36,7 +36,7 @@ describe("loadCashView", () => {
     expect(drawers).toHaveBeenCalledTimes(1)
     expect(drawers.mock.calls[0][0].where).toEqual({
       store: { accountId: "acc", isActive: true }, storeId: undefined,
-      openedAt: { gte: new Date("2026-01-23T00:00:00Z"), lt: new Date("2026-03-24T00:00:00Z") },
+      openedAt: { gte: new Date("2026-01-22T00:00:00Z"), lt: new Date("2026-03-24T00:00:00Z") },
     })
     // $10 short, inside this store's own $20 limit.
     expect(v.weeks[7].byStore.b.days[0].gap).toEqual({ text: "$10 short", exact: "$10.00 short", tone: "ok" })

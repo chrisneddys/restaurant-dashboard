@@ -34,11 +34,11 @@ export async function loadCashView(input: { range: DateRange; storeId: string | 
       where: { store: mine, storeId, businessDate: date },
       select: { storeId: true, businessDate: true },
     }),
-    // Two days wider at the front for a drawer still in use from the week
-    // before, and at the back because evenings here are tomorrow in UTC.
+    // Four days wider at the front for a drawer still in use from the week
+    // before, and two at the back because evenings here are tomorrow in UTC.
     prisma.otterDrawer.findMany({
-      where: { store: mine, storeId, openedAt: { gte: new Date(`${addDays(from, -3)}T00:00:00.000Z`), lt: new Date(`${addDays(to, 2)}T00:00:00.000Z`) } },
-      select: { storeId: true, openedAt: true, closedAt: true, startCash: true, cashSales: true, cashRefunds: true, paidIn: true, paidOut: true, counted: true },
+      where: { store: mine, storeId, openedAt: { gte: new Date(`${addDays(from, -4)}T00:00:00.000Z`), lt: new Date(`${addDays(to, 2)}T00:00:00.000Z`) } },
+      select: { storeId: true, tillName: true, openedAt: true, closedAt: true, startCash: true, cashSales: true, cashRefunds: true, paidIn: true, paidOut: true, counted: true },
     }),
   ])
 
@@ -61,6 +61,7 @@ export async function loadCashView(input: { range: DateRange; storeId: string | 
     })),
     drawers: drawers.map((d) => ({
       storeId: d.storeId,
+      name: d.tillName,
       openedAt: d.openedAt,
       closedAt: d.closedAt,
       start: d.startCash,

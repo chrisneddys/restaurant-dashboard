@@ -84,9 +84,9 @@ describe("what was counted", () => {
     last(view(rows, { stores: [{ ...stores[0], limit }], drawers })).byStore.a
 
   it("sets a count against its own drawer, starting cash included", () => {
-    const [d] = week([drawer({ counted: 258.5, closedAt: new Date("2026-03-17T00:10:00Z") })]).days[0].drawers
+    const [d] = week([drawer({ name: "george ", counted: 258.5, closedAt: new Date("2026-03-17T00:10:00Z") })]).days[0].drawers
     expect(d).toMatchObject({
-      when: "Opened 9:05 am, closed 5:10 pm", should: "$270.00", counted: "$258.50",
+      when: "George, opened 9:05 am, closed 5:10 pm", should: "$270.00", counted: "$258.50",
       how: "Started with $200.00, then $110.00 in cash orders, $10.00 refunded, $20.00 put in, $50.00 taken out.",
       gap: { text: "$12 short", exact: "$11.50 short", tone: "short" },
     })
@@ -99,7 +99,7 @@ describe("what was counted", () => {
   })
 
   it("never calls an uncounted drawer short", () => {
-    const w = week([drawer({ counted: null }), drawer({ openedAt: new Date("2026-03-17T16:05:00Z"), start: 0 })])
+    const w = week([drawer({ counted: 0, closedAt: new Date("2026-03-17T01:00:00Z") }), drawer({ openedAt: new Date("2026-03-17T16:05:00Z"), start: 0 })])
     expect([w.days[0].gap?.text, w.gap]).toEqual(["Not counted", null])
     expect(w.uncounted).toBe("1 drawer not counted, 1 drawer with no starting cash typed in. They are left out of short and over.")
     const open = week([drawer({ openedAt: new Date("2026-03-18T16:00:00Z"), counted: null })], [row("a", "2026-03-18")])
@@ -142,7 +142,7 @@ describe("what was counted", () => {
   })
 
   it("does not hide an uncounted drawer behind one that matched, or coins past a $0 limit", () => {
-    const two = week([drawer({ counted: null }), drawer({ openedAt: new Date("2026-03-16T23:00:00Z") })])
+    const two = week([drawer({ counted: null, closedAt: new Date("2026-03-16T22:00:00Z") }), drawer({ openedAt: new Date("2026-03-16T23:00:00Z") })])
     expect(two.days[0].gap?.text).toBe("Not counted")
     expect(week([drawer({ counted: 269.7 })], undefined, 0).days[0].gap).toEqual({ text: "$0.30 short", exact: "$0.30 short", tone: "short" })
   })

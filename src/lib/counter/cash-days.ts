@@ -42,6 +42,8 @@ export type CashRow = {
 /** One opening of a drawer, from `OtterDrawer`. */
 export type DrawerRow = {
   storeId: string
+  /** What the crew named it, usually whoever opened it. */
+  name?: string | null
   openedAt: Date
   closedAt: Date | null
   start: number
@@ -51,7 +53,7 @@ export type DrawerRow = {
   paidIn: number
   /** Positive. */
   paidOut: number
-  /** Null: nobody counted it (yet). */
+  /** Null or 0: nobody counted it (yet). A drawer closed at $0 is one closed without a count. */
   counted: number | null
 }
 
@@ -60,7 +62,7 @@ export type CashGap = { text: string; exact: string; tone: "ok" | "short" | "ove
 
 export type CashDrawer = {
   key: string
-  /** "Opened 9:05 am, closed 5:10 pm". */
+  /** "George, opened 9:05 am, closed 5:10 pm". */
   when: string
   /** "Started with $200.00, then $340.50 in cash orders." */
   how: string
@@ -186,7 +188,7 @@ function sumOf(p: Parts): CashSum {
   return { total: total / 100, short: said(total / 100), exact: said(total / 100, true), steps, size: share(total) }
 }
 
-/** Longest a drawer has run is three days. One uncounted for longer was never counted, not still in use. */
+/** Longest a drawer has run is four days. One uncounted for longer was never counted, not still in use. */
 const LONGEST = 4
 
 /** The restaurant's day runs to 5 am, so a drawer opened at 1 am belongs to the night before. */
@@ -213,11 +215,14 @@ const unknown = (text: string): CashGap => ({ text, exact: text, tone: "none" })
 
 type Counted = { row: DrawerRow; day: string; /** Counted minus should be, in cents; null when it can't be told. */ off: number | null; /** Nobody counted it because it is still running. */ inUse: boolean; view: CashDrawer }
 
-function readDrawer(row: DrawerRow, limit: number, today: string, newest: boolean): Counted {
+function readDrawer(raw: DrawerRow, limit: number, today: string): Counted {
+  const row = { ...raw, counted: raw.counted || null }
+  const name = raw.name?.trim()
   const day = drawerDay(row.openedAt)
   const should = cents(row.start) + cents(row.sales) - cents(row.refunds) + cents(row.paidIn) - cents(row.paidOut)
   const exact = (v: number) => said(v / 100, true)
-  const inUse = newest && row.counted === null && row.closedAt === null && day >= addDays(today, -LONGEST)
+  // Two can run at once at one store, so a newer drawer says nothing about this one.
+  const inUse = row.counted === null && row.closedAt === null && day >= addDays(today, -LONGEST)
   // Nobody opens on $0: the starting cash was never typed in, and a count set
   // against it would always look far over.
   const noStart = cents(row.start) === 0
@@ -235,7 +240,7 @@ function readDrawer(row: DrawerRow, limit: number, today: string, newest: boolea
     row, day, off, inUse,
     view: {
       key: row.openedAt.toISOString(),
-      when: `Opened ${clock(row.openedAt)}${closed}`,
+      when: `${name ? `${name[0].toUpperCase()}${name.slice(1)}, opened` : "Opened"} ${clock(row.openedAt)}${closed}`,
       how: noStart ? `${then}.` : `Started with ${exact(cents(row.start))}, then ${then}.`,
       should: exact(should),
       counted: row.counted === null ? null : exact(cents(row.counted)),
@@ -299,7 +304,7 @@ export function buildCashView(input: {
     (input.drawers ?? [])
       .filter((d) => d.storeId === s.id)
       .sort((a, b) => a.openedAt.getTime() - b.openedAt.getTime())
-      .map((d, i, all) => readDrawer(d, limits.get(s.id)!, today, i === all.length - 1)),
+      .map((d) => readDrawer(d, limits.get(s.id)!, today)),
   ]))
   const byKey = new Map(input.rows.map((r) => [`${r.storeId}|${r.day}`, r]))
   const { from } = cashSpan(input.end)
@@ -375,11 +380,8 @@ export function buildCashView(input: {
 
 /** The day an earlier drawer was opened that was still in use on `day`, or null. */
 function stillInUse(own: Counted[], day: string): string | null {
-  const before = own.filter((c) => c.day < day)
-  const c = before[before.length - 1]
-  if (!c) return null
-  const running = c.row.closedAt ? drawerDay(c.row.closedAt) >= day : c.inUse
-  return running ? weekdayDay(c.day) : null
+  const c = own.findLast((c) => c.day < day && (c.row.closedAt ? drawerDay(c.row.closedAt) >= day : c.inUse))
+  return c ? weekdayDay(c.day) : null
 }
 
 function uncountedWords(all: Counted[]): string | null {
