@@ -28,7 +28,7 @@ export interface MatrixPoint {
   label: string
   /** Units sold — the x axis. */
   units: number
-  /** Margin percent — the y axis. */
+  /** Dollars kept on each one sold — the y axis. */
   margin: number
   quadrant: MenuQuadrant
   /** The tooltip's own lines, pre-formatted by the adapter. */
@@ -39,7 +39,7 @@ export interface MatrixSpec {
   points: MatrixPoint[]
   /** The vertical split: the median units. */
   medianUnits: number
-  /** The horizontal split: the median margin. */
+  /** The horizontal split: the median dollars kept on each. */
   medianMargin: number
 }
 

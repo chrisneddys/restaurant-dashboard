@@ -249,11 +249,13 @@ function matrixOf(data: MenuEngineeringData, days: number): MatrixSection {
       key: `${r.itemName}::${r.category}`,
       label: r.itemName,
       units: r.soldQty,
-      margin: r.marginPct as number,
+      // Dollars kept per item: the figure the groups are split on, so a dot
+      // sits on the same side of the line as its group's name.
+      margin: r.unitMargin,
       quadrant: r.quadrant,
       detail: [
         `${count(r.soldQty)} sold`,
-        `${pct(r.marginPct as number, { scaled: true })} kept`,
+        `${money(r.unitMargin, { cents: true })} kept on each (${pct(r.marginPct as number, { scaled: true })})`,
         `${money(r.totalContribution)} kept in all`,
         MENU_GROUP[r.quadrant],
       ],
@@ -268,7 +270,7 @@ function matrixOf(data: MenuEngineeringData, days: number): MatrixSection {
     meta: `${count(points.length)} dishes`,
     note:
       `The lines are the middle of your menu: ${count(Math.round(data.medianVelocity))} sold and ` +
-      `${pct(data.medianUnitMargin, { scaled: true })} kept. A dish above or below them lands in one of the four groups.`,
+      `${money(data.medianUnitMargin, { cents: true })} kept on each. A dish above or below them lands in one of the four groups.`,
   }
 }
 

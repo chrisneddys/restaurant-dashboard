@@ -17,6 +17,10 @@
  * grouped query's bound values (stores, account, days, Packaging) instead of
  * the row read's `where`. Every rendered section stayed identical.
  *
+ * A second one, 2026-12-28 (#558): the chart's height is dollars kept on each,
+ * the figure the groups are split on, where it was percent kept. Only the
+ * matrix points' `margin` and `detail` and the note under it moved.
+ *
  * The fixture is the adversarial shape: three active stores and one closed
  * one, thirty-two days (one each side of the window), rows in a shuffled
  * "heap" order, several rows per store-day, non-round line costs, cents
@@ -275,6 +279,7 @@ import { runDailyFoodCostSql } from "../../../helpers/daily-food-cost-sql"
 import { answerCogsNumericSql } from "../../../helpers/cogs-numeric-sql"
 import { getSalesAndCogsRow } from "@/app/actions/store/pnl-actions"
 import { getMenuEngineering } from "@/app/actions/forecasts/menu-engineering-actions"
+import { placeMatrix } from "@/lib/counter/matrix-geometry"
 import { getMenuProfitSections } from "@/lib/counter/adapters/menu-profit"
 
 beforeEach(() => {
@@ -360,6 +365,17 @@ describe("menu profit · figures unchanged by the lean reads", () => {
     const all = await getMenuProfitSections({ range, storeId: null, accountId: ACCOUNT })
     const one = await getMenuProfitSections({ range, storeId: "s3", accountId: ACCOUNT })
     expect({ all, one }).toMatchSnapshot()
+  })
+
+  it("every dot sits on its group's side of both lines (#558)", async () => {
+    const { matrix } = await getMenuProfitSections({ range, storeId: null, accountId: ACCOUNT })
+    if (matrix.status !== "ready") throw new Error(matrix.status)
+    const placed = placeMatrix(matrix.data)
+    expect(placed.points.length).toBeGreaterThan(4)
+    for (const p of placed.points) {
+      expect(p.bottom >= placed.splitBottom, p.label).toBe(p.quadrant === "STAR" || p.quadrant === "PUZZLE")
+      expect(p.left >= placed.splitLeft, p.label).toBe(p.quadrant === "STAR" || p.quadrant === "PLOWHORSE")
+    }
   })
 
   it("withElasticity: false is the default answer with the two elasticity fields null, and no fit read", async () => {
