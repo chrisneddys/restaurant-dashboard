@@ -156,7 +156,7 @@ export interface PnlPlain {
    * The move against the prior period. While the last day of the range is
    * still trading or syncing it is the hour-for-hour sales comparison
    * (`elapsed-compare.ts`): `kept` and `pts` are null, since a part-day's kept
-   * has nothing fair to stand against, and `against` says what is compared.
+   * has nothing fair to stand against, and `label` names the same hours.
    */
   vsPrior: {
     label: string
@@ -165,8 +165,6 @@ export interface PnlPlain {
     sales: number
     /** The prior sales `sales` is measured against. */
     salesPrior: number
-    /** Words for the comparison when it is not the plain "vs <label>". */
-    against?: string
   } | null
   /**
    * Said in place of, or beside, the comparison while the last day is
@@ -417,7 +415,6 @@ export function buildPlain(input: PlainInput): PnlPlain {
           pts: null,
           sales: elapsed.current - elapsed.prior,
           salesPrior: elapsed.prior,
-          against: elapsed.against,
         }
       : null
     : priorOk && input.priorLabel
@@ -461,6 +458,8 @@ export function buildPlain(input: PlainInput): PnlPlain {
     if (missing.length > 0) parts.push("Some labor is missing, so you really kept less.")
     else if (atMost !== null) parts.push("Some costs are not on file, so you really kept less.")
     if (keptNote !== null && atMost === null) parts.push("Part of it is estimated.")
+    // An unfinished last day is said once, here; the line under the figure only names what it is against.
+    if (elapsed) parts.push(elapsed.note)
   }
 
   /* ── statuses, in words ── */

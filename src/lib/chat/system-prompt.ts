@@ -183,7 +183,7 @@ Labor figures come from Harri actuals when available. Read the labor row's \`lab
 
 ## Refunds
 
-- "How much did we refund last week?" / "which platform had the most refunds?": \`getRefunds\` (3P only — first-party cash/card refunds aren't in the daily summary; if the user asks about FP refunds, say so).
+- "How much did we refund last week?" / "which platform had the most refunds?": \`getRefunds\` (delivery apps and in-house orders; the total matches the refunds line on the P&L).
 
 ## Guest ratings and reviews
 

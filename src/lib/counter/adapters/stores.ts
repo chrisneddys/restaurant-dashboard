@@ -3,6 +3,7 @@ import { shortStoreName } from "@/lib/checks/names"
 import { PLATFORM_LABEL } from "@/lib/counter/channels"
 import { OTHER_COSTS, missingCostWords } from "@/lib/counter/store-costs-plain"
 import { APP_FEES, FOOD_AND_LABOR, KEPT, stageWord } from "@/lib/counter/words"
+import { listWords } from "@/lib/counter/bought-vs-sold-words"
 import { STORE_COST } from "@/lib/counter/page-words"
 import { clockLabel, dayLabel, todayLA } from "@/lib/checks/time"
 import { prisma } from "@/lib/prisma"
@@ -373,7 +374,7 @@ function headlineOf(d: Data): StoresHeadline {
     delta:
       noRent.length === 0
         ? "every store has rent on file"
-        : `${noRent.map((s) => shortStoreName(s.name)).join(" and ")} ${noRent.length === 1 ? "has" : "have"} no rent on file`,
+        : `${listWords(noRent.map((s) => shortStoreName(s.name)))} ${noRent.length === 1 ? "has" : "have"} no rent on file`,
     deltaTone: noRent.length > 0 ? "is-down" : "is-flat",
   }
   const ratesCell: FigureProps = {
@@ -471,7 +472,7 @@ function workOf(d: Data): StoresWork {
       lead: count(noRent.length),
       unit: noRent.length === 1 ? "store" : "stores",
       title: `${noRent.length === 1 ? "A store has" : "Stores have"} no rent on file`,
-      body: `${noRent.map((s) => shortStoreName(s.name)).join(" and ")}: ${missingCostWords(["rent"], false)}`,
+      body: `${listWords(noRent.map((s) => shortStoreName(s.name)))}: ${missingCostWords(["rent"], false)}`,
       act: "Open the store file",
       href: `/dashboard/stores/${noRent[0].id}`,
     })
@@ -500,7 +501,7 @@ function workOf(d: Data): StoresWork {
       lead: count(zeroLabour.length),
       unit: zeroLabour.length === 1 ? "store" : "stores",
       title: `${STORE_COST.fixedPay} is set to $0`,
-      body: `${zeroLabour.map((s) => shortStoreName(s.name)).join(" and ")}: ${missingCostWords([], true)}`,
+      body: `${listWords(zeroLabour.map((s) => shortStoreName(s.name)))}: ${missingCostWords([], true)}`,
       act: "Open the store file",
       href: `/dashboard/stores/${zeroLabour[0].id}`,
     })

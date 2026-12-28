@@ -134,6 +134,24 @@ async function resolveIdentity(
   return `ip:${getClientIp(request)}`
 }
 
+/** What `PTTL` answers for a key that has no end time. */
+const NO_END = -1
+
+/**
+ * Add one to a count whose window ends by itself. The end is set in the same
+ * transaction as the first count, so a count is never left without one.
+ */
+async function countOnce(
+  redis: NonNullable<ReturnType<typeof getRedis>>,
+  redisKey: string,
+  windowMs: number,
+): Promise<number> {
+  const answer: unknown = await redis.multi().set(redisKey, 0, { nx: true, px: windowMs }).incr(redisKey).exec()
+  const count: unknown = Array.isArray(answer) ? answer[1] : undefined
+  if (typeof count !== "number" || !Number.isFinite(count)) throw new Error("Redis gave no count")
+  return count
+}
+
 async function redisRateLimit(
   key: string,
   config: RateLimitConfig
@@ -143,14 +161,15 @@ async function redisRateLimit(
 
   const redisKey = `rate:${key}`
   try {
-    const count = await redis.incr(redisKey)
-    if (count === 1) {
-      await redis.pexpire(redisKey, config.windowMs)
-    }
-
+    const count = await countOnce(redis, redisKey, config.windowMs)
     if (count <= config.limit) return null
 
-    const ttlMs = await redis.pttl(redisKey).catch(() => config.windowMs)
+    let ttlMs = await redis.pttl(redisKey).catch(() => config.windowMs)
+    if (ttlMs === NO_END) {
+      // Left by the older two-call count. Start its window now.
+      await redis.pexpire(redisKey, config.windowMs)
+      ttlMs = config.windowMs
+    }
     const retryAfter = Math.max(1, Math.ceil(ttlMs / 1000))
     const resetAt = Date.now() + Math.max(ttlMs, 0)
     return rateLimitResponse(config, retryAfter, resetAt)
@@ -218,7 +237,14 @@ export async function isOverLimitKey(key: string, config: RateLimitConfig): Prom
   if (redis) {
     try {
       const count = Number((await redis.get<number | string>(`rate:${key}`)) ?? 0)
-      return count >= config.limit
+      if (count < config.limit) return false
+      // A count with no end (left by the older two-call count) would refuse
+      // this key for good: nothing is charged past here, so nothing else heals it.
+      if ((await redis.pttl(`rate:${key}`)) === NO_END) {
+        await redis.del(`rate:${key}`)
+        return false
+      }
+      return true
     } catch (err) {
       console.error("[rate-limit] Redis peek failed; falling back to in-memory", err)
     }

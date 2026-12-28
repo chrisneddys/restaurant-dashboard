@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
 import { batchRecipeCosts } from "@/lib/recipe-cost"
 import { getItemEconomics, rollUpByRecipe } from "@/lib/counter/item-economics"
-import { loadAddOnUses } from "@/lib/counter/adapters/add-on-uses"
+import { loadSavedAddOnUses } from "@/lib/counter/adapters/add-on-uses"
 import { addOnsOf, isAddOn, REMOVAL_NAME, type AddOns } from "@/lib/counter/add-ons"
 import { count, money, pct, plural, unitCost } from "@/lib/counter/format"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
@@ -214,7 +214,7 @@ async function loadRecipes(input: RecipesInput): Promise<RecipeData> {
             AND "date" >= ${startDate} AND "date" <= ${endDate}
           GROUP BY 1`,
     // How often each add-on was rung — `add-ons.ts`, shared with the Menu board.
-    loadAddOnUses(storeIds, startDate, endDate),
+    loadSavedAddOnUses({ accountId, storeIds, startDate, endDate }),
   ])
 
   const addedRecently = recipes.filter((r) => r.createdAt >= d30).length

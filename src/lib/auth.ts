@@ -34,6 +34,9 @@ const readSessionUser = cache((id: string) =>
  */
 export const AUTH_THROTTLED = "auth_throttled"
 
+/** A cost-10 hash of a random string nobody has: gives every refusal the same work. */
+const NO_ACCOUNT_HASH = "$2b$10$RnJRJl99QL/T1094rZxe2ec1kqsqjaSHZsC0YpNsDTVuAi5ds5PfO"
+
 /** Longest email worth keying or storing (RFC 5321's 254-character path limit). */
 const MAX_EMAIL = 254
 
@@ -122,6 +125,7 @@ export const authOptions: NextAuthOptions = {
           // A removed person (Admin > People) fails exactly like a wrong
           // password: the form does not say which half was wrong.
           if (!user || user.removedAt) {
+            await bcrypt.compare(credentials.password, NO_ACCOUNT_HASH)
             await rateLimitKey(emailKey, RATE_LIMIT_TIERS.authEmail)
             await recordLoginEvent({ userId: user?.id, emailTried: email, kind: "SIGN_IN_FAILED", headers })
             return null

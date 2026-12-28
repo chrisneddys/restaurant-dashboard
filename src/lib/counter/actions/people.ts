@@ -6,6 +6,8 @@ import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import type { Prisma } from "@/generated/prisma/client"
 import { sendEmail } from "@/lib/checks/email"
+import { checkOwnPassword, OWN_PASSWORD_WAIT } from "@/lib/own-password"
+import { passwordChangeStamp } from "@/lib/password-change"
 import {
   firstName,
   inviteEmailContent,
@@ -29,11 +31,29 @@ import {
 
 export type PeopleResult =
   | { ok: true; message: string; link?: string }
-  | { ok: false; error: string }
+  /** `needsPassword`: ask for the caller's own password and send the same thing again with it. */
+  | { ok: false; error: string; needsPassword?: true }
 
 const ROLE = z.enum(["OWNER", "DEVELOPER"])
 
 class Refused extends Error {}
+class NeedsPassword extends Error {}
+
+const PASSWORD = z.string().max(200).optional()
+
+/**
+ * Handing out developer access takes the caller's own password again, so a
+ * session left open is not enough. Every path that makes, shows or sends a
+ * Developer link, or promotes someone, comes through here.
+ */
+async function confirmForDeveloper(me: Me, role: PersonRole, password: unknown): Promise<void> {
+  if (role !== "DEVELOPER") return
+  const typed = PASSWORD.safeParse(password)
+  if (!typed.success || !typed.data) throw new NeedsPassword("Type your own password to give developer access")
+  const check = await checkOwnPassword(me.userId, typed.data)
+  if (check === "wait") throw new Refused(OWN_PASSWORD_WAIT)
+  if (check === "wrong") throw new NeedsPassword("That password isn't right")
+}
 
 async function requireDeveloper(): Promise<{ userId: string; accountId: string; name: string }> {
   const session = await getSession()
@@ -60,6 +80,7 @@ async function guard(fn: () => Promise<PeopleResult>): Promise<PeopleResult> {
   try {
     return await fn()
   } catch (err) {
+    if (err instanceof NeedsPassword) return { ok: false, error: err.message, needsPassword: true }
     if (err instanceof Refused) return { ok: false, error: err.message }
     console.error("[people] action failed", err)
     return { ok: false, error: "That didn't save. Try again" }
@@ -73,6 +94,11 @@ function activeDevelopers(accountId: string): Promise<number> {
 /** Every live link for one email on this account, matched without regard to case. */
 function liveInvitesFor(accountId: string, email: string) {
   return { accountId, email: { equals: email, mode: "insensitive" as const }, usedAt: null, revokedAt: null }
+}
+
+/** Unused Developer links this person made. Owner links they made for staff stay good. */
+function developerInvitesBy(accountId: string, userId: string) {
+  return { accountId, createdByUserId: userId, role: "DEVELOPER" as const, usedAt: null, revokedAt: null }
 }
 
 /**
@@ -161,6 +187,8 @@ const InviteInput = z.object({
   role: ROLE,
   /** false: make the link and hand it back to copy, send nothing. */
   send: z.boolean().default(true),
+  /** The caller's own password, needed for a Developer. */
+  password: PASSWORD,
 })
 
 export async function invitePerson(raw: z.input<typeof InviteInput>): Promise<PeopleResult> {
@@ -178,6 +206,7 @@ export async function invitePerson(raw: z.input<typeof InviteInput>): Promise<Pe
     if (existing && existing.accountId !== me.accountId) return { ok: false, error: "That email already has an account somewhere else" }
     if (existing && existing.removedAt === null) return { ok: false, error: "That person already has access" }
 
+    await confirmForDeveloper(me, parsed.data.role, parsed.data.password)
     const r = await issue(me, { email, name, role: parsed.data.role }, parsed.data.send)
     const who = firstName(name, email)
     if (!parsed.data.send) return done(`Link made for ${who}. Copy it and text it`, r.link)
@@ -186,7 +215,7 @@ export async function invitePerson(raw: z.input<typeof InviteInput>): Promise<Pe
 }
 
 /** Re-send to someone who has not signed up: a new 7-day link, the old one off. */
-export async function sendFreshLink(input: { inviteId: string; send?: boolean }): Promise<PeopleResult> {
+export async function sendFreshLink(input: { inviteId: string; send?: boolean; password?: string }): Promise<PeopleResult> {
   return guard(async () => {
     const me = await requireDeveloper()
     const old = await prisma.invite.findFirst({
@@ -195,6 +224,7 @@ export async function sendFreshLink(input: { inviteId: string; send?: boolean })
     })
     if (!old || !old.email) return { ok: false, error: "That invite is gone. Invite them again" }
     if (old.usedAt) return { ok: false, error: "They already signed up" }
+    await confirmForDeveloper(me, old.role, input.password)
     const send = input.send ?? true
     const r = await issue(me, { email: old.email, name: old.name, role: old.role }, send)
     const who = firstName(old.name, old.email)
@@ -207,7 +237,7 @@ export async function sendFreshLink(input: { inviteId: string; send?: boolean })
 type FreshLinkOutcome = { inviteId: string; name: string; sent: boolean; link: string; reason?: string }
 type FreshLinksResult =
   | { ok: true; message: string; link?: string; results: FreshLinkOutcome[] }
-  | { ok: false; error: string }
+  | { ok: false; error: string; needsPassword?: true }
 
 const EMAIL_CONCURRENCY = 4
 
@@ -219,7 +249,7 @@ const EMAIL_CONCURRENCY = 4
  * revalidated once. Each person's outcome comes back, and a failed email is
  * reported the way the single version reports it, with the link to copy.
  */
-export async function sendFreshLinks(input: { inviteIds: string[] }): Promise<FreshLinksResult> {
+export async function sendFreshLinks(input: { inviteIds: string[]; password?: string }): Promise<FreshLinksResult> {
   try {
     const me = await requireDeveloper()
     const ids = [...new Set(input.inviteIds)].slice(0, 100)
@@ -235,6 +265,7 @@ export async function sendFreshLinks(input: { inviteIds: string[] }): Promise<Fr
     // One link per person: two old invites for the same email would otherwise switch each other off.
     const byEmail = new Map<string, (typeof found)[number] & { email: string }>()
     for (const f of found) if (!f.usedAt && f.email && !byEmail.has(f.email.toLowerCase())) byEmail.set(f.email.toLowerCase(), { ...f, email: f.email })
+    if ([...byEmail.values()].some((f) => f.role === "DEVELOPER")) await confirmForDeveloper(me, "DEVELOPER", input.password)
     const todo = [...byEmail.values()].map((f) => {
       const who: Who = { email: f.email, name: f.name, role: f.role }
       return { inviteId: f.id, who, ...inviteWrites(me, who) }
@@ -281,6 +312,7 @@ export async function sendFreshLinks(input: { inviteIds: string[] }): Promise<Fr
     const r = done(parts.join(". "), link)
     return r.ok ? { ...r, results } : r
   } catch (err) {
+    if (err instanceof NeedsPassword) return { ok: false, error: err.message, needsPassword: true }
     if (err instanceof Refused) return { ok: false, error: err.message }
     console.error("[people] action failed", err)
     return { ok: false, error: "That didn't save. Try again" }
@@ -318,32 +350,34 @@ export async function removeAccess(input: { userId: string }): Promise<PeopleRes
     await changeKeepingADeveloper(me.accountId, async (tx) => {
       await tx.user.update({ where: { id: target.id }, data: { removedAt: new Date() } })
       await tx.invite.updateMany({ where: liveInvitesFor(me.accountId, target.email), data: { revokedAt: new Date() } })
+      await tx.invite.updateMany({ where: developerInvitesBy(me.accountId, target.id), data: { revokedAt: new Date() } })
     })
     return done(`${firstName(target.name, target.email)}'s access removed. They're signed out`)
   })
 }
 
-/** Undo, and "Give access back" later: same password, same role. */
-export async function restoreAccess(input: { userId: string }): Promise<PeopleResult> {
+/** Undo, and "Give access back" later: same password, same role, signing in again. */
+export async function restoreAccess(input: { userId: string; password?: string }): Promise<PeopleResult> {
   return guard(async () => {
     const me = await requireDeveloper()
     const target = await prisma.user.findFirst({
       where: { id: input.userId, accountId: me.accountId },
-      select: { id: true, name: true, email: true, removedAt: true },
+      select: { id: true, name: true, email: true, role: true, removedAt: true },
     })
     if (!target) return { ok: false, error: "That person isn't on this account" }
     if (target.removedAt === null) return done(`${firstName(target.name, target.email)} already has access`)
+    await confirmForDeveloper(me, target.role, input.password)
     // Back with their old password; a link sent while they were out would
     // otherwise let someone else holding it reset that password.
     await prisma.$transaction([
-      prisma.user.update({ where: { id: target.id }, data: { removedAt: null } }),
+      prisma.user.update({ where: { id: target.id }, data: { removedAt: null, passwordChangedAt: passwordChangeStamp() } }),
       prisma.invite.updateMany({ where: liveInvitesFor(me.accountId, target.email), data: { revokedAt: new Date() } }),
     ])
     return done(`${firstName(target.name, target.email)} has access again`)
   })
 }
 
-export async function setPersonRole(input: { userId: string; role: PersonRole }): Promise<PeopleResult> {
+export async function setPersonRole(input: { userId: string; role: PersonRole; password?: string }): Promise<PeopleResult> {
   return guard(async () => {
     const me = await requireDeveloper()
     const to = ROLE.parse(input.role)
@@ -354,22 +388,29 @@ export async function setPersonRole(input: { userId: string; role: PersonRole })
     if (!target) return { ok: false, error: "That person isn't on this account" }
     const blocked = roleChangeBlocked({ actorId: me.userId, target, to, activeDevelopers: await activeDevelopers(me.accountId) })
     if (blocked) return { ok: false, error: blocked }
-    await changeKeepingADeveloper(me.accountId, (tx) => tx.user.update({ where: { id: target.id }, data: { role: to } }))
+    if (target.role !== to) await confirmForDeveloper(me, to, input.password)
+    await changeKeepingADeveloper(me.accountId, async (tx) => {
+      await tx.user.update({ where: { id: target.id }, data: { role: to } })
+      if (to !== "DEVELOPER") {
+        await tx.invite.updateMany({ where: developerInvitesBy(me.accountId, target.id), data: { revokedAt: new Date() } })
+      }
+    })
     return done(`${firstName(target.name, target.email)} is now ${to === "DEVELOPER" ? "a" : "an"} ${roleWords(to)}. It applies right away`)
   })
 }
 
 /** The live link for a waiting invite, to copy. Makes a new one if it ran out. */
-export async function copyInviteLink(input: { inviteId: string }): Promise<PeopleResult> {
+export async function copyInviteLink(input: { inviteId: string; password?: string }): Promise<PeopleResult> {
   return guard(async () => {
     const me = await requireDeveloper()
     const inv = await prisma.invite.findFirst({
       where: { id: input.inviteId, accountId: me.accountId, usedAt: null, revokedAt: null },
-      select: { token: true, expiresAt: true, email: true, name: true },
+      select: { token: true, expiresAt: true, email: true, name: true, role: true },
     })
     if (inv && inv.expiresAt.getTime() > Date.now()) {
+      await confirmForDeveloper(me, inv.role, input.password)
       return { ok: true, message: `Link for ${firstName(inv.name, inv.email ?? "them")} copied`, link: linkFor(inv.token) }
     }
-    return sendFreshLink({ inviteId: input.inviteId, send: false })
+    return sendFreshLink({ inviteId: input.inviteId, send: false, password: input.password })
   })
 }

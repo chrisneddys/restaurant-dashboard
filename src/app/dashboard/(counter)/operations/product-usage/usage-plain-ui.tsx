@@ -14,7 +14,6 @@ import { FoodRows, cellText, dollarsIn, type FoodRow } from "../../ingredients/f
 
 export function UsageHead({ h }: { h: UsageHeadline }) {
   const [recipes, bought, gap, waste] = h.cells
-  const matched = h.phoneCells[1]
   // The adapter's own tone: bad only when more was bought than the recipes used.
   const over = gap.deltaTone === "is-down"
   const value = String(gap.value)
@@ -42,11 +41,6 @@ export function UsageHead({ h }: { h: UsageHeadline }) {
           <BigNumber label={String(waste.label)} value={String(waste.value)} vs={{ change: "", tone: "flat", against: waste.delta ?? "" }} />
         </BigNumbers>
       </Card>
-      <Statuses>
-        <Status tone={matched.deltaTone === "is-down" ? "warn" : "good"}>
-          {matched.delta}
-        </Status>
-      </Statuses>
     </div>
   )
 }

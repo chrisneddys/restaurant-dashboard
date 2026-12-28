@@ -396,6 +396,28 @@ function Task({
     });
   };
 
+  // Copies of one bill: the server sets the other aside in the same save.
+  const otherCounted = item.corrected?.otherCounted === true;
+  const choose = (key: "use-this" | "not-this") => {
+    setError(null);
+    act(key, () => resolveInvoiceReview(item.key, key === "use-this" ? "APPROVED" : "REJECTED"), {
+      done: key === "use-this" ? "Counted" : otherCounted ? "Kept" : "Done",
+      onDone: () => {
+        leaving.keep(item.key);
+        onNote({
+          tone: "good",
+          text:
+            key === "use-this"
+              ? `This copy of ${label} is counted${otherCounted ? " and the other one is set aside" : ""}.`
+              : otherCounted
+                ? `The first copy of ${label} stays counted.`
+                : `Neither copy of ${label} is counted.`,
+        });
+      },
+      onFailed: () => setError("That didn't save. Try again, or open the invoice."),
+    });
+  };
+
   return (
     <NeedsYouItem
       bad={item.glyph === "miss"}
@@ -496,6 +518,34 @@ function Task({
             Open invoice
           </ButtonLink>
         </div>
+      ) : item.corrected ? (
+        <ButtonRow>
+          {item.corrected.canUse ? (
+            <Button
+              variant="primary"
+              state={stateOf("use-this")}
+              doneLabel={doneOf("use-this")}
+              disabled={saving}
+              onClick={() => choose("use-this")}
+            >
+              {otherCounted ? "Count the new one" : "Count this one"}
+            </Button>
+          ) : null}
+          <Button
+            state={stateOf("not-this")}
+            doneLabel={doneOf("not-this")}
+            disabled={saving}
+            onClick={() => choose("not-this")}
+          >
+            {otherCounted ? "Keep the first" : "Count neither"}
+          </Button>
+          <ButtonLink variant="quiet" href={surface(item.href)}>
+            {item.act}
+          </ButtonLink>
+          <ButtonLink variant="quiet" href={surface(item.corrected.otherHref)}>
+            Open the other
+          </ButtonLink>
+        </ButtonRow>
       ) : (
         <ButtonRow>
           <ButtonLink variant="primary" href={surface(item.href)}>

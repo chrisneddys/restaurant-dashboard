@@ -315,6 +315,15 @@ export type OtterSummaryRow = {
 const FP_PLATFORMS = { has: isFirstPartyPlatform }
 
 /**
+ * Refunds on a summary row, or on a sum of rows, signed as Otter sends them
+ * (negative): delivery-app refunds and adjustments plus in-house lost revenue.
+ * The statement and the chat's refund lookup both read this.
+ */
+export function refundsOf(r: { tpRefundsAdjustments?: number | null; fpLostRevenue?: number | null }): number {
+  return (r.tpRefundsAdjustments ?? 0) + (r.fpLostRevenue ?? 0)
+}
+
+/**
  * What one summary row contributes to the statement — the one place a
  * channel's "net sales" is defined.
  *
@@ -342,7 +351,7 @@ export function rowSales(r: Omit<OtterSummaryRow, "paymentMethod"> & { paymentMe
   const gross = (FP_PLATFORMS.has(r.platform) ? r.fpGrossSales : r.tpGrossSales) ?? 0
   const serviceCharges = (r.fpServiceCharges ?? 0) + (r.tpServiceCharges ?? 0)
   const discounts = (r.fpDiscounts ?? 0) + (r.tpDiscounts ?? 0)
-  const refunds = (r.tpRefundsAdjustments ?? 0) + (r.fpLostRevenue ?? 0)
+  const refunds = refundsOf(r)
   const tax = (r.fpTaxCollected ?? 0) + (r.tpTaxCollected ?? 0)
   return { gross, serviceCharges, discounts, refunds, net: gross + serviceCharges + discounts + refunds, tax }
 }

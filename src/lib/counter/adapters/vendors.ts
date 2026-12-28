@@ -10,7 +10,7 @@ import {
 import { tieOut } from "@/lib/invoice-charges"
 import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
 import { count, money, pct, plural } from "@/lib/counter/format"
-import { shortDay } from "@/lib/counter/when"
+import { cadenceText, shortDay } from "@/lib/counter/when"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import { shortLabels } from "@/lib/counter/short-labels"
@@ -289,9 +289,6 @@ const trendText = (t: number | null) =>
     : Math.abs(t) < FLAT_PCT
       ? "flat"
       : `${t > 0 ? "▲" : "▼"} ${Math.abs(t).toFixed(0)}%`
-
-const cadenceText = (days: number | null) =>
-  days === null ? "one delivery" : days < 1.5 ? "daily" : `every ${days.toFixed(1)} days`
 
 /* -- sections --------------------------------------------------------- */
 

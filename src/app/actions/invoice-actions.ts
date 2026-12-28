@@ -9,11 +9,15 @@ import { prisma } from "@/lib/prisma"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { bustTags, cached, stableKey } from "@/lib/cache/cached"
+import { matchNewLineItems } from "@/lib/ingredient-matching"
 import { recostInvoiceItems } from "@/lib/withdraw-auto-link"
 import { approvedBillDate } from "@/lib/invoice-approve-date"
 import type { InvoiceKpis } from "@/types/invoice"
 import { logger } from "@/lib/logger"
 import { tieOut } from "@/lib/invoice-charges"
+import type { ReviewReason } from "@/lib/invoice-sanity"
+import { asksWhichCopy, copiesOf, storedReasons } from "@/lib/bill-copies"
+import { correctedOriginal, invoiceIdentityKey, loadBillsByNumber } from "@/lib/invoice-identity"
 import { refreshBriefsAfterSync } from "@/lib/chat/brief/after-sync"
 
 function isoToStartOfDay(iso: string): Date {
@@ -248,6 +252,14 @@ export async function setInvoiceIsReturn(
  * "REJECTED" }` (2026-12-23), and `src/lib/counter/purchases.ts` leaves them
  * out of what was bought. A rejected copy is usually a duplicate, so counting
  * it reported the same delivery twice. A new spend query needs the same filter.
+ *
+ * ## Copies of one bill (#555)
+ *
+ * A corrected copy and the bill it corrects are linked (`bill-copies.ts`).
+ * Counting one of a group sets the counted one aside in the same save, so two
+ * are never both counted. Setting aside a copy that already is means "not this
+ * one", and it stops asking; with none of them counted it means "count
+ * neither".
  */
 export async function setInvoiceReviewDecision(
   invoiceId: string,
@@ -260,14 +272,48 @@ export async function setInvoiceReviewDecision(
 
   const invoice = await prisma.invoice.findFirst({
     where: { id: invoiceId, accountId },
-    select: { id: true, status: true, storeId: true, invoiceDate: true, emailReceivedAt: true },
+    select: {
+      id: true,
+      status: true,
+      storeId: true,
+      invoiceDate: true,
+      emailReceivedAt: true,
+      reviewReasons: true,
+      invoiceNumber: true,
+      vendorName: true,
+      totalAmount: true,
+      isReturn: true,
+      lineItems: { select: { extendedPrice: true } },
+    },
   })
   if (!invoice) return { ok: false, reason: "not-found" }
+  // A bill set aside may be one of several copies: only one of them counts.
+  const copies = invoice.status === "REJECTED" ? await otherCopies(accountId, invoice) : []
+  const counted = copies.filter((c) => c.status !== "REJECTED")
+  if (invoice.status === "REJECTED" && decision === "REJECTED") {
+    // With another copy counted this answers for this one. With none, it says count neither.
+    const own = { id: invoice.id, reasons: storedReasons(invoice.reviewReasons) }
+    const answered = (counted.length > 0 ? [own] : [own, ...copies]).filter((c) => c.reasons.some(asksWhichCopy))
+    if (answered.length > 0) {
+      await prisma.$transaction(
+        answered.map((c) =>
+          prisma.invoice.update({
+            where: { id: c.id },
+            data: { reviewReasons: c.reasons.map((r) => (asksWhichCopy(r) ? { ...r, settled: true } : r)) as unknown as Prisma.InputJsonValue },
+          }),
+        ),
+      )
+      await bustTags(["invoices", `account:${accountId}`])
+    }
+    return { ok: true, status: invoice.status }
+  }
   if (invoice.status === decision) return { ok: true, status: invoice.status }
   // Approving counts the bill, and a bill with no store counts nowhere.
   if (decision === "APPROVED" && invoice.storeId === null) return { ok: false, reason: "no-store" }
+  // Moved out of junk, a message comes in again as a new one and is counted then.
+  if (invoice.status === "REJECTED" && (await junkAlreadyCounted(accountId, invoice))) return { ok: false, reason: "already-counted" }
 
-  const updated = await prisma.invoice.update({
+  const save = prisma.invoice.update({
     where: { id: invoice.id },
     data: {
       status: decision,
@@ -275,12 +321,71 @@ export async function setInvoiceReviewDecision(
     },
     select: { status: true },
   })
+  let updated: { status: string }
+  if (counted.length > 0) {
+    const replaced: ReviewReason = {
+      kind: "replaced_bill",
+      message: "Another copy of this bill is counted instead.",
+      otherBillId: invoice.id,
+    }
+    ;[updated] = await prisma.$transaction([
+      save,
+      ...counted.map((c) =>
+        prisma.invoice.update({
+          where: { id: c.id },
+          data: {
+            status: "REJECTED",
+            reviewReasons: [replaced, ...c.reasons.filter((r) => r.otherBillId !== invoice.id)] as unknown as Prisma.InputJsonValue,
+          },
+        }),
+      ),
+    ])
+  } else {
+    updated = await save
+  }
+  if (invoice.status === "REJECTED") {
+    // A bill set aside by the sync was never matched to ingredients, so it is
+    // matched now, before the other copy's prices are taken away. A failure is
+    // retried by the next sync.
+    try {
+      await matchNewLineItems(accountId, [invoice.id])
+    } catch (err) {
+      logger.error("[invoice-review] matching a bill's lines failed", err)
+    }
+  }
+  for (const c of counted) await recostInvoiceItems(accountId, c.id)
   await recostInvoiceItems(accountId, invoice.id)
 
   await bustTags(["invoices", `account:${accountId}`])
   // The chat answers "latest invoice" from its brief: rebuild it now.
   refreshBriefsAfterSync({ accountId })
   return { ok: true, status: updated.status }
+}
+
+/** The other copies of a bill, by the links between them. */
+async function otherCopies(accountId: string, invoice: { id: string; invoiceNumber: string | null; reviewReasons: unknown }) {
+  const own = storedReasons(invoice.reviewReasons)
+  const named = own.flatMap((r) => (r.otherBillId ? [r.otherBillId] : []))
+  const number = invoice.invoiceNumber?.trim() ? [{ invoiceNumber: invoice.invoiceNumber }] : []
+  if (named.length === 0 && number.length === 0) return []
+  const rows = await prisma.invoice.findMany({
+    where: { accountId, id: { not: invoice.id }, OR: [{ id: { in: named } }, ...number] },
+    select: { id: true, status: true, reviewReasons: true },
+  })
+  const all = rows.map((r) => ({ id: r.id, status: r.status as string, reasons: storedReasons(r.reviewReasons) }))
+  return copiesOf(invoice.id, [{ id: invoice.id, status: "REJECTED", reasons: own }, ...all])
+}
+
+/** Whether a bill set aside as junk is counted already, from the same bill sent another way. */
+async function junkAlreadyCounted(
+  accountId: string,
+  invoice: Parameters<typeof correctedOriginal>[0] & { id: string; reviewReasons: unknown },
+): Promise<boolean> {
+  if (!storedReasons(invoice.reviewReasons).some((r) => r.kind === "junk_mail")) return false
+  const key = invoiceIdentityKey({ ...invoice, invoiceDate: null })
+  if (!key) return false
+  const bills = (await loadBillsByNumber(accountId, [invoice.invoiceNumber])).filter((b) => b.id !== invoice.id)
+  return bills.some((b) => invoiceIdentityKey({ ...b, invoiceDate: null }) === key) || correctedOriginal(invoice, bills) !== null
 }
 
 /** Reasons that naming the store answers. An owner who names one for a new sender's bill vouches for the sender. */

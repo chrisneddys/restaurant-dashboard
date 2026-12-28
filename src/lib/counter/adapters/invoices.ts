@@ -1,3 +1,4 @@
+import { asksWhichCopy, copiesOf } from "@/lib/bill-copies"
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
 import { isFeeRow, tieOut, type TieOut } from "@/lib/invoice-charges"
@@ -246,6 +247,12 @@ export interface DeskItem {
   confirmStore: { storeId: string; storeName: string } | null
   /** No store matched the bill: the owner picks one here before anything else. */
   pickStore: boolean
+  /**
+   * One of two copies of a bill (#555): the other copy's
+   * page, whether that one is counted, and whether this one adds up well enough
+   * to be counted.
+   */
+  corrected: { otherHref: string; otherCounted: boolean; canUse: boolean } | null
 }
 
 export interface InvoiceDesk {
@@ -359,6 +366,8 @@ interface ReviewReason {
   message: string
   /** Which extracted lines tripped the rule. Empty when the rule names none. */
   lines: number[]
+  otherBillId?: string
+  settled?: boolean
 }
 
 interface InvoiceData {
@@ -397,6 +406,8 @@ function reasonsOf(raw: unknown): ReviewReason[] {
         kind: "kind" in r && typeof r.kind === "string" ? r.kind : "review",
         message: r.message,
         lines: Array.isArray(raw) ? raw.filter((n): n is number => typeof n === "number") : [],
+        ...("otherBillId" in r && typeof r.otherBillId === "string" ? { otherBillId: r.otherBillId } : {}),
+        ...("settled" in r && r.settled === true ? { settled: true } : {}),
       })
     }
   }
@@ -1101,6 +1112,7 @@ function deskOf(d: InvoiceData): InvoiceDesk {
         act: "Open and fix",
         confirmStore: null,
         pickStore: i.storeId === null,
+        corrected: null,
       },
     })
   }
@@ -1142,6 +1154,43 @@ function deskOf(d: InvoiceData): InvoiceDesk {
         act: "Check it",
         confirmStore: store && i.storeId ? { storeId: i.storeId, storeName: store } : null,
         pickStore: i.storeId === null,
+        corrected: null,
+      },
+    })
+  }
+
+  // Which copy of a bill counts is the owner's to say. Asked for each new copy
+  // while another is counted, and once per bill when none of them is.
+  const linked = d.all.map((i) => ({ id: i.id, reasons: i.reviewReasons, invoice: i }))
+  const isCorrection = (i: LoadedInvoice) => i.reviewReasons.some((r) => r.kind === "corrected_bill")
+  const waiting = d.all.filter((i) => i.status === "REJECTED" && i.reviewReasons.some(asksWhichCopy))
+  const asked = new Set<string>()
+  for (const i of [...waiting.filter(isCorrection), ...waiting.filter((x) => !isCorrection(x))]) {
+    const copies = copiesOf(i.id, linked).map((c) => c.invoice)
+    const counted = copies.find((c) => c.status !== "REJECTED")
+    const other = counted ?? copies[0]
+    if (!other || (counted ? !isCorrection(i) : asked.has(i.id))) continue
+    for (const c of copies) asked.add(c.id)
+    const says = (x: LoadedInvoice) => money(x.totalAmount, { cents: true })
+    ranked.push({
+      weight: counted ? Math.abs(i.totalAmount - counted.totalAmount) : Math.abs(i.totalAmount),
+      item: {
+        key: i.id,
+        href: `/dashboard/invoices/${i.id}`,
+        glyph: "open",
+        vendor: i.vendor,
+        number: i.number,
+        where: where(i),
+        reason: counted ? "A corrected copy of this bill came. The total changed." : "Two copies of this bill are here and neither is counted.",
+        detail: counted
+          ? `The copy we count says ${says(counted)}. This one says ${says(i)} and is not counted.`
+          : `This one says ${says(i)}. The other says ${says(other)}.`,
+        total: money(i.totalAmount, { cents: true }),
+        gap: null,
+        act: "Open this one",
+        confirmStore: null,
+        pickStore: false,
+        corrected: { otherHref: `/dashboard/invoices/${other.id}`, otherCounted: !!counted, canUse: reconciles(i) },
       },
     })
   }
@@ -1228,7 +1277,7 @@ function weekOf(d: InvoiceData): InvoiceWeek {
   const isChecked = (i: LoadedInvoice) =>
     (i.status === "MATCHED" || i.status === "APPROVED") && !needIds.has(i.id) && !openGap(i)
   const checked = live.filter(isChecked)
-  const needsThisWeek = live.filter((i) => needIds.has(i.id)).length
+  const needsThisWeek = inWeek.filter((i) => needIds.has(i.id)).length
   const needsEarlier = desk.items.length - needsThisWeek
   const needTotal = d.all.filter((i) => needIds.has(i.id)).reduce((t, i) => t + i.totalAmount, 0)
 

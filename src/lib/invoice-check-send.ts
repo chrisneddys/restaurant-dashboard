@@ -21,6 +21,7 @@ export async function emailInvoicesToCheck(accountId: string, ids: string[]): Pr
         // Set aside, not held: the first bill from a sender we don't know. If
         // it is a real new supplier, nobody would ever hear of it (#450).
         { status: "REJECTED", reviewReasons: { array_contains: [{ kind: "not_a_supplier" }] } },
+        { status: "REJECTED", reviewReasons: { array_contains: [{ kind: "junk_mail" }] } },
       ],
     },
     select: {

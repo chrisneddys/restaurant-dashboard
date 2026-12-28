@@ -21,7 +21,7 @@ const graph = vi.hoisted(() => ({
   countEmailPdfAttachments: vi.fn(),
 }))
 const extract = vi.hoisted(() => vi.fn())
-const identities = vi.hoisted(() => ({ seen: new Set<string>() }))
+const identities = vi.hoisted(() => ({ seen: new Set<string>(), bills: [] as unknown[] }))
 const matchNew = vi.hoisted(() => vi.fn())
 const session = vi.hoisted(() => vi.fn())
 const mailbox = vi.hoisted(() => vi.fn())
@@ -41,7 +41,9 @@ vi.mock("@/lib/rate-limit", () => ({
   RATE_LIMIT_TIERS: { strict: {} },
 }))
 vi.mock("@/lib/invoice-pack-prior-load", () => ({ loadPackShapePriors: vi.fn(async () => new Map()) }))
-vi.mock("@/lib/invoice-identity", () => ({
+vi.mock("@/lib/invoice-identity", async (original) => ({
+  correctedOriginal: (await original<typeof import("@/lib/invoice-identity")>()).correctedOriginal,
+  loadBillsByNumber: vi.fn(async () => [...identities.bills]),
   invoiceIdentityKey: (inv: { invoiceNumber: string }) => inv.invoiceNumber || null,
   anyVendorIdentityKey: (inv: { invoiceNumber: string }) => (inv.invoiceNumber ? `any:${inv.invoiceNumber}` : null),
   loadInvoiceIdentities: vi.fn(async () => new Set(identities.seen)),
@@ -83,6 +85,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   cron.isCron = false
   identities.seen = new Set()
+  identities.bills = []
   mailbox.mockResolvedValue({ ok: true, accountId: "acct_mail", userId: "u_owner" })
   session.mockResolvedValue({ user: { id: "u_owner", role: "OWNER", accountId: "acct_mail" } })
   db.jobRun.findFirst.mockResolvedValue({ startedAt: new Date(), metadata: {} })
@@ -385,5 +388,53 @@ describe("POST /api/invoices/sync — every PDF gets an outcome", () => {
     graph.fetchInvoiceEmails.mockResolvedValue([msg("m1")])
     await post()
     expect(graph.getEmailAttachments).not.toHaveBeenCalled()
+  })
+})
+
+describe("POST /api/invoices/sync — corrected copies (#555)", () => {
+  const STORE = { id: "s1", name: "Van Nuys", address: "1 Main St", isActive: true }
+  const first = {
+    id: "inv_first", vendorName: "Sysco", invoiceNumber: "A-77", totalAmount: 25, isReturn: false,
+    storeId: null as string | null, invoiceDate: new Date(`${now.slice(0, 10)}T00:00:00Z`), lineItems: [{ extendedPrice: 20 }],
+  }
+
+  it("sets the second copy aside with its lines, naming the first, and never matches it", async () => {
+    db.store.findMany.mockResolvedValue([STORE])
+    identities.bills = [{ ...first, storeId: "s1" }]
+    graph.fetchInvoiceEmails.mockResolvedValue([msg("m1")])
+    graph.getEmailAttachments.mockResolvedValue([pdf("a.pdf")])
+    extract.mockResolvedValue({ extraction: bill("A-77"), model: "gpt" })
+    await post()
+    const row = db.invoice.create.mock.calls[0][0].data
+    expect(row.storeId).toBe("s1")
+    expect(row.status).toBe("REJECTED")
+    expect(row.reviewReasons[0]).toMatchObject({ kind: "corrected_bill", otherBillId: "inv_first" })
+    expect(row.lineItems.create).toHaveLength(1)
+    expect(matchNew).not.toHaveBeenCalled()
+  })
+
+  it("leaves a bill alone when the date is only the email's", async () => {
+    db.store.findMany.mockResolvedValue([STORE])
+    identities.bills = [{ ...first, storeId: "s1" }]
+    graph.fetchInvoiceEmails.mockResolvedValue([msg("m1")])
+    graph.getEmailAttachments.mockResolvedValue([pdf("a.pdf")])
+    extract.mockResolvedValue({ extraction: { ...bill("A-77"), invoiceDate: null }, model: "gpt" })
+    await post()
+    expect(db.invoice.create.mock.calls[0][0].data.reviewReasons ?? []).not.toContainEqual(expect.objectContaining({ kind: "corrected_bill" }))
+  })
+})
+
+describe("POST /api/invoices/sync — junk mail", () => {
+  it("stores it set aside with its lines and matches nothing from it", async () => {
+    graph.fetchInvoiceEmails.mockResolvedValue([{ ...msg("m1"), isJunk: true, from: { emailAddress: { name: "X", address: "Bills@Vendor.example" } } }])
+    graph.getEmailAttachments.mockResolvedValue([pdf("a.pdf")])
+    extract.mockResolvedValue({ extraction: bill("A-1"), model: "gpt" })
+    await post()
+    const row = db.invoice.create.mock.calls[0][0].data
+    expect(row.status).toBe("REJECTED")
+    expect(row.reviewReasons[0].kind).toBe("junk_mail")
+    expect(row.lineItems.create).toHaveLength(1)
+    expect(matchNew).not.toHaveBeenCalled()
+    expect(JSON.stringify(row.rawExtractionJson)).toContain("bills@vendor.example")
   })
 })

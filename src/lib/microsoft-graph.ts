@@ -1,4 +1,5 @@
 import { fetchWithTimeout } from "@/lib/fetch-with-timeout"
+import { logger } from "@/lib/logger"
 
 const GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 
@@ -77,6 +78,9 @@ interface GraphMessage {
   receivedDateTime: string
   from: { emailAddress: { name: string; address: string } } | null
   hasAttachments: boolean
+  parentFolderId?: string | null
+  /** Set by `fetchInvoiceEmails`: it was in the junk folder. */
+  isJunk?: boolean
 }
 
 export interface GraphAttachment {
@@ -89,6 +93,25 @@ export interface GraphAttachment {
 
 // --- Email fetching ---
 
+/**
+ * The id of one of the mailbox's own folders ("junkemail", "deleteditems").
+ * Null when it cannot be read: that is logged, and the mail is then read as if
+ * it were in the inbox, because stopping every bill would be worse.
+ */
+async function folderId(name: "junkemail" | "deleteditems", token: string, userId: string): Promise<string | null> {
+  try {
+    const res = await graphGet(`${GRAPH_BASE}/users/${encodeURIComponent(userId)}/mailFolders/${name}?$select=id`, token)
+    if (!res.ok) throw new Error(`Graph mail folder error (${res.status})`)
+    const data = (await res.json()) as { id?: unknown }
+    if (typeof data.id !== "string") throw new Error("Graph gave no folder id")
+    return data.id
+  } catch (err) {
+    logger.error("[invoice-sync] could not look up a mail folder", err)
+    return null
+  }
+}
+
+/** Emails with an attachment, deleted ones left out and junk ones marked. */
 export async function fetchInvoiceEmails(sinceDate: Date): Promise<GraphMessage[]> {
   const token = await getGraphAccessToken()
   const userId = getMailUserId()
@@ -101,7 +124,7 @@ export async function fetchInvoiceEmails(sinceDate: Date): Promise<GraphMessage[
     `${GRAPH_BASE}/users/${encodeURIComponent(userId)}/messages` +
     `?$filter=${encodeURIComponent(`receivedDateTime ge ${since}`)}` +
     `&$orderby=receivedDateTime desc` +
-    `&$select=id,subject,receivedDateTime,from,hasAttachments` +
+    `&$select=id,subject,receivedDateTime,from,hasAttachments,parentFolderId` +
     `&$top=50`
 
   while (url) {
@@ -119,7 +142,15 @@ export async function fetchInvoiceEmails(sinceDate: Date): Promise<GraphMessage[
     url = data["@odata.nextLink"] ?? null
   }
 
-  return messages.filter((m) => m.hasAttachments)
+  const withFiles = messages.filter((m) => m.hasAttachments)
+  if (withFiles.length === 0) return []
+  const [junk, deleted] = await Promise.all([
+    folderId("junkemail", token, userId),
+    folderId("deleteditems", token, userId),
+  ])
+  return withFiles
+    .filter((m) => deleted === null || m.parentFolderId !== deleted)
+    .map((m) => (junk !== null && m.parentFolderId === junk ? { ...m, isJunk: true } : m))
 }
 
 // --- Attachment fetching ---

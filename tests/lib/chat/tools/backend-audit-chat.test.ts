@@ -150,6 +150,25 @@ describe("getRefunds sorts by size", () => {
     )
     expect(rows.map((r) => r.platform)).toEqual(["doordash", "grubhub", "ubereats"])
   })
+
+  it("adds up to the P&L's refunds for the same rows, in-house ones included (#562)", async () => {
+    const day = [
+      { platform: "doordash", tpRefundsAdjustments: -340, fpLostRevenue: null },
+      { platform: "css-pos", tpRefundsAdjustments: null, fpLostRevenue: -25.5 },
+      { platform: "bnm-web", tpRefundsAdjustments: -1, fpLostRevenue: -4 },
+    ]
+    const blank = {
+      fpGrossSales: null, tpGrossSales: null, fpTaxCollected: null, tpTaxCollected: null,
+      fpDiscounts: null, tpDiscounts: null, fpServiceCharges: null, tpServiceCharges: null,
+    }
+    const statement = day.reduce((t, r) => t + rowSales({ ...blank, ...r } as unknown as Parameters<typeof rowSales>[0]).refunds, 0)
+    const groupBy = vi.fn(async () => day.map(({ platform, ...sum }) => ({ platform, date: new Date("2026-12-01"), _sum: sum })))
+    for (const by of ["platform", "day"] as const) {
+      const rows = await getRefunds.execute({ dateRange, groupBy: by }, ctxWith({ otterDailySummary: { groupBy } }))
+      expect(rows.reduce((t, r) => t + r.refunds, 0)).toBeCloseTo(statement, 6)
+    }
+    expect((groupBy.mock.calls as unknown as [{ _sum: object }][])[0][0]._sum).toEqual({ tpRefundsAdjustments: true, fpLostRevenue: true })
+  })
 })
 
 describe("store-scoped questions get only that store's rows", () => {

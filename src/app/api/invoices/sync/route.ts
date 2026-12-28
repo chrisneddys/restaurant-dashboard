@@ -22,7 +22,7 @@ import { putInvoicePdf, type InvoicePdfUpload } from "@/lib/blob"
 import { sendGraphMail } from "@/lib/graph-mail"
 import { buildPriceAlertEmail, type PriceHike } from "@/lib/price-alert-email"
 import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
-import { anyVendorIdentityKey, invoiceIdentityKey, loadInvoiceIdentities } from "@/lib/invoice-identity"
+import { anyVendorIdentityKey, correctedOriginal, invoiceIdentityKey, loadBillsByNumber, loadInvoiceIdentities } from "@/lib/invoice-identity"
 import { matchNewLineItems } from "@/lib/ingredient-matching"
 import { autoResolveUnmatchedLines } from "@/lib/ingredient-auto-match"
 import { runMatcherAgent } from "@/lib/matcher-run"
@@ -737,6 +737,7 @@ async function runSync(
     extraction: ExtractionPayload
     extractionModel: string
     rawJson: string
+    isJunk: boolean
     pdfUpload: InvoicePdfUpload | null
   }
 
@@ -886,7 +887,10 @@ async function runSync(
         attachmentName: pdf.name,
         extraction,
         extractionModel: model,
-        rawJson: JSON.stringify(extraction),
+        // The sender rides along so a vendor's usual address can be known
+        // before anything is decided on it.
+        rawJson: JSON.stringify({ ...extraction, emailFrom: msg.from?.emailAddress?.address?.trim().toLowerCase() ?? null }),
+        isJunk: msg.isJunk === true,
         pdfUpload,
       } satisfies ExtractedInvoice
     } catch (err) {
@@ -1161,7 +1165,7 @@ async function runSync(
       if (verdict.status === "MATCHED") verdict.status = "REVIEW"
     }
     const status: "MATCHED" | "REVIEW" | "PENDING" | "REJECTED" =
-      notAnInvoice || notASupplier ? "REJECTED" : verdict.status
+      notAnInvoice || notASupplier || inv.isJunk ? "REJECTED" : verdict.status
 
     // Persist WHY it needs review — the detail page renders these so the
     // owner isn't left staring at a bare badge.
@@ -1173,6 +1177,14 @@ async function runSync(
               ? "A statement or payment receipt, not a bill: its lines are invoice numbers, not goods. Set aside so that spend is not counted twice."
               : "No invoice number, lines or total on this PDF — it is a letter or notice, not a bill. Set aside.",
           },
+        ]
+      : inv.isJunk
+      ? [
+          {
+            kind: "junk_mail",
+            message: "This came from the junk mail folder. Set aside, and nothing from it is counted, until you approve it.",
+          },
+          ...verdict.reviewReasons,
         ]
       : notASupplier
       ? [
@@ -1238,10 +1250,11 @@ async function runSync(
   // Since 2026-11-20 the copy is stored set aside (REJECTED, no lines, a
   // "duplicate_bill" reason) instead of not at all: with no row for that PDF
   // it was downloaded and re-read on every run while it stayed in view.
-  const seenIdentities = await loadInvoiceIdentities(
-    accountId,
-    invoicesToCreate.map((inv) => inv.invoiceNumber)
-  )
+  const numbers = invoicesToCreate.map((inv) => inv.invoiceNumber)
+  const [seenIdentities, storedBills] = await Promise.all([
+    loadInvoiceIdentities(accountId, numbers),
+    loadBillsByNumber(accountId, numbers),
+  ])
   for (let i = 0; i < invoicesToCreate.length; i++) {
     const inv = invoicesToCreate[i]
     const identity = invoiceIdentityKey(
@@ -1268,6 +1281,23 @@ async function runSync(
       ]
       // The original carries the lines; a copy's would only be counted again.
       inv.lineItems = []
+    }
+    // The same bill sent again with another total (#555). Set aside with its
+    // lines, so the owner can count it instead of the first one; until then
+    // only the first is spend.
+    const original =
+      duplicate || inv.status === "REJECTED" || inv.dateFromEmail ? null : correctedOriginal(inv, storedBills)
+    if (original) {
+      logger.warn(`[invoice-sync] setting aside a corrected copy of ${inv.vendorName} #${inv.invoiceNumber}`)
+      inv.status = "REJECTED"
+      inv.reviewReasons = [
+        {
+          kind: "corrected_bill",
+          message: "A corrected copy of a bill already stored: the total changed. Only the first copy is counted until you pick this one.",
+          otherBillId: original.id,
+        },
+        ...inv.reviewReasons,
+      ]
     }
     try {
       const created = await prisma.invoice.create({
@@ -1337,11 +1367,15 @@ async function runSync(
         // lines must not reach ingredient matching, costs or price alerts.
         if (inv.status !== "REJECTED") createdInvoiceIds.push(created.id)
         // The owner is told about a first bill from a new sender all the same.
-        else if (inv.reviewReasons.some((r) => r.kind === "not_a_supplier")) heldIds.push(created.id)
-        if (identity) seenIdentities.add(identity)
-        if (anyVendor) seenIdentities.add(anyVendor)
-        const dateless = invoiceIdentityKey({ ...inv, invoiceDate: null })
-        if (dateless) seenIdentities.add(dateless)
+        else if (inv.reviewReasons.some((r) => r.kind === "not_a_supplier" || r.kind === "junk_mail")) heldIds.push(created.id)
+        // Junk is no original for a real bill to be a copy of.
+        if (!inv.reviewReasons.some((r) => r.kind === "junk_mail")) {
+          if (identity) seenIdentities.add(identity)
+          if (anyVendor) seenIdentities.add(anyVendor)
+          const dateless = invoiceIdentityKey({ ...inv, invoiceDate: null })
+          if (dateless) seenIdentities.add(dateless)
+        }
+        if (inv.status !== "REJECTED") storedBills.push({ ...inv, id: created.id })
         counts.created++
       }
     } catch (err) {

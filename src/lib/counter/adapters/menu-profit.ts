@@ -249,11 +249,13 @@ function matrixOf(data: MenuEngineeringData, days: number): MatrixSection {
       key: `${r.itemName}::${r.category}`,
       label: r.itemName,
       units: r.soldQty,
-      margin: r.marginPct as number,
+      // Dollars kept per item: the figure the groups are split on, so a dot
+      // sits on the same side of the line as its group's name.
+      margin: r.unitMargin,
       quadrant: r.quadrant,
       detail: [
         `${count(r.soldQty)} sold`,
-        `${pct(r.marginPct as number, { scaled: true })} kept`,
+        `${money(r.unitMargin, { cents: true })} kept on each (${pct(r.marginPct as number, { scaled: true })})`,
         `${money(r.totalContribution)} kept in all`,
         MENU_GROUP[r.quadrant],
       ],
@@ -268,7 +270,7 @@ function matrixOf(data: MenuEngineeringData, days: number): MatrixSection {
     meta: `${count(points.length)} dishes`,
     note:
       `The lines are the middle of your menu: ${count(Math.round(data.medianVelocity))} sold and ` +
-      `${pct(data.medianUnitMargin, { scaled: true })} kept. A dish above or below them lands in one of the four groups.`,
+      `${money(data.medianUnitMargin, { cents: true })} kept on each. A dish above or below them lands in one of the four groups.`,
   }
 }
 
@@ -321,9 +323,10 @@ function opportunitiesOf(data: MenuEngineeringData): OpportunitySection {
     return rows.reduce((a, b) => (by(b) > by(a) ? b : a))
   }
 
+  // Judged and shown in dollars kept on each, the figure the groups are split on.
   const worstDog = best("DOG", (r) => r.soldQty)
-  const bestPuzzle = best("PUZZLE", (r) => r.marginPct ?? 0)
-  const thinPlowhorse = best("PLOWHORSE", (r) => -(r.marginPct ?? 100))
+  const bestPuzzle = best("PUZZLE", (r) => r.unitMargin)
+  const thinPlowhorse = best("PLOWHORSE", (r) => -r.unitMargin)
 
   const items: QueueItem[] = []
   const phoneRows: MListRow[] = []
@@ -332,7 +335,7 @@ function opportunitiesOf(data: MenuEngineeringData): OpportunitySection {
     items.push({
       key: `dog-${worstDog.itemName}`,
       tone: "bad",
-      lead: pct(worstDog.marginPct as number, { scaled: true }),
+      lead: money(worstDog.unitMargin, { cents: true }),
       title: `${worstDog.itemName} sells little and keeps little`,
       body:
         `${count(worstDog.soldQty)} sold, and it kept ${money(worstDog.totalContribution)} in all. ` +
@@ -344,7 +347,7 @@ function opportunitiesOf(data: MenuEngineeringData): OpportunitySection {
       key: `dog-${worstDog.itemName}`,
       title: worstDog.itemName,
       detail: `${count(worstDog.soldQty)} sold · keeps little`,
-      value: pct(worstDog.marginPct as number, { scaled: true }),
+      value: money(worstDog.unitMargin, { cents: true }),
       noteTone: "down",
     })
   }
@@ -353,7 +356,7 @@ function opportunitiesOf(data: MenuEngineeringData): OpportunitySection {
     items.push({
       key: `puzzle-${bestPuzzle.itemName}`,
       tone: "good",
-      lead: pct(bestPuzzle.marginPct as number, { scaled: true }),
+      lead: money(bestPuzzle.unitMargin, { cents: true }),
       title: `${bestPuzzle.itemName} keeps a lot, but few people order it`,
       body:
         `${count(bestPuzzle.soldQty)} sold. Try a better spot on the menu before you change the recipe.`,
@@ -364,7 +367,7 @@ function opportunitiesOf(data: MenuEngineeringData): OpportunitySection {
       key: `puzzle-${bestPuzzle.itemName}`,
       title: bestPuzzle.itemName,
       detail: `${count(bestPuzzle.soldQty)} sold · keeps a lot`,
-      value: pct(bestPuzzle.marginPct as number, { scaled: true }),
+      value: money(bestPuzzle.unitMargin, { cents: true }),
       noteTone: "up",
     })
   }
@@ -377,7 +380,7 @@ function opportunitiesOf(data: MenuEngineeringData): OpportunitySection {
       title: `${thinPlowhorse.itemName} sells a lot but keeps the least`,
       body:
         `${count(thinPlowhorse.soldQty)} sold, and you keep ` +
-        `${pct(thinPlowhorse.marginPct as number, { scaled: true })}. A small price rise here is worth more than anywhere else on the menu.`,
+        `${money(thinPlowhorse.unitMargin, { cents: true })} on each. A small price rise here is worth more than anywhere else on the menu.`,
       act: "See the recipe",
       href: "/dashboard/recipes",
     })
@@ -385,7 +388,7 @@ function opportunitiesOf(data: MenuEngineeringData): OpportunitySection {
       key: `plow-${thinPlowhorse.itemName}`,
       title: thinPlowhorse.itemName,
       detail: `${count(thinPlowhorse.soldQty)} sold · keeps the least`,
-      value: pct(thinPlowhorse.marginPct as number, { scaled: true }),
+      value: money(thinPlowhorse.unitMargin, { cents: true }),
       noteTone: "down",
     })
   }

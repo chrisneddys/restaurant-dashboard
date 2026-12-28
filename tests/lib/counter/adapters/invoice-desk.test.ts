@@ -250,3 +250,38 @@ describe("invoices adapter · what it was on", () => {
     expect((await ready(s.products)).rows[0]).toMatchObject({ qty: "", price: "", spend: "$160", moved: "No earlier price" })
   })
 })
+
+describe("invoices adapter · a corrected copy (#555)", () => {
+  const copy = (over: Over = {}) =>
+    invoice("new", { status: "REJECTED", lines: [90], reasons: [{ kind: "corrected_bill", message: "x", otherBillId: "first" }], ...over })
+
+  it("asks which one counts, while only the first is counted", async () => {
+    const s = await sectionsOf([invoice("first"), copy()])
+    const desk = await ready(s.desk)
+    expect(desk.items).toHaveLength(1)
+    expect(desk.items[0]).toMatchObject({
+      key: "new",
+      corrected: { otherHref: "/dashboard/invoices/first", otherCounted: true, canUse: true },
+      detail: "The copy we count says $100.00. This one says $90.00 and is not counted.",
+    })
+  })
+
+  it("stops asking once settled", async () => {
+    const settled = copy({ reasons: [{ kind: "corrected_bill", message: "x", otherBillId: "first", settled: true }] })
+    expect((await ready((await sectionsOf([invoice("first"), settled])).desk)).items).toEqual([])
+  })
+
+  it("asks once when neither copy is counted, and about a second correction when one is", async () => {
+    const first = invoice("first", { status: "REJECTED", reasons: [{ kind: "replaced_bill", message: "x", otherBillId: "new" }] })
+    const none = await ready((await sectionsOf([first, copy()])).desk)
+    expect(none.items.map((i) => [i.key, i.corrected?.otherCounted])).toEqual([["new", false]])
+    const third = { ...copy(), id: "third" }
+    const two = await ready((await sectionsOf([first, copy({ status: "APPROVED" }), third])).desk)
+    expect(two.items.map((i) => [i.key, i.corrected?.otherHref])).toEqual([["third", "/dashboard/invoices/new"]])
+  })
+
+  it("does not offer to count a copy that does not add up", async () => {
+    const desk = await ready((await sectionsOf([invoice("first"), copy({ subtotal: 200 })])).desk)
+    expect(desk.items.find((i) => i.key === "new")?.corrected?.canUse).toBe(false)
+  })
+})

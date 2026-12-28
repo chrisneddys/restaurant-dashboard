@@ -17,6 +17,9 @@ const REASON: Record<string, { label: string; ask: string }> = {
   not_a_supplier: { label: "Not a supply delivery", ask: "First bill from this sender, with no delivery address on it. Check it is a real supplier before you pay anything." },
   not_an_invoice: { label: "Not an invoice", ask: "It is a letter, a statement or a receipt, so its money is not counted." },
   duplicate_bill: { label: "A copy of a bill already here", ask: "It came in a second email, so its money is not counted twice." },
+  corrected_bill: { label: "A corrected copy of a bill already here", ask: "The total changed. Only the first copy is counted until you pick this one." },
+  replaced_bill: { label: "Replaced by a corrected copy", ask: "The corrected copy is counted instead." },
+  junk_mail: { label: "Found in the junk mail folder", ask: "Nothing from it is counted. Check who sent it, and approve it only if it is a real bill." },
   unreadable_pdf: { label: "The PDF could not be read", ask: "Nothing from it was counted. Open the PDF and enter the bill by hand if it is one." },
   unknown: { label: "Needs a look", ask: "Check it against the PDF." },
 }

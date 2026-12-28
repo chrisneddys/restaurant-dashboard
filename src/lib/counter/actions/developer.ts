@@ -5,6 +5,7 @@ import { cookies } from "next/headers"
 import { prisma } from "@/lib/prisma"
 import { getSession } from "@/lib/auth-scope"
 import { chargeAttemptKey, clearAttemptKey } from "@/lib/rate-limit"
+import { OWN_PASSWORD_LIMIT, ownPasswordKey } from "@/lib/own-password"
 import {
   CONNECTIONS,
   KEY_NAME_PATTERN,
@@ -110,8 +111,6 @@ type ExportEnvFileResult =
     }
   | { ok: false; code: Exclude<KeyRefusal, "unknown" | "withheld" | "notSet"> }
 
-/** Wrong passwords one developer may type before waiting. */
-const UNLOCK_LIMIT = { limit: 5, windowMs: 15 * 60_000 }
 /** Longest password bcrypt is asked to check. */
 const MAX_PASSWORD = 200
 
@@ -199,8 +198,8 @@ export async function unlockKeys(password: string): Promise<UnlockKeysResult> {
     // Counted first, checked second. Reading the count, checking, and only
     // then adding to it let any number of tries sent together all be checked.
     // "unavailable" (Redis set up, not answering) is refused like "over".
-    const limitKey = `developer-keys-unlock:${userId}`
-    if ((await chargeAttemptKey(limitKey, UNLOCK_LIMIT)) !== "allowed") return { ok: false }
+    const limitKey = ownPasswordKey(userId)
+    if ((await chargeAttemptKey(limitKey, OWN_PASSWORD_LIMIT)) !== "allowed") return { ok: false }
 
     // The role is read again from the row, so someone demoted or removed
     // since their session began is refused here.

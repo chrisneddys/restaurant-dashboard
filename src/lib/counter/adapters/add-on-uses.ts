@@ -1,6 +1,8 @@
 import { Prisma } from "@/generated/prisma/client"
 import { packToppingMultiplierSql } from "@/lib/pack-toppings-sql"
 import { prisma } from "@/lib/prisma"
+import { decodeSaved, encodeSaved } from "@/lib/counter/adapters/ingredient-saved-json"
+import { savedRangeRead, savedSpan } from "@/lib/counter/adapters/saved-range-read"
 
 export interface AddOnUses {
   /** Uses per mapped recipe id over the range. */
@@ -44,6 +46,36 @@ export async function loadAddOnUses(
     else unmapped += Number(r.uses)
   }
   return { byRecipe, unmapped }
+}
+
+/** The saved add-on uses' name in its key. Bump with any change to what is counted. */
+const ADD_ON_USES_LOAD = "add-on-uses:v1"
+
+/**
+ * `loadAddOnUses`, saved under the range's version. A change to an order or to
+ * an add-on's recipe link drops it (`FIGURE_MODELS` in `closed-range.ts`). For
+ * a caller that does not already save what it builds from the uses: the Menu
+ * hub does, so it calls `loadAddOnUses` itself.
+ */
+export async function loadSavedAddOnUses(input: {
+  accountId: string
+  storeIds: string[]
+  startDate: Date
+  endDate: Date
+}): Promise<AddOnUses> {
+  const { accountId, storeIds, startDate, endDate } = input
+  if (storeIds.length === 0) return { byRecipe: new Map(), unmapped: 0 }
+  const saved = await savedRangeRead(
+    ADD_ON_USES_LOAD,
+    { a: accountId, s: [...storeIds].sort(), r: [startDate.toISOString(), endDate.toISOString()] },
+    savedSpan(startDate, endDate),
+    async () => {
+      const uses = await loadAddOnUses(storeIds, startDate, endDate)
+      return encodeSaved({ byRecipe: [...uses.byRecipe], unmapped: uses.unmapped })
+    },
+  )
+  const { byRecipe, unmapped } = decodeSaved<{ byRecipe: Array<[string, number]>; unmapped: number }>(saved)
+  return { byRecipe: new Map(byRecipe), unmapped }
 }
 
 /** One modifier the register rang that no recipe is mapped to, so food cost counts it as nothing. */

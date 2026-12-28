@@ -132,7 +132,9 @@ export function Matrix({
                 the same ("0 sold" and "0 sold" on an item with neither), and
                 the list is static per point. */}
             {active.detail.map((d, i) => (
-              <span key={i}>{d}</span>
+              <span key={i} className="rw">
+                {d}
+              </span>
             ))}
           </div>
         ) : null}

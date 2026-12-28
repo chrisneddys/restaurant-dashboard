@@ -183,6 +183,8 @@ describe("OtterItemMapping joins match the order's own store", () => {
     await Promise.all(Object.values(sections))
     const joins = mappingJoins()
     expect(joins).toHaveLength(1)
-    expect(joins[0]).toContain('o."storeId" = m."storeId"')
+    // Lines are totalled per store and name first, then joined on both.
+    expect(joins[0]).toMatch(/SELECT o."storeId" AS sid, oi\.name[\s\S]*GROUP BY 1, 2/)
+    expect(joins[0]).toContain('sold.sid = m."storeId" AND sold.name = m."otterItemName"')
   })
 })

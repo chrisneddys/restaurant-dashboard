@@ -82,11 +82,23 @@ function sentence(c: PeopleAccessData["counts"]): React.ReactNode {
   )
 }
 
+/** One save. Called again with the reader's own password when the server asks for it. */
+type Act = (password?: string) => Promise<PeopleResult>
+type RunOpts = { undo?: string; after?: () => void }
+/** A save waiting for the reader's password, and what was wrong with the last one. */
+type Ask = { fn: Act; opts?: RunOpts; error?: string }
+
 function useRun(setFlash: (f: Flash) => void) {
   const [busy, start] = useTransition()
-  const run = (fn: () => Promise<PeopleResult>, opts?: { undo?: string; after?: () => void }) =>
+  const [ask, setAsk] = useState<Ask | null>(null)
+  const run = (fn: Act, opts?: RunOpts, password?: string) =>
     start(async () => {
-      const r = await safely(() => fn())
+      const r = await safely(() => fn(password))
+      if (!r.ok && "needsPassword" in r && r.needsPassword) {
+        setAsk({ fn, opts, error: password === undefined ? undefined : r.error })
+        return
+      }
+      setAsk(null)
       if (!r.ok) {
         setFlash({ tone: "bad", text: r.error })
         return
@@ -102,7 +114,7 @@ function useRun(setFlash: (f: Flash) => void) {
       opts?.after?.()
       // No router.refresh(): every action here that changes something revalidates /dashboard/admin/people and /m/admin/people itself.
     })
-  return { busy, run }
+  return { busy, run, ask, setAsk }
 }
 
 function People({ data }: { data: PeopleAccessData }) {
@@ -113,7 +125,7 @@ function People({ data }: { data: PeopleAccessData }) {
   const setFilter = (f: Filter) => setRawFilter(f)
   const [inviting, setInviting] = useState(false)
   const [confirm, setConfirm] = useState<PersonRow | null>(null)
-  const { busy, run } = useRun(setFlash)
+  const { busy, run, ask, setAsk } = useRun(setFlash)
   const c = data.counts
   const ranOut = data.rows.filter((r) => r.state === "ran_out")
   const rows = data.rows.filter((r) => filter === "all" || r.state === filter)
@@ -188,7 +200,7 @@ function People({ data }: { data: PeopleAccessData }) {
               disabled={busy}
               onClick={() =>
                 // One save for everyone; the result says whose email didn't go.
-                run(() => sendFreshLinks({ inviteIds: ranOut.map((r) => r.id) }))
+                run((password) => sendFreshLinks({ inviteIds: ranOut.map((r) => r.id), password }))
               }
             >
               Send them all a fresh link
@@ -201,7 +213,7 @@ function People({ data }: { data: PeopleAccessData }) {
         <InviteForm
           busy={busy}
           emailReady={data.emailReady}
-          onSend={(v) => run(() => invitePerson(v), { after: () => setInviting(false) })}
+          onSend={(v) => run((password) => invitePerson({ ...v, password }), { after: () => setInviting(false) })}
         />
       ) : null}
 
@@ -209,7 +221,7 @@ function People({ data }: { data: PeopleAccessData }) {
         <div className={`pp-flash pp-flash--${flash.tone}`} role={flash.tone === "bad" ? "alert" : "status"}>
           <span>{flash.text}</span>
           {flash.undo ? (
-            <button type="button" className="pp-flash__act" disabled={busy} onClick={() => run(() => restoreAccess({ userId: flash.undo as string }))}>
+            <button type="button" className="pp-flash__act" disabled={busy} onClick={() => { const userId = flash.undo as string; run((password) => restoreAccess({ userId, password })) }}>
               Undo
             </button>
           ) : null}
@@ -244,6 +256,15 @@ function People({ data }: { data: PeopleAccessData }) {
           ))}
         </ul>
       </div>
+
+      {ask ? (
+        <PasswordDialog
+          error={ask.error}
+          busy={busy}
+          onCancel={() => setAsk(null)}
+          onConfirm={(password) => run(ask.fn, ask.opts, password)}
+        />
+      ) : null}
 
       {confirm ? (
         <RemoveDialog
@@ -379,7 +400,7 @@ function PersonLine({
   r: PersonRow
   busy: boolean
   canDemote: boolean
-  onRun: (fn: () => Promise<PeopleResult>) => void
+  onRun: (fn: Act) => void
   onRemove: () => void
 }) {
   const [menu, setMenu] = useState(false)
@@ -426,18 +447,18 @@ function PersonLine({
         type="button"
         className={r.state === "ran_out" ? "btn btn--primary" : "btn"}
         disabled={busy}
-        onClick={() => onRun(() => sendFreshLink({ inviteId: r.id }))}
+        onClick={() => onRun((password) => sendFreshLink({ inviteId: r.id, password }))}
       >
         {r.state === "ran_out" ? "Send a fresh link" : "Send again"}
       </button>
     )
     items = [
-      item("Copy their link", () => onRun(() => copyInviteLink({ inviteId: r.id }))),
+      item("Copy their link", () => onRun((password) => copyInviteLink({ inviteId: r.id, password }))),
       item("Cancel invite", () => onRun(() => cancelInvite({ inviteId: r.id })), true),
     ]
   } else if (r.state === "removed") {
     main = (
-      <button type="button" className="btn" disabled={busy} onClick={() => onRun(() => restoreAccess({ userId: r.id }))}>
+      <button type="button" className="btn" disabled={busy} onClick={() => onRun((password) => restoreAccess({ userId: r.id, password }))}>
         Give access back
       </button>
     )
@@ -446,7 +467,7 @@ function PersonLine({
     items = [
       ...(to === "OWNER" && !canDemote
         ? []
-        : [item(`Make ${to === "DEVELOPER" ? "Developer" : "Owner"}`, () => onRun(() => setPersonRole({ userId: r.id, role: to })))]),
+        : [item(`Make ${to === "DEVELOPER" ? "Developer" : "Owner"}`, () => onRun((password) => setPersonRole({ userId: r.id, role: to, password })))]),
       item("Remove access", onRemove, true),
     ]
   }
@@ -530,6 +551,58 @@ function RemoveDialog({ r, busy, onCancel, onConfirm }: { r: PersonRow; busy: bo
           </button>
         </div>
       </div>
+    </ModalDialog>
+  )
+}
+
+function PasswordDialog({ error, busy, onCancel, onConfirm }: { error?: string; busy: boolean; onCancel: () => void; onConfirm: (password: string) => void }) {
+  const [password, setPassword] = useState("")
+  const field = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    field.current?.focus()
+  }, [])
+  return (
+    <ModalDialog className="pp-scrim" aria-labelledby="pp-password-title" onClose={onCancel} onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <form
+        className="pp-dialog"
+        onSubmit={(e) => {
+          e.preventDefault()
+          onConfirm(password)
+        }}
+      >
+        <h3 id="pp-password-title">Type your own password</h3>
+        <p className="pp-meta">A Developer can see and change everything, so check it&rsquo;s you first.</p>
+        <div className="field2">
+          <label htmlFor="pp-password">Your password</label>
+          <div className="inp">
+            <input
+              ref={field}
+              id="pp-password"
+              type="password"
+              required
+              maxLength={200}
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "pp-password-error" : undefined}
+            />
+          </div>
+        </div>
+        {error ? (
+          <p id="pp-password-error" className="pp-meta" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="pp-row pp-row--end">
+          <button type="button" className="btn" onClick={onCancel}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn--primary" disabled={busy || !password}>
+            Continue
+          </button>
+        </div>
+      </form>
     </ModalDialog>
   )
 }

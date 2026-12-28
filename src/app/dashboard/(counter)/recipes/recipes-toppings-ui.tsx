@@ -29,7 +29,7 @@ export function RecipesToppingsView({ t }: { t: RecipeToppings }) {
   const href = useSurfaceHref()
   const [all, setAll] = useState(false)
   const columns: RowsColumn<Row>[] = [
-    { key: "name", label: "Add-on", slot: "title", render: (r) => <Link href={href(r.href)}>{r.name}</Link> },
+    { key: "name", label: "Add-on", slot: "title", render: (r) => <Link className="ct-namelink" href={href(r.href)}>{r.name}</Link> },
     { key: "detail", label: "Sold", slot: "detail", render: (r) => r.detail },
     {
       key: "each",

@@ -48,6 +48,8 @@
   .mny .cu-big__value { align-self: end; white-space: nowrap }
   .mny .cu-big__vs { max-width: 32ch }
 }
+/* These columns are as wide as their words, so the note keeps its own width. */
+.mny .cu-bigs__in > .cu-big > .cu-big__vs { width: auto; min-width: 0 }
 .mny .cu-big__sub { white-space: nowrap }
 /* On a phone the words beside the figure may wrap: a wide range's "$245,637 in sales" ran off the screen. */
 .ct-phone .mny .cu-big__sub { white-space: normal }
