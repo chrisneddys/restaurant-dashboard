@@ -44,7 +44,7 @@ describe("who gets it", () => {
       accountId: "acc",
       id: { in: ["a"] },
       // A bill set aside because its sender is new is still a bill to look at (#450).
-      OR: [{ status: "REVIEW" }, { status: "REJECTED", reviewReasons: { array_contains: [{ kind: "not_a_supplier" }] } }],
+      OR: [{ status: "REVIEW" }, { status: "REJECTED", reviewReasons: { array_contains: [{ kind: "not_a_supplier" }] } }, { status: "REJECTED", reviewReasons: { array_contains: [{ kind: "junk_mail" }] } }],
     })
     expect(users.mock.calls[0][0].where).toEqual({ accountId: "acc", role: "OWNER", notifyInvoices: true, removedAt: null })
     expect(send.mock.calls[0][0].to).toEqual(["o@x.test"])

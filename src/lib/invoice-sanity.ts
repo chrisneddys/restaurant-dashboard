@@ -327,12 +327,22 @@ export interface ReviewReason {
     | "not_a_supplier"
     | "not_an_invoice"
     | "duplicate_bill"
+    /** A copy of a stored bill with another total. Set aside until the owner picks one (#555). */
+    | "corrected_bill"
+    /** The first copy, set aside because the owner counted the corrected one. */
+    | "replaced_bill"
+    /** It was in the mailbox's junk folder. Set aside, never counted by itself. */
+    | "junk_mail"
     | "unreadable_pdf"
     | "unknown"
   /** Owner-facing sentence. Amounts pre-formatted; no jargon. */
   message: string
   /** Invoice line numbers this reason points at, for row-level flagging. */
   lineNumbers?: number[]
+  /** `corrected_bill` and `replaced_bill`: the other copy. Of the two, one counts. */
+  otherBillId?: string
+  /** `corrected_bill`: the owner chose to keep the first copy, so it stops asking. */
+  settled?: boolean
 }
 
 const fmt = (n: number) =>

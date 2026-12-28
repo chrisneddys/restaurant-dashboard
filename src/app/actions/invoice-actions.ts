@@ -9,11 +9,13 @@ import { prisma } from "@/lib/prisma"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { bustTags, cached, stableKey } from "@/lib/cache/cached"
+import { matchNewLineItems } from "@/lib/ingredient-matching"
 import { recostInvoiceItems } from "@/lib/withdraw-auto-link"
 import { approvedBillDate } from "@/lib/invoice-approve-date"
 import type { InvoiceKpis } from "@/types/invoice"
 import { logger } from "@/lib/logger"
 import { tieOut } from "@/lib/invoice-charges"
+import type { ReviewReason } from "@/lib/invoice-sanity"
 import { refreshBriefsAfterSync } from "@/lib/chat/brief/after-sync"
 
 function isoToStartOfDay(iso: string): Date {
@@ -248,6 +250,13 @@ export async function setInvoiceIsReturn(
  * "REJECTED" }` (2026-12-23), and `src/lib/counter/purchases.ts` leaves them
  * out of what was bought. A rejected copy is usually a duplicate, so counting
  * it reported the same delivery twice. A new spend query needs the same filter.
+ *
+ * ## Two copies of one bill (#555)
+ *
+ * A corrected copy and the bill it corrects name each other (`otherBillId`).
+ * Taking either one out of REJECTED sets the other aside in the same save, so
+ * the two are never both counted. Setting the corrected one aside while it
+ * already is means "keep the first", and it stops asking.
  */
 export async function setInvoiceReviewDecision(
   invoiceId: string,
@@ -260,14 +269,30 @@ export async function setInvoiceReviewDecision(
 
   const invoice = await prisma.invoice.findFirst({
     where: { id: invoiceId, accountId },
-    select: { id: true, status: true, storeId: true, invoiceDate: true, emailReceivedAt: true },
+    select: { id: true, status: true, storeId: true, invoiceDate: true, emailReceivedAt: true, reviewReasons: true },
   })
   if (!invoice) return { ok: false, reason: "not-found" }
+  const reasons = storedReasons(invoice.reviewReasons)
+  if (invoice.status === "REJECTED" && decision === "REJECTED" && reasons.some((r) => r.kind === "corrected_bill" && !r.settled)) {
+    await prisma.invoice.updateMany({
+      where: { id: invoice.id, accountId },
+      data: { reviewReasons: reasons.map((r) => (r.kind === "corrected_bill" ? { ...r, settled: true } : r)) as unknown as Prisma.InputJsonValue },
+    })
+    await bustTags(["invoices", `account:${accountId}`])
+    return { ok: true, status: invoice.status }
+  }
   if (invoice.status === decision) return { ok: true, status: invoice.status }
   // Approving counts the bill, and a bill with no store counts nowhere.
   if (decision === "APPROVED" && invoice.storeId === null) return { ok: false, reason: "no-store" }
 
-  const updated = await prisma.invoice.update({
+  const otherId = invoice.status === "REJECTED" ? reasons.find((r) => r.otherBillId)?.otherBillId : undefined
+  const other = otherId
+    ? await prisma.invoice.findFirst({
+        where: { id: otherId, accountId, status: { not: "REJECTED" } },
+        select: { id: true, reviewReasons: true },
+      })
+    : null
+  const save = prisma.invoice.update({
     where: { id: invoice.id },
     data: {
       status: decision,
@@ -275,12 +300,43 @@ export async function setInvoiceReviewDecision(
     },
     select: { status: true },
   })
+  let updated: { status: string }
+  if (other) {
+    const kept = storedReasons(other.reviewReasons).filter((r) => r.otherBillId !== invoice.id)
+    const replaced: ReviewReason = {
+      kind: "replaced_bill",
+      message: "Another copy of this bill is counted instead.",
+      otherBillId: invoice.id,
+    }
+    ;[updated] = await prisma.$transaction([
+      save,
+      prisma.invoice.update({
+        where: { id: other.id },
+        data: { status: "REJECTED", reviewReasons: [replaced, ...kept] as unknown as Prisma.InputJsonValue },
+      }),
+    ])
+    // A bill set aside is never matched to ingredients, so the one now counted
+    // is matched first: its items are priced from it before the other's are
+    // taken away. A failure is retried by the next sync.
+    try {
+      await matchNewLineItems(accountId, [invoice.id])
+    } catch (err) {
+      logger.error("[invoice-review] matching a corrected bill's lines failed", err)
+    }
+    await recostInvoiceItems(accountId, other.id)
+  } else {
+    updated = await save
+  }
   await recostInvoiceItems(accountId, invoice.id)
 
   await bustTags(["invoices", `account:${accountId}`])
   // The chat answers "latest invoice" from its brief: rebuild it now.
   refreshBriefsAfterSync({ accountId })
   return { ok: true, status: updated.status }
+}
+
+function storedReasons(json: unknown): ReviewReason[] {
+  return Array.isArray(json) ? json.filter((r): r is ReviewReason => typeof r === "object" && r !== null && "kind" in r) : []
 }
 
 /** Reasons that naming the store answers. An owner who names one for a new sender's bill vouches for the sender. */

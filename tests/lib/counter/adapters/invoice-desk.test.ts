@@ -250,3 +250,30 @@ describe("invoices adapter · what it was on", () => {
     expect((await ready(s.products)).rows[0]).toMatchObject({ qty: "", price: "", spend: "$160", moved: "No earlier price" })
   })
 })
+
+describe("invoices adapter · a corrected copy (#555)", () => {
+  const copy = (over: Over = {}) =>
+    invoice("new", { status: "REJECTED", lines: [90], reasons: [{ kind: "corrected_bill", message: "x", otherBillId: "first" }], ...over })
+
+  it("asks which one counts, while only the first is counted", async () => {
+    const s = await sectionsOf([invoice("first"), copy()])
+    const desk = await ready(s.desk)
+    expect(desk.items).toHaveLength(1)
+    expect(desk.items[0]).toMatchObject({
+      key: "new",
+      corrected: { firstHref: "/dashboard/invoices/first", canUse: true },
+      detail: "The first copy says $100.00 and is counted. This one says $90.00 and is not.",
+    })
+  })
+
+  it("stops asking once settled, or once the first is set aside", async () => {
+    const settled = copy({ reasons: [{ kind: "corrected_bill", message: "x", otherBillId: "first", settled: true }] })
+    expect((await ready((await sectionsOf([invoice("first"), settled])).desk)).items).toEqual([])
+    expect((await ready((await sectionsOf([invoice("first", { status: "REJECTED" }), copy()])).desk)).items).toEqual([])
+  })
+
+  it("does not offer to count a copy that does not add up", async () => {
+    const desk = await ready((await sectionsOf([invoice("first"), copy({ subtotal: 200 })])).desk)
+    expect(desk.items.find((i) => i.key === "new")?.corrected?.canUse).toBe(false)
+  })
+})

@@ -396,6 +396,22 @@ function Task({
     });
   };
 
+  // Two copies of one bill: the server sets the other aside in the same save.
+  const choose = (key: "use-new" | "keep-first") => {
+    setError(null);
+    act(key, () => resolveInvoiceReview(item.key, key === "use-new" ? "APPROVED" : "REJECTED"), {
+      done: key === "use-new" ? "Counted" : "Kept",
+      onDone: () => {
+        leaving.keep(item.key);
+        onNote({
+          tone: "good",
+          text: key === "use-new" ? `The new ${label} is counted and the first one is set aside.` : `The first ${label} stays counted.`,
+        });
+      },
+      onFailed: () => setError("That didn't save. Try again, or open the invoice."),
+    });
+  };
+
   return (
     <NeedsYouItem
       bad={item.glyph === "miss"}
@@ -496,6 +512,34 @@ function Task({
             Open invoice
           </ButtonLink>
         </div>
+      ) : item.corrected ? (
+        <ButtonRow>
+          {item.corrected.canUse ? (
+            <Button
+              variant="primary"
+              state={stateOf("use-new")}
+              doneLabel={doneOf("use-new")}
+              disabled={saving}
+              onClick={() => choose("use-new")}
+            >
+              Count the new one
+            </Button>
+          ) : null}
+          <Button
+            state={stateOf("keep-first")}
+            doneLabel={doneOf("keep-first")}
+            disabled={saving}
+            onClick={() => choose("keep-first")}
+          >
+            Keep the first
+          </Button>
+          <ButtonLink variant="quiet" href={surface(item.href)}>
+            {item.act}
+          </ButtonLink>
+          <ButtonLink variant="quiet" href={surface(item.corrected.firstHref)}>
+            Open the first
+          </ButtonLink>
+        </ButtonRow>
       ) : (
         <ButtonRow>
           <ButtonLink variant="primary" href={surface(item.href)}>

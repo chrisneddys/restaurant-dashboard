@@ -71,10 +71,14 @@ export async function loadInvoiceIdentities(
       storeId: true,
       invoiceDate: true,
       status: true,
+      reviewReasons: true,
     },
   })
   const out = new Set<string>()
   for (const r of rows) {
+    // Junk mail set aside is not a bill anything can be a copy of: a made-up
+    // one that arrived first would push the real bill out.
+    if (r.status === "REJECTED" && isJunkMail(r.reviewReasons)) continue
     const key = invoiceIdentityKey(r)
     if (key) out.add(key)
     const dateless = invoiceIdentityKey({ ...r, invoiceDate: null })
@@ -84,4 +88,71 @@ export async function loadInvoiceIdentities(
     if (anyVendor) out.add(anyVendor)
   }
   return out
+}
+
+function isJunkMail(reasons: unknown): boolean {
+  return Array.isArray(reasons) && reasons.some((r) => typeof r === "object" && r !== null && "kind" in r && r.kind === "junk_mail")
+}
+
+export type BillWithLines = Parameters<typeof invoiceIdentityKey>[0] & {
+  lineItems: ReadonlyArray<{ extendedPrice: number | null }>
+}
+export type StoredBill = BillWithLines & { id: string }
+
+/** The account's counted bills that share one of these numbers, with what each line came to. */
+export async function loadBillsByNumber(
+  accountId: string,
+  invoiceNumbers: Array<string | null | undefined>,
+): Promise<StoredBill[]> {
+  const numbers = [...new Set(invoiceNumbers.filter((n): n is string => !!n?.trim()))]
+  if (numbers.length === 0) return []
+  return prisma.invoice.findMany({
+    where: { accountId, invoiceNumber: { in: numbers }, status: { not: "REJECTED" } },
+    select: {
+      id: true,
+      vendorName: true,
+      invoiceNumber: true,
+      totalAmount: true,
+      isReturn: true,
+      storeId: true,
+      invoiceDate: true,
+      lineItems: { select: { extendedPrice: true } },
+    },
+  })
+}
+
+/**
+ * The stored bill this one is a corrected copy of, or null (#555): the same
+ * vendor, number, store, printed date and direction, another total, and at
+ * least half of the lines (of whichever copy has more) for the same money.
+ * A number shared by two bills with mostly different lines stays two bills.
+ *
+ * `invoiceDate` must be the date printed on the bill, not the email's.
+ */
+export function correctedOriginal(inv: BillWithLines, stored: readonly StoredBill[]): StoredBill | null {
+  if (!inv.invoiceDate || !inv.storeId) return null
+  const key = invoiceIdentityKey({ ...inv, totalAmount: 0 })
+  if (!key) return null
+  for (const s of stored) {
+    if (invoiceIdentityKey({ ...s, totalAmount: 0 }) !== key) continue
+    if (s.totalAmount.toFixed(2) === inv.totalAmount.toFixed(2)) continue
+    if (shareHalfTheirLines(inv.lineItems, s.lineItems)) return s
+  }
+  return null
+}
+
+function shareHalfTheirLines(a: BillWithLines["lineItems"], b: BillWithLines["lineItems"]): boolean {
+  const cents = (l: { extendedPrice: number | null }) => Math.round((Number(l.extendedPrice) || 0) * 100)
+  const mine = a.map(cents).filter((c) => c !== 0)
+  const left = b.map(cents).filter((c) => c !== 0)
+  const longer = Math.max(mine.length, left.length)
+  if (longer === 0) return false
+  let same = 0
+  for (const c of mine) {
+    const at = left.indexOf(c)
+    if (at === -1) continue
+    left.splice(at, 1)
+    same++
+  }
+  return same * 2 >= longer
 }

@@ -246,6 +246,11 @@ export interface DeskItem {
   confirmStore: { storeId: string; storeName: string } | null
   /** No store matched the bill: the owner picks one here before anything else. */
   pickStore: boolean
+  /**
+   * A corrected copy of a bill already counted (#555): the first copy's page,
+   * and whether this one adds up well enough to be counted in its place.
+   */
+  corrected: { firstHref: string; canUse: boolean } | null
 }
 
 export interface InvoiceDesk {
@@ -359,6 +364,8 @@ interface ReviewReason {
   message: string
   /** Which extracted lines tripped the rule. Empty when the rule names none. */
   lines: number[]
+  otherBillId?: string
+  settled?: boolean
 }
 
 interface InvoiceData {
@@ -397,6 +404,8 @@ function reasonsOf(raw: unknown): ReviewReason[] {
         kind: "kind" in r && typeof r.kind === "string" ? r.kind : "review",
         message: r.message,
         lines: Array.isArray(raw) ? raw.filter((n): n is number => typeof n === "number") : [],
+        ...("otherBillId" in r && typeof r.otherBillId === "string" ? { otherBillId: r.otherBillId } : {}),
+        ...("settled" in r && r.settled === true ? { settled: true } : {}),
       })
     }
   }
@@ -1101,6 +1110,7 @@ function deskOf(d: InvoiceData): InvoiceDesk {
         act: "Open and fix",
         confirmStore: null,
         pickStore: i.storeId === null,
+        corrected: null,
       },
     })
   }
@@ -1142,6 +1152,35 @@ function deskOf(d: InvoiceData): InvoiceDesk {
         act: "Check it",
         confirmStore: store && i.storeId ? { storeId: i.storeId, storeName: store } : null,
         pickStore: i.storeId === null,
+        corrected: null,
+      },
+    })
+  }
+
+  // Set aside by the sync, not by the owner: which of the two counts is theirs to say.
+  const byId = new Map(d.all.map((i) => [i.id, i]))
+  for (const i of d.all) {
+    if (i.status !== "REJECTED") continue
+    const asks = i.reviewReasons.find((r) => r.kind === "corrected_bill" && !r.settled)
+    const first = asks?.otherBillId ? byId.get(asks.otherBillId) : undefined
+    if (!first || first.status === "REJECTED") continue
+    ranked.push({
+      weight: Math.abs(i.totalAmount - first.totalAmount),
+      item: {
+        key: i.id,
+        href: `/dashboard/invoices/${i.id}`,
+        glyph: "open",
+        vendor: i.vendor,
+        number: i.number,
+        where: where(i),
+        reason: "A corrected copy of this bill came. The total changed.",
+        detail: `The first copy says ${money(first.totalAmount, { cents: true })} and is counted. This one says ${money(i.totalAmount, { cents: true })} and is not.`,
+        total: money(i.totalAmount, { cents: true }),
+        gap: null,
+        act: "Open the new one",
+        confirmStore: null,
+        pickStore: false,
+        corrected: { firstHref: `/dashboard/invoices/${first.id}`, canUse: reconciles(i) },
       },
     })
   }
@@ -1228,7 +1267,7 @@ function weekOf(d: InvoiceData): InvoiceWeek {
   const isChecked = (i: LoadedInvoice) =>
     (i.status === "MATCHED" || i.status === "APPROVED") && !needIds.has(i.id) && !openGap(i)
   const checked = live.filter(isChecked)
-  const needsThisWeek = live.filter((i) => needIds.has(i.id)).length
+  const needsThisWeek = inWeek.filter((i) => needIds.has(i.id)).length
   const needsEarlier = desk.items.length - needsThisWeek
   const needTotal = d.all.filter((i) => needIds.has(i.id)).reduce((t, i) => t + i.totalAmount, 0)
 

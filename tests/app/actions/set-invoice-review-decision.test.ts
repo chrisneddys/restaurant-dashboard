@@ -8,15 +8,18 @@ vi.mock("@/lib/auth", () => ({ hasOwnerAccess: () => true }))
 vi.mock("@/lib/cache/cached", () => ({ bustTags: vi.fn(), cached: (f: unknown) => f, stableKey: () => "" }))
 vi.mock("@/lib/chat/brief/after-sync", () => ({ refreshBriefsAfterSync: vi.fn() }))
 vi.mock("@/lib/ingredient-cost", () => ({ recomputeCanonicalCost: vi.fn() }))
+vi.mock("@/lib/ingredient-matching", () => ({ matchNewLineItems: vi.fn() }))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    invoice: { findFirst: vi.fn(), update: vi.fn(async (a: { data: { status: string } }) => ({ status: a.data.status })) },
+    $transaction: vi.fn((all: Promise<unknown>[]) => Promise.all(all)),
+    invoice: { updateMany: vi.fn(), findFirst: vi.fn(), update: vi.fn(async (a: { data: { status: string } }) => ({ status: a.data.status })) },
     invoiceLineItem: { findMany: vi.fn(), findFirst: vi.fn() },
     canonicalIngredient: { updateMany: vi.fn() },
   },
 }))
 
 import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
+import { matchNewLineItems } from "@/lib/ingredient-matching"
 import { prisma } from "@/lib/prisma"
 import { setInvoiceReviewDecision } from "@/app/actions/invoice-actions"
 
@@ -74,5 +77,47 @@ describe("setInvoiceReviewDecision", () => {
     expect(m(prisma.invoice.update).mock.calls[0][0].data.invoiceDate).toEqual(new Date("2026-12-21T00:00:00Z"))
     await setInvoiceReviewDecision("inv", "REJECTED")
     expect(m(prisma.invoice.update).mock.calls[1][0].data).not.toHaveProperty("invoiceDate")
+  })
+})
+
+describe("two copies of one bill (#555)", () => {
+  const fix = { kind: "corrected_bill", message: "", otherBillId: "first" }
+  const newer = (over: object = {}) => bill({ id: "new", status: "REJECTED", storeId: "s1", reviewReasons: [fix, { kind: "pack_shape", message: "x" }], ...over })
+  const saved = () => m(prisma.invoice.update).mock.calls.map((c) => c[0])
+
+  it("counts the new one and sets the first aside in the same save", async () => {
+    m(prisma.invoice.findFirst).mockResolvedValueOnce(newer()).mockResolvedValueOnce({ id: "first", reviewReasons: null })
+    expect(await setInvoiceReviewDecision("new", "APPROVED")).toEqual({ ok: true, status: "APPROVED" })
+    expect(m(prisma.invoice.findFirst).mock.calls[1][0].where).toEqual({ id: "first", accountId: "acct_A", status: { not: "REJECTED" } })
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1)
+    expect(saved().map((c) => [c.where.id, c.data.status])).toEqual([["new", "APPROVED"], ["first", "REJECTED"]])
+    expect(saved()[1].data.reviewReasons).toEqual([expect.objectContaining({ kind: "replaced_bill", otherBillId: "new" })])
+    expect(matchNewLineItems).toHaveBeenCalledWith("acct_A", ["new"])
+    expect(m(prisma.invoiceLineItem.findMany).mock.calls.map((c) => c[0].where.invoiceId)).toEqual(["first", "new"])
+  })
+
+  it("swaps back when the first one is counted again", async () => {
+    m(prisma.invoice.findFirst)
+      .mockResolvedValueOnce(newer({ id: "first", reviewReasons: [{ kind: "replaced_bill", message: "", otherBillId: "new" }] }))
+      .mockResolvedValueOnce({ id: "new", reviewReasons: [fix] })
+    await setInvoiceReviewDecision("first", "APPROVED")
+    expect(saved().map((c) => [c.where.id, c.data.status])).toEqual([["first", "APPROVED"], ["new", "REJECTED"]])
+  })
+
+  it("keeps the first: nothing is re-counted, and it stops asking", async () => {
+    m(prisma.invoice.findFirst).mockResolvedValueOnce(newer())
+    expect(await setInvoiceReviewDecision("new", "REJECTED")).toEqual({ ok: true, status: "REJECTED" })
+    expect(prisma.invoice.update).not.toHaveBeenCalled()
+    const save = m(prisma.invoice.updateMany).mock.calls[0][0]
+    expect(save.where).toEqual({ id: "new", accountId: "acct_A" })
+    expect(save.data.reviewReasons).toEqual([{ ...fix, settled: true }, { kind: "pack_shape", message: "x" }])
+    expect(recomputeCanonicalCost).not.toHaveBeenCalled()
+  })
+
+  it("just counts it when the other copy is already set aside", async () => {
+    m(prisma.invoice.findFirst).mockResolvedValueOnce(newer()).mockResolvedValueOnce(null)
+    await setInvoiceReviewDecision("new", "APPROVED")
+    expect(saved().map((c) => c.where.id)).toEqual(["new"])
+    expect(prisma.$transaction).not.toHaveBeenCalled()
   })
 })
