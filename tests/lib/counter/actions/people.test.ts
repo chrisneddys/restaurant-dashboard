@@ -8,6 +8,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("next-auth", () => ({ getServerSession: vi.fn() }))
 vi.mock("@/lib/auth", () => ({ authOptions: {} }))
 vi.mock("@/lib/checks/email", () => ({ sendEmail: vi.fn(), escapeEmailHtml: (s: string) => s }))
+vi.mock("@/lib/own-password", () => ({ checkOwnPassword: vi.fn(), OWN_PASSWORD_WAIT: "Too many tries" }))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     $transaction: vi.fn(),
@@ -19,7 +20,8 @@ vi.mock("@/lib/prisma", () => ({
 import { getServerSession } from "next-auth"
 import { prisma } from "@/lib/prisma"
 import { sendEmail } from "@/lib/checks/email"
-import { invitePerson, removeAccess, restoreAccess, sendFreshLink, sendFreshLinks, setPersonRole, cancelInvite } from "@/lib/counter/actions/people"
+import { checkOwnPassword } from "@/lib/own-password"
+import { copyInviteLink, invitePerson, removeAccess, restoreAccess, sendFreshLink, sendFreshLinks, setPersonRole, cancelInvite } from "@/lib/counter/actions/people"
 import { revalidatePath } from "next/cache"
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
@@ -36,6 +38,7 @@ beforeEach(() => {
   asMock(prisma.user.findFirst).mockResolvedValue(null)
   asMock(prisma.user.count).mockResolvedValue(2)
   asMock(sendEmail).mockResolvedValue({ ok: true })
+  asMock(checkOwnPassword).mockImplementation(async (_: string, typed: string) => (typed === "mine" ? "right" : typed === "again" ? "wait" : "wrong"))
 })
 
 describe("who may use People", () => {
@@ -54,7 +57,7 @@ describe("who may use People", () => {
 
 describe("invitePerson", () => {
   it("emails a link made for that email and role, switching older links for it off", async () => {
-    const r = await invitePerson({ name: "Ana Reyes", email: " Ana@Example.com ", role: "DEVELOPER" })
+    const r = await invitePerson({ name: "Ana Reyes", email: " Ana@Example.com ", role: "DEVELOPER", password: "mine" })
     expect(r).toEqual({ ok: true, message: "Invite emailed to Ana" })
     expect(asMock(prisma.invite.updateMany).mock.calls[0][0].where).toMatchObject({ accountId: "acc_1", email: { equals: "ana@example.com", mode: "insensitive" }, usedAt: null, revokedAt: null })
     expect(asMock(prisma.invite.create).mock.calls[0][0].data).toMatchObject({ accountId: "acc_1", email: "ana@example.com", name: "Ana Reyes", role: "DEVELOPER", createdByUserId: "u_dev" })
@@ -138,7 +141,7 @@ describe("sendFreshLinks", () => {
 
   it("makes every link in one transaction, then emails them all and revalidates once", async () => {
     asMock(prisma.invite.findMany).mockResolvedValue([luis, mia])
-    const r = await sendFreshLinks({ inviteIds: ["inv_1", "inv_2"] })
+    const r = await sendFreshLinks({ inviteIds: ["inv_1", "inv_2"], password: "mine" })
     expect(r).toMatchObject({ ok: true, message: "Fresh links emailed to 2 people. The old ones no longer work" })
     expect(prisma.$transaction).toHaveBeenCalledTimes(1)
     // Revoke-then-create per person, all in the one batch.
@@ -158,7 +161,7 @@ describe("sendFreshLinks", () => {
     asMock(sendEmail).mockImplementation(async ({ to }: { to: string[] }) =>
       to[0] === "mia@x.com" ? { ok: false, reason: "Email isn't set up" } : { ok: true },
     )
-    const r = await sendFreshLinks({ inviteIds: ["inv_1", "inv_2"] })
+    const r = await sendFreshLinks({ inviteIds: ["inv_1", "inv_2"], password: "mine" })
     expect(r.ok).toBe(true)
     if (!r.ok) return
     expect(r.message).toBe("Fresh links emailed to 1 person. Email isn't set up. Copy the link and text it to Mia")
@@ -205,7 +208,7 @@ describe("removeAccess, restoreAccess, setPersonRole", () => {
   it("gives access back", async () => {
     asMock(prisma.user.findFirst).mockResolvedValue({ id: "u_sam", name: "Sam", email: "sam@x.com", removedAt: new Date() })
     expect(await restoreAccess({ userId: "u_sam" })).toEqual({ ok: true, message: "Sam has access again" })
-    expect(asMock(prisma.user.update).mock.calls[0][0].data).toEqual({ removedAt: null })
+    expect(asMock(prisma.user.update).mock.calls[0][0].data).toEqual({ removedAt: null, passwordChangedAt: expect.any(Date) })
     // A link sent while they were out stops working once they're back.
     expect(asMock(prisma.invite.updateMany).mock.calls[0][0].where).toMatchObject({
       accountId: "acc_1",
@@ -230,5 +233,54 @@ describe("removeAccess, restoreAccess, setPersonRole", () => {
     asMock(prisma.user.count).mockResolvedValue(1)
     expect((await setPersonRole({ userId: "u_d2", role: "OWNER" })).ok).toBe(false)
     expect(prisma.user.update).not.toHaveBeenCalled()
+  })
+})
+
+describe("developer access takes the caller's own password again", () => {
+  const live = { token: "tok", expiresAt: new Date(Date.now() + 86_400_000), email: "mia@x.com", name: "Mia", role: "DEVELOPER", usedAt: null }
+  const owner = { id: "u_sam", name: "Sam", email: "sam@x.com", role: "OWNER", removedAt: null }
+  const paths: Array<[string, (password?: string) => Promise<{ ok: boolean }>]> = [
+    ["invitePerson", (password) => invitePerson({ email: "mia@x.com", role: "DEVELOPER", password })],
+    ["sendFreshLink", (password) => sendFreshLink({ inviteId: "inv_2", password })],
+    ["sendFreshLinks", (password) => sendFreshLinks({ inviteIds: ["inv_2"], password })],
+    ["copyInviteLink", (password) => copyInviteLink({ inviteId: "inv_2", password })],
+    ["setPersonRole", (password) => setPersonRole({ userId: "u_sam", role: "DEVELOPER", password })],
+  ]
+  beforeEach(() => {
+    asMock(prisma.invite.findFirst).mockResolvedValue(live)
+    asMock(prisma.invite.findMany).mockResolvedValue([{ ...live, id: "inv_2" }])
+    asMock(prisma.user.findFirst).mockImplementation(async (a: { where: { id?: string } }) => (a.where.id === "u_sam" ? owner : null))
+  })
+
+  it.each(paths)("%s: refused without it or with a wrong one, and nothing is made or shown", async (_name, run) => {
+    for (const typed of [undefined, "", "nope"]) expect(await run(typed)).toMatchObject({ ok: false, needsPassword: true })
+    const waiting = await run("again")
+    expect(waiting).toEqual({ ok: false, error: "Too many tries" })
+    expect(prisma.invite.create).not.toHaveBeenCalled()
+    expect(prisma.user.update).not.toHaveBeenCalled()
+    expect(sendEmail).not.toHaveBeenCalled()
+  })
+
+  it.each(paths)("%s: goes through with it", async (_name, run) => {
+    expect((await run("mine")).ok).toBe(true)
+    expect(asMock(checkOwnPassword).mock.calls[0]).toEqual(["u_dev", "mine"])
+  })
+
+  it("owner links and demotions never ask", async () => {
+    expect((await invitePerson({ email: "a@b.com", role: "OWNER" })).ok).toBe(true)
+    asMock(prisma.user.findFirst).mockResolvedValue({ ...owner, role: "DEVELOPER" })
+    expect((await setPersonRole({ userId: "u_sam", role: "OWNER" })).ok).toBe(true)
+    expect(checkOwnPassword).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["removed", () => removeAccess({ userId: "u_sam" })],
+    ["made an owner", () => setPersonRole({ userId: "u_sam", role: "OWNER" })],
+  ])("switches off the unused developer links of someone %s", async (_name, run) => {
+    asMock(prisma.user.findFirst).mockResolvedValue({ ...owner, role: "DEVELOPER" })
+    expect((await run()).ok).toBe(true)
+    expect(asMock(prisma.invite.updateMany).mock.calls.map((c) => c[0].where)).toContainEqual({
+      accountId: "acc_1", createdByUserId: "u_sam", role: "DEVELOPER", usedAt: null, revokedAt: null,
+    })
   })
 })
