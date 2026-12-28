@@ -12,7 +12,7 @@ vi.mock("@/lib/ingredient-matching", () => ({ matchNewLineItems: vi.fn() }))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     $transaction: vi.fn((all: Promise<unknown>[]) => Promise.all(all)),
-    invoice: { updateMany: vi.fn(), findFirst: vi.fn(), update: vi.fn(async (a: { data: { status: string } }) => ({ status: a.data.status })) },
+    invoice: { findMany: vi.fn(async () => []), findFirst: vi.fn(), update: vi.fn(async (a: { data: { status: string } }) => ({ status: a.data.status })) },
     invoiceLineItem: { findMany: vi.fn(), findFirst: vi.fn() },
     canonicalIngredient: { updateMany: vi.fn() },
   },
@@ -80,44 +80,60 @@ describe("setInvoiceReviewDecision", () => {
   })
 })
 
-describe("two copies of one bill (#555)", () => {
+describe("copies of one bill (#555)", () => {
   const fix = { kind: "corrected_bill", message: "", otherBillId: "first" }
-  const newer = (over: object = {}) => bill({ id: "new", status: "REJECTED", storeId: "s1", reviewReasons: [fix, { kind: "pack_shape", message: "x" }], ...over })
-  const saved = () => m(prisma.invoice.update).mock.calls.map((c) => c[0])
+  const row = (id: string, status: string, reviewReasons: unknown = null) => ({ id, status, reviewReasons })
+  /** The bill decided on, and the account's other bills with its number. */
+  const given = (self: object, ...others: object[]) => {
+    m(prisma.invoice.findFirst).mockResolvedValueOnce(bill({ storeId: "s1", invoiceNumber: "382546", vendorName: "KEVIDKO", totalAmount: 90, isReturn: false, lineItems: [], ...self }))
+    m(prisma.invoice.findMany).mockResolvedValueOnce(others)
+  }
+  const saved = () => m(prisma.invoice.update).mock.calls.map((c) => [c[0].where.id, c[0].data.status])
 
   it("counts the new one and sets the first aside in the same save", async () => {
-    m(prisma.invoice.findFirst).mockResolvedValueOnce(newer()).mockResolvedValueOnce({ id: "first", reviewReasons: null })
+    given({ id: "new", status: "REJECTED", reviewReasons: [fix] }, row("first", "MATCHED"), row("unrelated", "MATCHED"))
     expect(await setInvoiceReviewDecision("new", "APPROVED")).toEqual({ ok: true, status: "APPROVED" })
-    expect(m(prisma.invoice.findFirst).mock.calls[1][0].where).toEqual({ id: "first", accountId: "acct_A", status: { not: "REJECTED" } })
+    expect(m(prisma.invoice.findMany).mock.calls[0][0].where).toMatchObject({ accountId: "acct_A", id: { not: "new" } })
     expect(prisma.$transaction).toHaveBeenCalledTimes(1)
-    expect(saved().map((c) => [c.where.id, c.data.status])).toEqual([["new", "APPROVED"], ["first", "REJECTED"]])
-    expect(saved()[1].data.reviewReasons).toEqual([expect.objectContaining({ kind: "replaced_bill", otherBillId: "new" })])
+    expect(saved()).toEqual([["new", "APPROVED"], ["first", "REJECTED"]])
+    expect(m(prisma.invoice.update).mock.calls[1][0].data.reviewReasons).toEqual([expect.objectContaining({ kind: "replaced_bill", otherBillId: "new" })])
     expect(matchNewLineItems).toHaveBeenCalledWith("acct_A", ["new"])
     expect(m(prisma.invoiceLineItem.findMany).mock.calls.map((c) => c[0].where.invoiceId)).toEqual(["first", "new"])
   })
 
-  it("swaps back when the first one is counted again", async () => {
-    m(prisma.invoice.findFirst)
-      .mockResolvedValueOnce(newer({ id: "first", reviewReasons: [{ kind: "replaced_bill", message: "", otherBillId: "new" }] }))
-      .mockResolvedValueOnce({ id: "new", reviewReasons: [fix] })
-    await setInvoiceReviewDecision("first", "APPROVED")
-    expect(saved().map((c) => [c.where.id, c.data.status])).toEqual([["first", "APPROVED"], ["new", "REJECTED"]])
+  it("a second correction replaces the first correction, not the bill already set aside", async () => {
+    given({ id: "third", status: "REJECTED", reviewReasons: [fix] }, row("first", "REJECTED", [{ kind: "replaced_bill", otherBillId: "new" }]), row("new", "APPROVED", [fix]))
+    await setInvoiceReviewDecision("third", "APPROVED")
+    expect(saved()).toEqual([["third", "APPROVED"], ["new", "REJECTED"]])
   })
 
-  it("keeps the first: nothing is re-counted, and it stops asking", async () => {
-    m(prisma.invoice.findFirst).mockResolvedValueOnce(newer())
+  it("counts the first one again in place of the copy, though only the copy holds the link", async () => {
+    given({ id: "first", status: "REJECTED", reviewReasons: null }, row("new", "APPROVED", [fix]))
+    await setInvoiceReviewDecision("first", "APPROVED")
+    expect(saved()).toEqual([["first", "APPROVED"], ["new", "REJECTED"]])
+  })
+
+  it("keeps the first: nothing is re-counted, and only this copy stops asking", async () => {
+    given({ id: "new", status: "REJECTED", reviewReasons: [fix, { kind: "pack_shape", message: "x" }] }, row("first", "MATCHED"), row("third", "REJECTED", [fix]))
     expect(await setInvoiceReviewDecision("new", "REJECTED")).toEqual({ ok: true, status: "REJECTED" })
-    expect(prisma.invoice.update).not.toHaveBeenCalled()
-    const save = m(prisma.invoice.updateMany).mock.calls[0][0]
-    expect(save.where).toEqual({ id: "new", accountId: "acct_A" })
-    expect(save.data.reviewReasons).toEqual([{ ...fix, settled: true }, { kind: "pack_shape", message: "x" }])
+    expect(saved()).toEqual([["new", undefined]])
+    expect(m(prisma.invoice.update).mock.calls[0][0].data.reviewReasons).toEqual([{ ...fix, settled: true }, { kind: "pack_shape", message: "x" }])
     expect(recomputeCanonicalCost).not.toHaveBeenCalled()
   })
 
-  it("just counts it when the other copy is already set aside", async () => {
-    m(prisma.invoice.findFirst).mockResolvedValueOnce(newer()).mockResolvedValueOnce(null)
-    await setInvoiceReviewDecision("new", "APPROVED")
-    expect(saved().map((c) => c.where.id)).toEqual(["new"])
-    expect(prisma.$transaction).not.toHaveBeenCalled()
+  it("count neither: every copy stops asking", async () => {
+    given({ id: "new", status: "REJECTED", reviewReasons: [fix] }, row("first", "REJECTED", [{ kind: "replaced_bill", otherBillId: "new" }]))
+    await setInvoiceReviewDecision("new", "REJECTED")
+    expect(saved().map(([id]) => id)).toEqual(["new", "first"])
+  })
+
+  it("refuses a bill from junk that is counted already from another email", async () => {
+    const same = { invoiceNumber: "382546", vendorName: "KEVIDKO", totalAmount: 90, isReturn: false, storeId: "s1", invoiceDate: new Date("2026-12-10"), lineItems: [] }
+    given({ id: "junk", status: "REJECTED", reviewReasons: [{ kind: "junk_mail", message: "" }] })
+    m(prisma.invoice.findMany).mockResolvedValueOnce([{ id: "real", ...same }])
+    expect(await setInvoiceReviewDecision("junk", "APPROVED")).toEqual({ ok: false, reason: "already-counted" })
+    expect(prisma.invoice.update).not.toHaveBeenCalled()
+    given({ id: "junk", status: "REJECTED", reviewReasons: [{ kind: "junk_mail", message: "" }] })
+    expect(await setInvoiceReviewDecision("junk", "APPROVED")).toMatchObject({ ok: true })
   })
 })

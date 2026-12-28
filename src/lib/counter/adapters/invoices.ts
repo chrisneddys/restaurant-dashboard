@@ -1,3 +1,4 @@
+import { asksWhichCopy, copiesOf } from "@/lib/bill-copies"
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
 import { isFeeRow, tieOut, type TieOut } from "@/lib/invoice-charges"
@@ -247,10 +248,11 @@ export interface DeskItem {
   /** No store matched the bill: the owner picks one here before anything else. */
   pickStore: boolean
   /**
-   * A corrected copy of a bill already counted (#555): the first copy's page,
-   * and whether this one adds up well enough to be counted in its place.
+   * One of two copies of a bill (#555): the other copy's
+   * page, whether that one is counted, and whether this one adds up well enough
+   * to be counted.
    */
-  corrected: { firstHref: string; canUse: boolean } | null
+  corrected: { otherHref: string; otherCounted: boolean; canUse: boolean } | null
 }
 
 export interface InvoiceDesk {
@@ -1157,15 +1159,21 @@ function deskOf(d: InvoiceData): InvoiceDesk {
     })
   }
 
-  // Set aside by the sync, not by the owner: which of the two counts is theirs to say.
-  const byId = new Map(d.all.map((i) => [i.id, i]))
-  for (const i of d.all) {
-    if (i.status !== "REJECTED") continue
-    const asks = i.reviewReasons.find((r) => r.kind === "corrected_bill" && !r.settled)
-    const first = asks?.otherBillId ? byId.get(asks.otherBillId) : undefined
-    if (!first || first.status === "REJECTED") continue
+  // Which copy of a bill counts is the owner's to say. Asked for each new copy
+  // while another is counted, and once per bill when none of them is.
+  const linked = d.all.map((i) => ({ id: i.id, reasons: i.reviewReasons, invoice: i }))
+  const isCorrection = (i: LoadedInvoice) => i.reviewReasons.some((r) => r.kind === "corrected_bill")
+  const waiting = d.all.filter((i) => i.status === "REJECTED" && i.reviewReasons.some(asksWhichCopy))
+  const asked = new Set<string>()
+  for (const i of [...waiting.filter(isCorrection), ...waiting.filter((x) => !isCorrection(x))]) {
+    const copies = copiesOf(i.id, linked).map((c) => c.invoice)
+    const counted = copies.find((c) => c.status !== "REJECTED")
+    const other = counted ?? copies[0]
+    if (!other || (counted ? !isCorrection(i) : asked.has(i.id))) continue
+    for (const c of copies) asked.add(c.id)
+    const says = (x: LoadedInvoice) => money(x.totalAmount, { cents: true })
     ranked.push({
-      weight: Math.abs(i.totalAmount - first.totalAmount),
+      weight: counted ? Math.abs(i.totalAmount - counted.totalAmount) : Math.abs(i.totalAmount),
       item: {
         key: i.id,
         href: `/dashboard/invoices/${i.id}`,
@@ -1173,14 +1181,16 @@ function deskOf(d: InvoiceData): InvoiceDesk {
         vendor: i.vendor,
         number: i.number,
         where: where(i),
-        reason: "A corrected copy of this bill came. The total changed.",
-        detail: `The first copy says ${money(first.totalAmount, { cents: true })} and is counted. This one says ${money(i.totalAmount, { cents: true })} and is not.`,
+        reason: counted ? "A corrected copy of this bill came. The total changed." : "Two copies of this bill are here and neither is counted.",
+        detail: counted
+          ? `The copy we count says ${says(counted)}. This one says ${says(i)} and is not counted.`
+          : `This one says ${says(i)}. The other says ${says(other)}.`,
         total: money(i.totalAmount, { cents: true }),
         gap: null,
-        act: "Open the new one",
+        act: "Open this one",
         confirmStore: null,
         pickStore: false,
-        corrected: { firstHref: `/dashboard/invoices/${first.id}`, canUse: reconciles(i) },
+        corrected: { otherHref: `/dashboard/invoices/${other.id}`, otherCounted: !!counted, canUse: reconciles(i) },
       },
     })
   }

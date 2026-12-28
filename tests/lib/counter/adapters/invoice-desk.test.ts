@@ -261,15 +261,23 @@ describe("invoices adapter · a corrected copy (#555)", () => {
     expect(desk.items).toHaveLength(1)
     expect(desk.items[0]).toMatchObject({
       key: "new",
-      corrected: { firstHref: "/dashboard/invoices/first", canUse: true },
-      detail: "The first copy says $100.00 and is counted. This one says $90.00 and is not.",
+      corrected: { otherHref: "/dashboard/invoices/first", otherCounted: true, canUse: true },
+      detail: "The copy we count says $100.00. This one says $90.00 and is not counted.",
     })
   })
 
-  it("stops asking once settled, or once the first is set aside", async () => {
+  it("stops asking once settled", async () => {
     const settled = copy({ reasons: [{ kind: "corrected_bill", message: "x", otherBillId: "first", settled: true }] })
     expect((await ready((await sectionsOf([invoice("first"), settled])).desk)).items).toEqual([])
-    expect((await ready((await sectionsOf([invoice("first", { status: "REJECTED" }), copy()])).desk)).items).toEqual([])
+  })
+
+  it("asks once when neither copy is counted, and about a second correction when one is", async () => {
+    const first = invoice("first", { status: "REJECTED", reasons: [{ kind: "replaced_bill", message: "x", otherBillId: "new" }] })
+    const none = await ready((await sectionsOf([first, copy()])).desk)
+    expect(none.items.map((i) => [i.key, i.corrected?.otherCounted])).toEqual([["new", false]])
+    const third = { ...copy(), id: "third" }
+    const two = await ready((await sectionsOf([first, copy({ status: "APPROVED" }), third])).desk)
+    expect(two.items.map((i) => [i.key, i.corrected?.otherHref])).toEqual([["third", "/dashboard/invoices/new"]])
   })
 
   it("does not offer to count a copy that does not add up", async () => {

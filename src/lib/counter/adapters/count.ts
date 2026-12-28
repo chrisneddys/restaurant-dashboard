@@ -977,7 +977,7 @@ export function getCountSetupSectionPromises(opts: { accountId: string }): Strea
           }),
           prisma.invoiceLineItem.groupBy({
             by: ["canonicalIngredientId"],
-            where: { canonicalIngredientId: { not: null }, invoice: { accountId: opts.accountId, invoiceDate: { gte: since } } },
+            where: { canonicalIngredientId: { not: null }, invoice: { accountId: opts.accountId, invoiceDate: { gte: since }, status: { not: "REJECTED" } } },
             _sum: { extendedPrice: true },
           }),
         ])

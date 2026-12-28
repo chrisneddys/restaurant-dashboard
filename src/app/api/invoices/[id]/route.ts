@@ -1,15 +1,14 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getServerSession } from "next-auth"
 import { authOptions, hasOwnerAccess } from "@/lib/auth"
-import { approvedBillDate } from "@/lib/invoice-approve-date"
-import { recostInvoiceItems } from "@/lib/withdraw-auto-link"
+import { setInvoiceReviewDecision } from "@/app/actions/invoice-actions"
 import { prisma } from "@/lib/prisma"
-import type { InvoiceStatus } from "@/generated/prisma/client"
 import { rateLimit, RATE_LIMIT_TIERS } from "@/lib/rate-limit"
 import { bustTags } from "@/lib/cache/cached"
 import { refreshBriefsAfterSync } from "@/lib/chat/brief/after-sync"
 
-const invoiceStatusValues = ["PENDING", "MATCHED", "REVIEW", "APPROVED", "REJECTED"] as const
+/** The decisions a person makes; the sync sets the others. */
+const decisions = ["REVIEW", "APPROVED", "REJECTED"] as const
 
 export async function GET(
   request: NextRequest,
@@ -89,9 +88,9 @@ export async function PATCH(
 
   const { id } = await params
   const body = await request.json()
-  const { status, storeId } = body as { status?: InvoiceStatus; storeId?: string | null }
+  const { status, storeId } = body as { status?: (typeof decisions)[number]; storeId?: string | null }
 
-  if (status && !invoiceStatusValues.includes(status)) {
+  if (status && !decisions.includes(status)) {
     return NextResponse.json({ error: "Invalid invoice status" }, { status: 400 })
   }
 
@@ -115,13 +114,14 @@ export async function PATCH(
 
   const updated = await prisma.invoice.update({
     where: { id },
-    data: {
-      ...(status ? { status } : {}),
-      ...(storeId !== undefined ? { storeId } : {}),
-      ...(status === "MATCHED" || status === "APPROVED" ? { matchedAt: new Date(), ...approvedBillDate(invoice) } : {}),
-    },
+    data: storeId !== undefined ? { storeId } : {},
   })
-  if (status && status !== invoice.status) await recostInvoiceItems(session.user.accountId, id)
+  if (status) {
+    // The one place a decision is made: it keeps two copies of a bill from both counting.
+    const decided = await setInvoiceReviewDecision(id, status)
+    if (!decided.ok) return NextResponse.json({ error: decided.reason }, { status: 409 })
+    return NextResponse.json({ id, status: decided.status, storeId: updated.storeId })
+  }
 
   await bustTags(["invoices", `account:${session.user.accountId}`])
   // The chat answers "latest invoice" from its brief: rebuild it now.

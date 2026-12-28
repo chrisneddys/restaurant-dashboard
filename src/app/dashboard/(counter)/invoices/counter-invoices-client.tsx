@@ -396,16 +396,22 @@ function Task({
     });
   };
 
-  // Two copies of one bill: the server sets the other aside in the same save.
-  const choose = (key: "use-new" | "keep-first") => {
+  // Copies of one bill: the server sets the other aside in the same save.
+  const otherCounted = item.corrected?.otherCounted === true;
+  const choose = (key: "use-this" | "not-this") => {
     setError(null);
-    act(key, () => resolveInvoiceReview(item.key, key === "use-new" ? "APPROVED" : "REJECTED"), {
-      done: key === "use-new" ? "Counted" : "Kept",
+    act(key, () => resolveInvoiceReview(item.key, key === "use-this" ? "APPROVED" : "REJECTED"), {
+      done: key === "use-this" ? "Counted" : otherCounted ? "Kept" : "Done",
       onDone: () => {
         leaving.keep(item.key);
         onNote({
           tone: "good",
-          text: key === "use-new" ? `The new ${label} is counted and the first one is set aside.` : `The first ${label} stays counted.`,
+          text:
+            key === "use-this"
+              ? `This copy of ${label} is counted${otherCounted ? " and the other one is set aside" : ""}.`
+              : otherCounted
+                ? `The first copy of ${label} stays counted.`
+                : `Neither copy of ${label} is counted.`,
         });
       },
       onFailed: () => setError("That didn't save. Try again, or open the invoice."),
@@ -517,27 +523,27 @@ function Task({
           {item.corrected.canUse ? (
             <Button
               variant="primary"
-              state={stateOf("use-new")}
-              doneLabel={doneOf("use-new")}
+              state={stateOf("use-this")}
+              doneLabel={doneOf("use-this")}
               disabled={saving}
-              onClick={() => choose("use-new")}
+              onClick={() => choose("use-this")}
             >
-              Count the new one
+              {otherCounted ? "Count the new one" : "Count this one"}
             </Button>
           ) : null}
           <Button
-            state={stateOf("keep-first")}
-            doneLabel={doneOf("keep-first")}
+            state={stateOf("not-this")}
+            doneLabel={doneOf("not-this")}
             disabled={saving}
-            onClick={() => choose("keep-first")}
+            onClick={() => choose("not-this")}
           >
-            Keep the first
+            {otherCounted ? "Keep the first" : "Count neither"}
           </Button>
           <ButtonLink variant="quiet" href={surface(item.href)}>
             {item.act}
           </ButtonLink>
-          <ButtonLink variant="quiet" href={surface(item.corrected.firstHref)}>
-            Open the first
+          <ButtonLink variant="quiet" href={surface(item.corrected.otherHref)}>
+            Open the other
           </ButtonLink>
         </ButtonRow>
       ) : (
