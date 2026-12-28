@@ -5,12 +5,13 @@ import "@/styles/counter-cash.css"
 import { useState, type CSSProperties, type ReactNode } from "react"
 import { Split } from "@/app/dashboard/(counter)/checks/kit"
 import { BigNumber } from "@/components/counter/ui"
-import { missingWords, noDrawerWords, type CashStoreWeek, type CashSum, type CashView, type CashWeek } from "@/lib/counter/cash-days"
+import { useSurfaceHref } from "@/components/counter"
+import { missingWords, noDrawerWords, type CashDay, type CashDrawer, type CashStoreWeek, type CashSum, type CashView, type CashWeek } from "@/lib/counter/cash-days"
 
 /**
  * The Cash tab, shared by the desk and the phone and by the group and store
  * pages: the cash each day should have left in the drawer, Monday to Sunday,
- * with the picked day or week opened beside it. Every figure and share of a
+ * how its drawers were counted, and the picked day or week opened beside it. Every figure and share of a
  * bar arrives from `cash-days.ts`; this file only lays them out.
  */
 const css = (v: Record<string, string | number>) => v as CSSProperties
@@ -85,6 +86,8 @@ function Cash({ v }: { v: CashView }) {
           ) : null}
           <p className="csh-note">Starting cash isn&apos;t included. It stays in the drawer.</p>
 
+          {day ? <Drawers day={day} store={store.id} /> : <Counts week={mine} />}
+
           <h3>Day by day</h3>
           <Days week={mine} tone={store.tone} day={day ? picked.day : null} onPick={(d) => setPicked({ store: store.id, day: d })} />
 
@@ -135,11 +138,15 @@ function Grid({ v, week, store, day, onPick }: { v: CashView; week: CashWeek; st
                 className={`csh-c ckk-in${c.noDrawer ? " is-thin" : ""}`}
                 style={at}
                 aria-pressed={s.id === store && day === d}
-                aria-label={`${s.name}, ${c.label}: ${c.sum.exact} should be there${c.note ? `, ${c.note.toLowerCase()}` : ""}`}
+                aria-label={`${s.name}, ${c.label}: ${c.sum.exact} should be there${c.note ? `, ${c.note.toLowerCase()}` : ""}${c.gap ? `, drawer ${c.gap.exact.toLowerCase()}` : ""}`}
                 onClick={() => onPick({ store: s.id, day: d })}
               >
                 <b>{c.sum.short}</b>
-                {c.note ? <small>{c.note}</small> : null}
+                {c.gap && c.gap.tone !== "none" ? (
+                  <small className={`is-${c.gap.tone}`}>{c.gap.text}</small>
+                ) : c.note || c.gap ? (
+                  <small>{c.note ?? c.gap?.text}</small>
+                ) : null}
               </button>
             )
           })}
@@ -153,10 +160,11 @@ function Grid({ v, week, store, day, onPick }: { v: CashView; week: CashWeek; st
             className="csh-c is-week ckk-in"
             style={css({ "--i": 7 + i })}
             aria-pressed={s.id === store && day === null}
-            aria-label={`${s.name}, ${week.label}: ${week.byStore[s.id].sum.exact} should be there`}
+            aria-label={`${s.name}, ${week.label}: ${week.byStore[s.id].sum.exact} should be there${week.byStore[s.id].gap ? `, drawers ${week.byStore[s.id].gap!.exact.toLowerCase()}` : ""}`}
             onClick={() => onPick({ store: s.id, day: null })}
           >
             <b>{week.byStore[s.id].sum.short}</b>
+            {week.byStore[s.id].gap ? <small className={`is-${week.byStore[s.id].gap!.tone}`}>{week.byStore[s.id].gap!.text}</small> : null}
           </button>
         ))}
       </Row>
@@ -198,6 +206,79 @@ function Sum({ sum, tone }: { sum: CashSum; tone: number }) {
         <b>{sum.exact}</b>
       </li>
     </ul>
+  )
+}
+
+/** The drawers opened on the picked day: what each should hold, what was counted, and the difference. */
+function Drawers({ day, store }: { day: CashDay; store: string }) {
+  const href = useSurfaceHref()
+  if (day.drawers.length === 0)
+    return day.sameAs ? (
+      <>
+        <h3>Drawer count</h3>
+        <p className="csh-note">The drawer opened {day.sameAs} was still in use, so its count is on that day.</p>
+      </>
+    ) : null
+  const off = day.drawers.some((d) => d.gap.tone === "short" || d.gap.tone === "over")
+  return (
+    <>
+      <h3>{day.drawers.length === 1 ? "Drawer count" : "Drawer counts"}</h3>
+      {day.drawers.map((d, i) => (
+        <Drawer key={d.key} d={d} i={i} />
+      ))}
+      {off ? (
+        <a className="csh-all is-link" href={href(`/dashboard/checks?check=${store}~now~EVENING&tab=messages`)}>
+          Message the crew
+        </a>
+      ) : null}
+    </>
+  )
+}
+
+function Drawer({ d, i }: { d: CashDrawer; i: number }) {
+  return (
+    <div className="csh-dr ckk-in" style={css({ "--i": i })}>
+      <p>{d.when}</p>
+      <dl>
+        <div>
+          <dt>Should be</dt>
+          <dd>{d.should}</dd>
+        </div>
+        <div>
+          <dt>Counted</dt>
+          <dd>{d.counted ?? "–"}</dd>
+        </div>
+        <div>
+          <dt>Result</dt>
+          <dd className={`is-${d.gap.tone}`}>{d.gap.exact}</dd>
+        </div>
+      </dl>
+      <small>{d.why ?? d.how}</small>
+      {d.why ? <small>{d.how}</small> : null}
+    </div>
+  )
+}
+
+/** The week's counted drawers together. */
+function Counts({ week }: { week: CashStoreWeek }) {
+  if (week.counted === 0 && !week.uncounted) return null
+  return (
+    <>
+      <h3>Drawer counts</h3>
+      <div className="csh-dr">
+        <dl>
+          <div>
+            <dt>Drawers counted</dt>
+            <dd>{week.counted}</dd>
+          </div>
+          <div>
+            <dt>Together</dt>
+            <dd className={`is-${week.gap?.tone ?? "none"}`}>{week.gap?.exact ?? "–"}</dd>
+          </div>
+        </dl>
+        <small>{week.uncounted ?? "Short or over is worked out drawer by drawer, starting cash included."}</small>
+      </div>
+    </>
   )
 }
 

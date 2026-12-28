@@ -745,6 +745,28 @@ export function buildDailySyncBody(
   }
 }
 
+/**
+ * Every drawer opened in the window, as Otter's Cash Management report asks for
+ * them. `validate_balance` is what was counted at closing; the rest are the
+ * drawer's own running figures.
+ */
+export function buildDrawerSyncBody(otterStoreIds: string[], startDate: Date, endDate: Date): object {
+  const { minDate, maxDate } = utcMultiDayRange(startDate, endDate)
+  return {
+    columns: [
+      "store_id", "till_id", "till_name", "start_event_at", "validate_event_at",
+      "start_balance", "cash_sale", "cash_refund", "paid_in", "paid_out", "validate_balance",
+    ].map((key) => ({ type: "field", key })),
+    sortBy: [{ type: "field", key: "start_event_at", sortOrder: "DESC" }],
+    filterSet: [{ filterType: "dateRangeFilter", minDate, maxDate }],
+    scopeSet: [{ key: "store", values: otterStoreIds }],
+    dataset: "enriched_till_report_replica",
+    localTime: false,
+    includeTotalRowCount: false,
+    limit: 1000,
+  }
+}
+
 // ─── Batched category builder (all stores in one call via store groupBy) ───
 // Note: eod_date_with_timezone is NOT available in the order_items dataset,
 // so categories still need per-day date filters. Items/modifiers also can't

@@ -1,5 +1,5 @@
 import { getAccountStores } from "@/lib/account-stores"
-import { buildCashView, cashSpan, type CashView } from "@/lib/counter/cash-days"
+import { addDays, buildCashView, cashSpan, type CashView } from "@/lib/counter/cash-days"
 import { isoDay, type DateRange } from "@/lib/counter/date-range"
 import { counterToday } from "@/lib/counter/today"
 import { businessDay } from "@/lib/counter/business-date"
@@ -8,7 +8,8 @@ import { isOperational } from "@/lib/store-lifecycle"
 
 /**
  * The Cash tab on both Analytics pages, desk and phone: eight weeks of cash
- * rows, which days Otter sent anything for, and the closed days, side by side.
+ * rows, the drawers and their counts, which days Otter sent anything for, and
+ * the closed days, side by side.
  */
 export async function loadCashView(input: { range: DateRange; storeId: string | null; accountId: string }): Promise<CashView> {
   const today = businessDay(counterToday())
@@ -21,7 +22,7 @@ export async function loadCashView(input: { range: DateRange; storeId: string | 
   const mine = { accountId: input.accountId, isActive: true }
   const storeId = input.storeId ?? undefined
 
-  const [accountStores, rows, sent, closures] = await Promise.all([
+  const [accountStores, rows, sent, closures, drawers] = await Promise.all([
     getAccountStores(input.accountId),
     prisma.otterDailySummary.findMany({
       where: { store: mine, storeId, date, platform: "css-pos", paymentMethod: "CASH" },
@@ -33,13 +34,19 @@ export async function loadCashView(input: { range: DateRange; storeId: string | 
       where: { store: mine, storeId, businessDate: date },
       select: { storeId: true, businessDate: true },
     }),
+    // Two days wider at the front for a drawer still in use from the week
+    // before, and at the back because evenings here are tomorrow in UTC.
+    prisma.otterDrawer.findMany({
+      where: { store: mine, storeId, openedAt: { gte: new Date(`${addDays(from, -3)}T00:00:00.000Z`), lt: new Date(`${addDays(to, 2)}T00:00:00.000Z`) } },
+      select: { storeId: true, openedAt: true, closedAt: true, startCash: true, cashSales: true, cashRefunds: true, paidIn: true, paidOut: true, counted: true },
+    }),
   ])
 
   const stores = accountStores
     .map((s, tone) => ({ s, tone }))
     // A store that has not opened has no drawer to speak of.
     .filter(({ s }) => isOperational(s) && (input.storeId === null || s.id === input.storeId))
-    .map(({ s, tone }) => ({ id: s.id, name: s.name, tone }))
+    .map(({ s, tone }) => ({ id: s.id, name: s.name, tone, limit: s.cashShortLimit }))
 
   return buildCashView({
     stores,
@@ -51,6 +58,17 @@ export async function loadCashView(input: { range: DateRange; storeId: string | 
       tax: r.fpTaxCollected,
       paidIn: r.tillPaidIn,
       paidOut: r.tillPaidOut,
+    })),
+    drawers: drawers.map((d) => ({
+      storeId: d.storeId,
+      openedAt: d.openedAt,
+      closedAt: d.closedAt,
+      start: d.startCash,
+      sales: d.cashSales,
+      refunds: d.cashRefunds,
+      paidIn: d.paidIn,
+      paidOut: d.paidOut,
+      counted: d.counted,
     })),
     sent: new Set(sent.map((r) => `${r.storeId}|${r.date.toISOString().slice(0, 10)}`)),
     closed: new Set(closures.map((c) => `${c.storeId}|${c.businessDate.toISOString().slice(0, 10)}`)),

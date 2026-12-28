@@ -45,6 +45,7 @@ const EDIT: StoreFileEdit = {
   doordashPickupCommissionRate: 6,
   grubhubCommissionRate: null,
   employerPayrollTaxRate: 7.65,
+  cashShortLimit: 5,
 }
 
 const sent = () => vi.mocked(updateStore).mock.calls[0][1] as FormData

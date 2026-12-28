@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const { summary, sent, closures, stores } = vi.hoisted(() => ({ summary: vi.fn(), sent: vi.fn(), closures: vi.fn(), stores: vi.fn() }))
-vi.mock("@/lib/prisma", () => ({ prisma: { otterDailySummary: { findMany: summary, groupBy: sent }, checkClosure: { findMany: closures } } }))
+const { summary, sent, closures, stores, drawers } = vi.hoisted(() => ({ drawers: vi.fn(), summary: vi.fn(), sent: vi.fn(), closures: vi.fn(), stores: vi.fn() }))
+vi.mock("@/lib/prisma", () => ({ prisma: { otterDailySummary: { findMany: summary, groupBy: sent }, checkClosure: { findMany: closures }, otterDrawer: { findMany: drawers } } }))
 vi.mock("@/lib/account-stores", () => ({ getAccountStores: stores }))
 vi.mock("@/lib/counter/today", () => ({ counterToday: () => new Date("2026-03-18T20:00:00Z") }))
 
@@ -10,7 +10,10 @@ import { loadCashView } from "@/lib/counter/adapters/cash"
 const range = { start: new Date(2026, 2, 17), end: new Date(2026, 2, 17) }
 
 beforeEach(() => {
-  stores.mockResolvedValue([{ id: "a", name: "Glendale", lifecycleStage: "ready" }, { id: "b", name: "Hollywood", lifecycleStage: "ready" }])
+  stores.mockResolvedValue([{ id: "a", name: "Glendale", lifecycleStage: "ready", cashShortLimit: 5 }, { id: "b", name: "Hollywood", lifecycleStage: "ready", cashShortLimit: 20 }])
+  drawers.mockReset().mockResolvedValue([
+    { storeId: "b", openedAt: new Date("2026-03-16T16:05:00Z"), closedAt: null, startCash: 200, cashSales: 110, cashRefunds: 0, paidIn: 5, paidOut: 15, counted: 290 },
+  ])
   closures.mockResolvedValue([])
   sent.mockReset().mockResolvedValue([{ storeId: "b", date: new Date("2026-03-17T00:00:00Z") }])
   summary.mockReset().mockResolvedValue([
@@ -30,6 +33,13 @@ describe("loadCashView", () => {
     expect(v.weeks[7].byStore.b.days[1].note).toBe("No cash")
     expect(closures.mock.calls[0][0].where.store).toEqual({ accountId: "acc", isActive: true })
     expect(v.weeks[7].byStore.b.sum.total).toBe(100)
+    expect(drawers).toHaveBeenCalledTimes(1)
+    expect(drawers.mock.calls[0][0].where).toEqual({
+      store: { accountId: "acc", isActive: true }, storeId: undefined,
+      openedAt: { gte: new Date("2026-01-23T00:00:00Z"), lt: new Date("2026-03-24T00:00:00Z") },
+    })
+    // $10 short, inside this store's own $20 limit.
+    expect(v.weeks[7].byStore.b.days[0].gap).toEqual({ text: "$10 short", exact: "$10.00 short", tone: "ok" })
   })
 
   it("keeps a store's colour when it is shown alone, and shows nothing for a store of another account", async () => {

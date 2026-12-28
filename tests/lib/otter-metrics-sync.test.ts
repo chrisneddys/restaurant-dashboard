@@ -20,6 +20,7 @@ vi.mock("@/lib/otter", () => {
   const queryMetrics = vi.fn()
   const queryRatings = vi.fn()
   const buildDailySyncBody = vi.fn(() => ({}))
+  const buildDrawerSyncBody = vi.fn(() => ({ drawers: true }))
   const buildMenuCategoryBatchBody = vi.fn(() => ({}))
   const buildMenuItemSyncBody = vi.fn(() => ({}))
   const buildModifierSyncBody = vi.fn(() => ({}))
@@ -43,6 +44,7 @@ vi.mock("@/lib/otter", () => {
     queryMetrics,
     queryRatings,
     buildDailySyncBody,
+    buildDrawerSyncBody,
     buildMenuCategoryBatchBody,
     buildMenuItemSyncBody,
     buildModifierSyncBody,
@@ -85,6 +87,9 @@ vi.mock("@/lib/prisma", () => {
       otterRating: {
         upsert: track("otterRating.upsert"),
       },
+      otterDrawer: {
+        findFirst: vi.fn(async () => null),
+      },
       otterStore: {
         updateMany: track("otterStore.updateMany"),
       },
@@ -103,8 +108,9 @@ vi.mock("@/lib/prisma", () => {
 })
 
 // We import the system-under-test AFTER setting up the mocks above.
-import { runMetricsSyncForStore, totalChangedRows } from "@/lib/otter-metrics-sync"
+import { drawerFields, runMetricsSyncForStore, totalChangedRows } from "@/lib/otter-metrics-sync"
 import * as otter from "@/lib/otter"
+import { prisma } from "@/lib/prisma"
 
 const STORE_A = "store-A-id"
 const STORE_B = "store-B-id"
@@ -478,5 +484,52 @@ describe("runMetricsSyncForStore — a store with two Otter UUIDs", () => {
     expect(catWrite.values).toContain(140)
     expect(catWrite.values).toContain(14)
     expect(catWrite.values).not.toContain(40)
+  })
+})
+
+describe("runMetricsSyncForStore — cash drawers", () => {
+  const windowStart = new Date("2026-05-01T00:00:00.000Z")
+  const windowEnd = new Date("2026-05-01T23:59:59.999Z")
+  const run = () => runMetricsSyncForStore(STORE_A, [UUID_A], windowStart, windowEnd, { triggeredBy: "manual", dailyOnly: true })
+  const drawer = (x: object) => ({
+    store_id: UUID_A, till_id: "t1", till_name: "Front", start_event_at: Date.parse("2026-05-01T16:00:00Z"), validate_event_at: 0,
+    start_balance: 200, cash_sale: 110, cash_refund: 0, paid_in: 0, paid_out: 50, validate_balance: 255, ...x,
+  })
+  const answer = (rows: object[] | Error) =>
+    vi.mocked(otter.queryMetrics).mockImplementation(async (body) => {
+      if (!("drawers" in body)) return []
+      if (rows instanceof Error) throw rows
+      return rows as never
+    })
+
+  it("saves this store's drawers, and keeps one nobody counted as not counted", async () => {
+    answer([drawer({}), drawer({ till_id: "t2", validate_balance: 0 }), drawer({ till_id: "t3", store_id: UUID_B }), drawer({ till_id: "t4", start_event_at: null })])
+    const result = await run()
+    expect(result.drawers.synced).toBe(2)
+    const [w] = writesTo("OtterDrawer")
+    expect(w.values).toContain("t1")
+    expect(w.values).toContain(255)
+    expect(w.values).not.toContain("t3")
+    expect(drawerFields(drawer({ validate_balance: 0 }))?.counted).toBeNull()
+    // Counted, and really empty.
+    expect(drawerFields(drawer({ validate_balance: 0, validate_event_at: 1 }))?.counted).toBe(0)
+  })
+
+  it("reads the history on a store's first run, and two weeks back after that", async () => {
+    answer([])
+    await run()
+    vi.mocked(prisma.otterDrawer.findFirst).mockResolvedValueOnce({ id: "x" } as never)
+    await run()
+    const from = vi.mocked(otter.buildDrawerSyncBody).mock.calls.map((c) => (c as unknown as [string[], Date])[1].toISOString().slice(0, 10))
+    expect(from).toEqual(["2026-01-01", "2026-04-17"])
+  })
+
+  it("marks the run incomplete when the drawers fail, without losing the day's sales", async () => {
+    answer(new Error("Otter down"))
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const result = await run()
+    spy.mockRestore()
+    expect(result.problems).toEqual(["drawers: fetch failed (Otter down)"])
+    expect(result.daily.failed).toBe(0)
   })
 })

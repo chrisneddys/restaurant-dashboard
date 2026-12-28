@@ -45,6 +45,8 @@ const updateStoreSchema = z.object({
   // Employer payroll tax on Harri wages. Nullable: a blank clears it and labor
   // reads as wages only (`labor-cost-core.ts`).
   employerPayrollTaxRate: z.number().min(0).max(1).nullable().optional(),
+  // Dollars a drawer count may be off. A required column, so a blank leaves it.
+  cashShortLimit: z.number().min(0).max(1_000).optional(),
   lifecycleStage: z.enum(["pre_open", "warming_up", "ready"]).optional(),
 })
 
@@ -190,6 +192,7 @@ export async function updateStore(storeId: string, formData: FormData) {
       fixedMonthlyCleaning: parseOptionalNumber(formData.get("fixedMonthlyCleaning")),
       ...rates,
       ...(employerPayrollTaxRate !== undefined ? { employerPayrollTaxRate } : {}),
+      cashShortLimit: parseOptionalNumber(formData.get("cashShortLimit")) ?? undefined,
       lifecycleStage: stage == null || String(stage) === "" ? undefined : String(stage),
     })
 

@@ -1,6 +1,7 @@
 import { shortStoreName } from "@/lib/checks/names"
 import { money, plural } from "@/lib/counter/format"
-import { dayRange, shortDay, weekdayDay } from "@/lib/counter/when"
+import { businessDay } from "@/lib/counter/business-date"
+import { clock, dayRange, shortDay, weekdayDay } from "@/lib/counter/when"
 
 /**
  * The cash each day should have left in the drawer, per store, and per Monday
@@ -8,9 +9,12 @@ import { dayRange, shortDay, weekdayDay } from "@/lib/counter/when"
  *
  *   cash sales + the tax on them + cash put in − cash taken out
  *
- * Two things it does not say, because the dashboard does not hold them: the
- * starting cash (it stays in the drawer, so a day only adds to it) and what
- * was counted at closing.
+ * Starting cash is left out: it stays in the drawer, so a day only adds to it.
+ *
+ * What was counted is a different record. Otter counts a DRAWER, which can run
+ * past midnight or for days, so short and over are worked out inside one
+ * drawer (its own start, sales and count) and shown on the day it was opened.
+ * A day's cash is never set against a count.
  *
  * Tax on cancelled orders: Otter takes a cancelled order off the day's sales
  * (`fpLostRevenue`) but leaves its tax in `fpTaxCollected`. Nobody paid that
@@ -33,6 +37,38 @@ export type CashRow = {
   paidIn: number | null
   /** Otter signs this negative. */
   paidOut: number | null
+}
+
+/** One opening of a drawer, from `OtterDrawer`. */
+export type DrawerRow = {
+  storeId: string
+  openedAt: Date
+  closedAt: Date | null
+  start: number
+  /** Tax included. */
+  sales: number
+  refunds: number
+  paidIn: number
+  /** Positive. */
+  paidOut: number
+  /** Null: nobody counted it (yet). */
+  counted: number | null
+}
+
+/** "$4 short", "$2 over", "Matches", or why there is no answer. */
+export type CashGap = { text: string; exact: string; tone: "ok" | "short" | "over" | "none" }
+
+export type CashDrawer = {
+  key: string
+  /** "Opened 9:05 am, closed 5:10 pm". */
+  when: string
+  /** "Started with $200.00, then $340.50 in cash orders." */
+  how: string
+  should: string
+  counted: string | null
+  gap: CashGap
+  /** Said under it when the count cannot be judged. */
+  why: string | null
 }
 
 export type CashStep = { key: "sales" | "tax" | "in" | "out"; label: string; text: string; from: number; size: number }
@@ -63,9 +99,25 @@ export type CashDay = {
   sum: CashSum | null
   /** Its bar beside the other days of its week, 0 to 1. */
   bar: number
+  /** The drawers opened this day, and how their counts came out together. */
+  drawers: CashDrawer[]
+  gap: CashGap | null
+  /** "Sun Dec 6": no drawer opened today because that one was still in use. */
+  sameAs: string | null
 }
 
-export type CashStoreWeek = { sum: CashSum; days: CashDay[]; noDrawer: number; missing: number; bar: number }
+export type CashStoreWeek = {
+  sum: CashSum
+  days: CashDay[]
+  noDrawer: number
+  missing: number
+  bar: number
+  /** The week's counted drawers together; null when none was counted. */
+  gap: CashGap | null
+  counted: number
+  /** "1 drawer not counted", "1 without starting cash", or null. */
+  uncounted: string | null
+}
 
 export type CashWeek = {
   key: string
@@ -131,9 +183,80 @@ function sumOf(p: Parts): CashSum {
   return { total: total / 100, short: said(total / 100), exact: said(total / 100, true), steps, size: share(total) }
 }
 
+/** The restaurant's day runs to 5 am, so a drawer opened at 1 am belongs to the night before. */
+const DAY_TURNS = 5 * 3_600_000
+const drawerDay = (at: Date) => businessDay(new Date(at.getTime() - DAY_TURNS))
+
+/** A count off by less than this reads as matching: it is only coins. */
+const COINS = 50
+
+function gapOf(off: number, limit: number): CashGap {
+  const word = off < 0 ? "short" : "over"
+  if (off === 0) return { text: "Matches", exact: "Matches", tone: "ok" }
+  const v = Math.abs(off) / 100
+  return {
+    text: Math.abs(off) < COINS ? "Matches" : `${money(v)} ${word}`,
+    exact: `${money(v, { cents: true })} ${word}`,
+    tone: Math.abs(off) <= Math.round(limit * 100) ? "ok" : word,
+  }
+}
+
+const unknown = (text: string): CashGap => ({ text, exact: text, tone: "none" })
+
+type Counted = { row: DrawerRow; day: string; /** Counted minus should be, in cents; null when it can't be told. */ off: number | null; view: CashDrawer }
+
+function readDrawer(row: DrawerRow, limit: number, today: string): Counted {
+  const day = drawerDay(row.openedAt)
+  const should = cents(row.start) + cents(row.sales) - cents(row.refunds) + cents(row.paidIn) - cents(row.paidOut)
+  const exact = (v: number) => said(v / 100, true)
+  // Nobody opens on $0: the starting cash was never typed in, and a count set
+  // against it would always look far over.
+  const noStart = cents(row.start) === 0
+  const off = row.counted === null || noStart ? null : cents(row.counted) - should
+  const closed = row.closedAt
+    ? `, closed ${drawerDay(row.closedAt) === day ? "" : `${weekdayDay(row.closedAt)}, `}${clock(row.closedAt)}`
+    : row.counted === null && day === today ? ", still open" : ""
+  const then = [
+    `${exact(cents(row.sales))} in cash orders`,
+    row.refunds ? `${exact(cents(row.refunds))} refunded` : "",
+    row.paidIn ? `${exact(cents(row.paidIn))} put in` : "",
+    row.paidOut ? `${exact(cents(row.paidOut))} taken out` : "",
+  ].filter(Boolean).join(", ")
+  return {
+    row, day, off,
+    view: {
+      key: row.openedAt.toISOString(),
+      when: `Opened ${clock(row.openedAt)}${closed}`,
+      how: noStart ? `${then}.` : `Started with ${exact(cents(row.start))}, then ${then}.`,
+      should: exact(should),
+      counted: row.counted === null ? null : exact(cents(row.counted)),
+      gap: off !== null ? gapOf(off, limit) : row.counted !== null ? unknown("Can't tell") : unknown(day === today ? "Still open" : "Not counted"),
+      why: row.counted === null || !noStart ? null : "No starting cash was typed in, so short or over can't be told.",
+    },
+  }
+}
+
+/** Several drawers as one word: the total, unless one is short and another over. */
+function together(all: Counted[], limit: number): CashGap | null {
+  if (all.length === 0) return null
+  const told = all.filter((c) => c.off !== null)
+  if (told.length === 0) return all[all.length - 1].view.gap
+  const tones = new Set(told.map((c) => c.view.gap.tone))
+  if (tones.has("short") && tones.has("over")) return { text: "Short, over", exact: "One short, one over", tone: "short" }
+  const sum = gapOf(told.reduce((n, c) => n + c.off!, 0), limit)
+  return tones.has("short") ? { ...sum, tone: "short" } : tones.has("over") ? { ...sum, tone: "over" } : { ...sum, tone: "ok" }
+}
+
+const total = (all: Counted[], limit: number): CashGap | null => {
+  const told = all.filter((c) => c.off !== null)
+  return told.length > 0 ? gapOf(told.reduce((n, c) => n + c.off!, 0), limit) : null
+}
+
 export function buildCashView(input: {
-  stores: { id: string; name: string; tone: number }[]
+  /** `limit`: dollars a count may be off before it is marked (`Store.cashShortLimit`). */
+  stores: { id: string; name: string; tone: number; limit?: number }[]
   rows: CashRow[]
+  drawers?: DrawerRow[]
   /** `storeId|YYYY-MM-DD` with anything at all from Otter, cash or not. */
   sent: ReadonlySet<string>
   /** `storeId|YYYY-MM-DD` a store was marked closed. */
@@ -142,7 +265,15 @@ export function buildCashView(input: {
   today: string
 }): CashView {
   const { sent, closed, today } = input
-  const stores = input.stores.map((s) => ({ ...s, name: shortStoreName(s.name) }))
+  const stores = input.stores.map((s) => ({ id: s.id, tone: s.tone, name: shortStoreName(s.name) }))
+  const limits = new Map(input.stores.map((s) => [s.id, s.limit ?? 5]))
+  const drawers = new Map(stores.map((s) => [
+    s.id,
+    (input.drawers ?? [])
+      .filter((d) => d.storeId === s.id)
+      .sort((a, b) => a.openedAt.getTime() - b.openedAt.getTime())
+      .map((d) => readDrawer(d, limits.get(s.id)!, today)),
+  ]))
   const byKey = new Map(input.rows.map((r) => [`${r.storeId}|${r.day}`, r]))
   const { from } = cashSpan(input.end)
   const thisMonday = mondayOf(today)
@@ -152,36 +283,48 @@ export function buildCashView(input: {
     const sunday = addDays(monday, 6)
     const byStore: Record<string, CashStoreWeek> = {}
     let all = 0
+    const weekDrawers: Counted[] = []
     for (const s of stores) {
+      const limit = limits.get(s.id)!
+      const own = drawers.get(s.id)!
       const parts: Parts[] = []
       const days = Array.from({ length: 7 }, (_, d): CashDay => {
         const day = addDays(monday, d)
         const label = weekdayDay(day)
-        const base = { day, label, weekday: label.slice(0, 3), date: shortDay(day), noDrawer: false, missing: false, sum: null, bar: 0 }
+        const opened = own.filter((c) => c.day === day)
+        const base = { day, label, weekday: label.slice(0, 3), date: shortDay(day), noDrawer: false, missing: false, sum: null, bar: 0, drawers: opened.map((c) => c.view), gap: together(opened, limit), sameAs: null as string | null }
         if (day > today) return { ...base, note: null }
+        if (opened.length === 0) base.sameAs = stillInUse(own, day)
         const row = byKey.get(`${s.id}|${day}`)
         if (!row) {
           const key = `${s.id}|${day}`
           const missing = !sent.has(key) && !closed.has(key)
-          return { ...base, missing: missing && day !== today, note: closed.has(key) ? "Closed" : missing ? "No data yet" : "No cash" }
+          // A drawer with no cash rung on it still has a count to open.
+          return { ...base, sum: opened.length === 0 ? null : missing ? { ...sumOf(add([])), short: "–", exact: "Not in yet" } : sumOf(add([])), missing: missing && day !== today, note: closed.has(key) ? "Closed" : missing ? "No data yet" : "No cash" }
         }
         const p = partsOf(row)
         parts.push(p)
-        const noDrawer = row.paidIn === null && row.paidOut === null
+        const noDrawer = row.paidIn === null && row.paidOut === null && opened.length === 0 && base.sameAs === null
         return { ...base, sum: sumOf(p), noDrawer, note: day === today ? "So far" : noDrawer ? "No drawer" : null }
       })
       const top = Math.max(...days.map((d) => d.sum?.total ?? 0), 1)
       const sum = sumOf(add(parts))
       all += Math.round(sum.total * 100)
+      const mine = own.filter((c) => c.day >= monday && c.day <= sunday)
+      weekDrawers.push(...mine)
       byStore[s.id] = {
         sum,
         days: days.map((d) => ({ ...d, bar: Math.max(0, d.sum?.total ?? 0) / top })),
         noDrawer: days.filter((d) => d.noDrawer && d.day !== today).length,
         missing: days.filter((d) => d.missing).length,
         bar: 0,
+        gap: total(mine, limit),
+        counted: mine.filter((c) => c.row.counted !== null).length,
+        uncounted: uncountedWords(mine, today),
       }
     }
-    const total = said(all / 100)
+    const cash = said(all / 100)
+    const off = total(weekDrawers, 0)
     const open = monday <= today && sunday >= today
     const gaps = stores.reduce((n, s) => n + byStore[s.id].missing, 0)
     const where = stores.length === 1 ? ` at ${stores[0].name}` : ""
@@ -189,8 +332,8 @@ export function buildCashView(input: {
       key: monday,
       label: dayRange(monday, sunday),
       when: monday === thisMonday ? "This week so far" : monday === addDays(thisMonday, -7) ? "Last week" : null,
-      sentence: `in cash should be there${where} for Monday, ${shortDay(monday)} to Sunday, ${shortDay(sunday)}${open ? ", so far" : ""}.${gaps > 0 ? ` ${plural(gaps, "store day")} ${gaps === 1 ? "is" : "are"} not in from Otter yet, so it is short.` : ""}`,
-      total,
+      sentence: `in cash should be there${where} for Monday, ${shortDay(monday)} to Sunday, ${shortDay(sunday)}${open ? ", so far" : ""}.${gaps > 0 ? ` ${plural(gaps, "store day")} ${gaps === 1 ? "is" : "are"} not in from Otter yet, so this is too low.` : ""}${off ? ` The drawers counted came out ${off.tone === "ok" || off.text === "Matches" ? "even" : off.text}.` : ""}`,
+      total: cash,
       byStore,
     }
   })
@@ -202,9 +345,26 @@ export function buildCashView(input: {
   return { stores, weeks }
 }
 
-/** "1 day is not in from Otter yet, so this week is short.", or null. */
+/** The day an earlier drawer was opened that was still in use on `day`, or null. */
+function stillInUse(own: Counted[], day: string): string | null {
+  const before = own.filter((c) => c.day < day)
+  const c = before[before.length - 1]
+  if (!c) return null
+  const last = own[own.length - 1] === c
+  const running = c.row.closedAt ? drawerDay(c.row.closedAt) >= day : c.row.counted === null && last
+  return running ? weekdayDay(c.day) : null
+}
+
+function uncountedWords(all: Counted[], today: string): string | null {
+  const open = all.filter((c) => c.row.counted === null && c.day !== today).length
+  const blind = all.filter((c) => c.row.counted !== null && c.off === null).length
+  const out = [open > 0 ? `${plural(open, "drawer")} not counted` : "", blind > 0 ? `${plural(blind, "drawer")} with no starting cash typed in` : ""].filter(Boolean)
+  return out.length > 0 ? `${out.join(", ")}. ${open + blind === 1 ? "It is" : "They are"} left out of short and over.` : null
+}
+
+/** "1 day is not in from Otter yet, so this week is too low.", or null. */
 export const missingWords = (n: number): string | null =>
-  n > 0 ? `${plural(n, "day")} ${n === 1 ? "is" : "are"} not in from Otter yet, so this week is short.` : null
+  n > 0 ? `${plural(n, "day")} ${n === 1 ? "is" : "are"} not in from Otter yet, so this week is too low.` : null
 
 /** "2 days with no drawer record", or null. */
 export const noDrawerWords = (n: number): string | null => (n > 0 ? `${plural(n, "day")} with no drawer record` : null)
