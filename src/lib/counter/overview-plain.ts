@@ -67,8 +67,6 @@ export interface OverviewPlain {
     amount: number
     pct: number | null
     label: string
-    /** Set while the last day is incomplete: "so far today (through 11 am), vs the same time last Wednesday". */
-    against?: string
   } | null
   /**
    * While the range's last day is still trading or syncing, what is being
@@ -139,7 +137,6 @@ export function buildOverviewPlain(input: OverviewPlainInput): OverviewPlain {
         amount: v.sales,
         pct: changePct(v.sales, v.salesPrior),
         label: v.label,
-        ...(v.against ? { against: v.against } : {}),
       }
     : null
 

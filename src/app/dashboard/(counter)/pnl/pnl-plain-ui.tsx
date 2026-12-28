@@ -76,7 +76,7 @@ export function PlainHero({
                 {
                   change: `${v.sales >= 0 ? "▲ " : "▼ "}${signed(v.sales)}`,
                   tone: v.sales >= 0 ? "up" : "down",
-                  against: `sales ${v.against ?? `vs ${v.label}`}`,
+                  against: `sales vs ${v.label}`,
                 }
               : v && v.kept !== null
               ? [
@@ -90,7 +90,7 @@ export function PlainHero({
                     : []),
                   { change: "", tone: "flat" as const, against: `sales ${signed(v.sales)}` },
                 ]
-              : { change: "", tone: "flat", against: p.compareNote ?? "no earlier period to compare" }
+              : { change: "", tone: "flat", against: p.compareNote ? "compared once the day is finished" : "no earlier period to compare" }
           }
         />
         {p.sentence ? <Answer>{p.sentence}</Answer> : null}

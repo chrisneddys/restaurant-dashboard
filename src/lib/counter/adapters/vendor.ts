@@ -14,7 +14,7 @@ import { BILL_ITEM_SELECT, billPrice, billReading, type BillLine } from "@/lib/c
 import { priceWords } from "@/lib/counter/shown-unit"
 import { plainName } from "@/lib/counter/plain-names"
 import { invoiceStanding } from "@/lib/counter/page-words"
-import { shortDay } from "@/lib/counter/when"
+import { cadenceText, shortDay } from "@/lib/counter/when"
 import { count, money, pct, plural, roughPct } from "@/lib/counter/format"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
@@ -343,9 +343,6 @@ async function loadVendor(input: VendorInput): Promise<Loaded | null> {
 }
 
 /* -- helpers ---------------------------------------------------------- */
-
-const cadenceText = (days: number | null) =>
-  days === null ? "one delivery" : days < 1.5 ? "daily" : `every ${days.toFixed(1)} days`
 
 /* -- sections --------------------------------------------------------- */
 

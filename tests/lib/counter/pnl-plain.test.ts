@@ -347,7 +347,9 @@ describe("buildPlain with an incomplete last day", () => {
     const p = buildPlain({ ...base, elapsed })
     // Through 11 am: hours 8, 9, 10 on both sides.
     expect(p.vsPrior).toMatchObject({ kept: null, pts: null, sales: 4500 - 4050, salesPrior: 4050 })
-    expect(p.vsPrior?.against).toBe("so far today (through 11 am), vs the same time last Wednesday")
+    expect(p.vsPrior?.label).toBe("the same time last Wednesday")
+    // Said once, in the sentence.
+    expect(p.sentence).toMatch(/^So far today, through 11 am, compared with the same time last Wednesday\. /)
     expect(p.stores.find((s) => s.storeId === "h")).toMatchObject({ salesChange: 600, salesPrior: 2400, keptChange: null })
     expect(p.stores.find((s) => s.storeId === "g")).toMatchObject({ salesChange: -150, salesPrior: 1650 })
     // The full-day figures themselves are unchanged.
@@ -359,7 +361,7 @@ describe("buildPlain with an incomplete last day", () => {
         "Glendale was the one store that sold less. Some costs are not on file, so you really kept less.",
     )
     expect(o.sentence).not.toContain("Every store sold less")
-    expect(o.salesVs?.against).toBe("so far today (through 11 am), vs the same time last Wednesday")
+    expect(o.salesVs?.label).toBe("the same time last Wednesday")
   })
 
   it("no hourly data: drops the percent and says the comparison waits", () => {

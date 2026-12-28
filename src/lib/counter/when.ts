@@ -40,3 +40,10 @@ export function hourWord(hour: number): string {
   if (h === 12) return "noon"
   return `${h % 12} ${h < 12 ? "am" : "pm"}`
 }
+
+/** How often a vendor delivers: "daily", "every 3 days", "every 3.5 days". */
+export function cadenceText(days: number | null): string {
+  if (days === null) return "one delivery"
+  if (days < 1.5) return "daily"
+  return `every ${days.toFixed(1).replace(/\.0$/, "")} days`
+}
