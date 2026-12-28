@@ -191,6 +191,10 @@ model Store {
   // fixedMonthlyLabor, which the owner enters as the all-in figure.
   employerPayrollTaxRate Float? @default(0.0765)
 
+  // How many dollars a drawer's count may be off before the Cash tab marks it
+  // short or over. Owner-edited on the store file.
+  cashShortLimit Float @default(5)
+
   // Draft orders (2026-11-11): "Skip this week's count", per store, from
   // Count & waste > Orders. On, the draft ignores counts from the last 7 days
   // and rolls on hand forward from the count before, so the owner can see what
@@ -296,6 +300,7 @@ model Store {
   checkMessages     CheckMessage[]
   checkMessageReads CheckMessageRead[]
   checkRepeats CheckRepeat[]
+  otterDrawers OtterDrawer[]
   writeUps          WriteUp[]
 
   // Screens (2026-11-23): TVs in the store and what they play.
@@ -342,6 +347,35 @@ model OtterStore {
   createdAt    DateTime  @default(now())
 
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+}
+
+/// One cash drawer as Otter's Cash Management report has it: opened, rung on,
+/// counted at closing. It can run past midnight or over several days, so it is
+/// its own record and not a column on a day.
+model OtterDrawer {
+  id          String    @id @default(cuid())
+  storeId     String
+  /// Otter's id for this one opening of the drawer, not for the machine.
+  tillId      String
+  tillName    String?
+  openedAt    DateTime
+  /// Otter only began sending it lately: null does not mean still open.
+  closedAt    DateTime?
+  startCash   Float
+  /// Tax included.
+  cashSales   Float
+  cashRefunds Float
+  paidIn      Float
+  /// Positive, unlike `OtterDailySummary.tillPaidOut`.
+  paidOut     Float
+  /// Null until someone counts it. Otter sends 0 for that.
+  counted     Float?
+  syncedAt    DateTime  @default(now())
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, tillId])
+  @@index([storeId, openedAt])
 }
 
 model OtterDailySummary {

@@ -144,6 +144,8 @@ interface StoreRow {
   grubhub: number | null
   /** `Store.employerPayrollTaxRate`, a fraction. `null` adds no tax to labor. */
   payrollTax: number | null
+  /** `Store.cashShortLimit`, dollars. */
+  cashLimit: number
   geocoded: boolean
   openedAt: Date | null
 }
@@ -222,6 +224,7 @@ const SELECT = {
   doordashPickupCommissionRate: true,
   grubhubCommissionRate: true,
   employerPayrollTaxRate: true,
+  cashShortLimit: true,
   latitude: true,
   openedAt: true,
 } as const
@@ -266,6 +269,7 @@ const shape = (s: {
   doordashPickupCommissionRate: number | null
   grubhubCommissionRate: number | null
   employerPayrollTaxRate: number | null
+  cashShortLimit: number
   latitude: number | null
   openedAt: Date | null
 }): StoreRow => ({
@@ -286,6 +290,7 @@ const shape = (s: {
   doordashPickup: s.doordashPickupCommissionRate,
   grubhub: s.grubhubCommissionRate,
   payrollTax: s.employerPayrollTaxRate,
+  cashLimit: s.cashShortLimit,
   geocoded: s.latitude !== null,
   openedAt: s.openedAt,
 })
@@ -577,6 +582,8 @@ export interface StoreFileEditable {
    * dollar is Harri wages × (1 + this). `null` (cleared) adds nothing.
    */
   payrollTax: number | null
+  /** `Store.cashShortLimit`, dollars. */
+  cashLimit: number
   /**
    * What this store's RECORDED orders show each rate actually running at
    * over the last 90 days, keyed like the rate fields — "your orders: 25.3%".
@@ -776,6 +783,7 @@ export function getStoreFileSectionPromises(
       doordashPickup: store.doordashPickup,
       grubhub: store.grubhub,
       payrollTax: store.payrollTax,
+      cashLimit: store.cashLimit,
       observed,
       stage:
         store.stage === "warming_up" || store.stage === "ready" ? store.stage : "pre_open",

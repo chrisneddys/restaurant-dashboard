@@ -144,6 +144,7 @@ function StoreFileForm({
     doordashPickup: pctField(d.doordashPickup),
     grubhub: pctField(d.grubhub),
     payrollTax: pct2Field(d.payrollTax),
+    cashLimit: fieldOf(d.cashLimit),
     stage: d.stage,
   })
   const [form, setForm] = useState(() => formOf(data))
@@ -163,7 +164,7 @@ function StoreFileForm({
     setForm(formOf(data))
   }, [
     data.rent, data.labor, data.cleaning, data.towels, data.uber, data.doordash,
-    data.uberPickup, data.doordashPickup, data.grubhub, data.payrollTax, data.stage,
+    data.uberPickup, data.doordashPickup, data.grubhub, data.payrollTax, data.cashLimit, data.stage,
   ])
 
   useEffect(() => {
@@ -196,6 +197,11 @@ function StoreFileForm({
       setSaid({ ok: false, text: sentence(tax.error) })
       return
     }
+    const cashLimit = numberOf(form.cashLimit)
+    if (cashLimit === null || cashLimit < 0 || cashLimit > 1000) {
+      setSaid({ ok: false, text: "Cash short or over needs a number from 0 to 1000." })
+      return
+    }
     startSaving(async () => {
       const result = await safely(() => saveStoreFile(data.storeId, {
         name: data.name,
@@ -212,6 +218,7 @@ function StoreFileForm({
         doordashPickupCommissionRate: rates.doordashPickup,
         grubhubCommissionRate: rates.grubhub,
         employerPayrollTaxRate: tax.value,
+        cashShortLimit: cashLimit,
         ...(form.stage !== data.stage ? { lifecycleStage: form.stage } : {}),
       }))
       if (!result.ok) {
@@ -403,6 +410,23 @@ function StoreFileForm({
                       placeholder="None"
                       value={form.payrollTax}
                       onChange={(e) => setForm((p) => ({ ...p, payrollTax: e.target.value }))}
+                    />
+                  </div>
+                  <div className="setrow">
+                    <div className="tx">
+                      <b>Cash short or over</b>
+                      <span>Dollars a drawer&apos;s count can be off before the Cash tab marks it.</span>
+                    </div>
+                    <input
+                      className="inp storefile__num"
+                      type="number"
+                      min="0"
+                      max="1000"
+                      step="1"
+                      inputMode="decimal"
+                      aria-label="Cash short or over, dollars"
+                      value={form.cashLimit}
+                      onChange={(e) => setForm((p) => ({ ...p, cashLimit: e.target.value }))}
                     />
                   </div>
                   {/* `.setrow`, not `.editrow` — see the history of this row in git:

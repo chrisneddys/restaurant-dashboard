@@ -16,6 +16,7 @@ import {
   queryMetrics,
   queryRatings,
   buildDailySyncBody,
+  buildDrawerSyncBody,
   buildMenuCategoryBatchBody,
   buildMenuItemSyncBody,
   buildModifierSyncBody,
@@ -124,6 +125,8 @@ export interface MetricsSyncResult {
   items: PhaseCounts
   modifiers: PhaseCounts
   ratings: PhaseCounts
+  /** Cash drawers, with what was counted in each. */
+  drawers: PhaseCounts
   windowStart: Date
   windowEnd: Date
   /**
@@ -136,7 +139,7 @@ export interface MetricsSyncResult {
 
 /** Rows inserted, updated or removed across every phase of one store's sync. */
 export function totalChangedRows(result: MetricsSyncResult): number {
-  const phases = [result.daily, result.categories, result.items, result.modifiers, result.ratings]
+  const phases = [result.daily, result.categories, result.items, result.modifiers, result.ratings, result.drawers]
   return phases.reduce((sum, p) => sum + p.changed + p.removed, 0)
 }
 
@@ -219,6 +222,52 @@ const RATING_UPSERT: ChangedUpsertSpec = {
     { name: "orderItemNames", type: "text" },
   ],
   touch: "syncedAt",
+}
+
+/** @@unique([storeId, tillId]) */
+const DRAWER_UPSERT: ChangedUpsertSpec = {
+  table: "OtterDrawer",
+  conflict: [
+    { name: "storeId", type: "text" },
+    { name: "tillId", type: "text" },
+  ],
+  values: [
+    { name: "tillName", type: "text" },
+    { name: "openedAt", type: "timestamp" },
+    { name: "closedAt", type: "timestamp" },
+    ...["startCash", "cashSales", "cashRefunds", "paidIn", "paidOut", "counted"].map(float),
+  ],
+  touch: "syncedAt",
+}
+
+/** A drawer is counted days after it opened (Van Nuys runs one for two or three), so look back past the window. */
+const DRAWER_LOOKBACK_DAYS = 14
+/** A store with no drawers saved yet gets its history on its first run: Otter keeps about this much. */
+const DRAWER_FIRST_RUN_DAYS = 120
+
+/**
+ * One drawer from Otter's report, or null when it cannot be placed. An
+ * uncounted drawer comes as 0 with no counted time: that is "nobody counted
+ * it", never an empty drawer.
+ */
+export function drawerFields(row: OtterRow) {
+  const openedAt = Number(row["start_event_at"])
+  if (!row["till_id"] || !(openedAt > 0)) return null
+  const amount = (key: string) => Number(row[key] ?? 0) || 0
+  const closedAt = Number(row["validate_event_at"] ?? 0)
+  const counted = amount("validate_balance")
+  return {
+    tillId: String(row["till_id"]),
+    tillName: row["till_name"] ? String(row["till_name"]) : null,
+    openedAt: new Date(openedAt),
+    closedAt: closedAt > 0 ? new Date(closedAt) : null,
+    startCash: amount("start_balance"),
+    cashSales: amount("cash_sale"),
+    cashRefunds: Math.abs(amount("cash_refund")),
+    paidIn: amount("paid_in"),
+    paidOut: Math.abs(amount("paid_out")),
+    counted: counted === 0 && !(closedAt > 0) ? null : counted,
+  }
 }
 
 const emptyCounts = (): PhaseCounts => ({
@@ -414,7 +463,8 @@ export async function runMetricsSyncForStore(
         result.categories.synced +
         result.items.synced +
         result.modifiers.synced +
-        result.ratings.synced
+        result.ratings.synced +
+        result.drawers.synced
       addRows(totalRows)
       if (result.problems.length > 0) markPartial(result.problems.join("; "))
       // Enrich the JobRun with per-phase counts so the monitoring grid can
@@ -434,6 +484,7 @@ export async function runMetricsSyncForStore(
             items: result.items,
             modifiers: result.modifiers,
             ratings: result.ratings,
+            drawers: result.drawers,
             problems: result.problems,
           },
         },
@@ -573,6 +624,41 @@ async function runMetricsSyncInner(
     detail: `Store ${storeId}: ${daily.synced} daily records synced (${daily.changed} changed)`,
     counts,
   })
+
+  // ─── Phase 1b: Cash drawers ───
+  // Small (one or two a day), so it rides on every run. A failure marks the
+  // run PARTIAL and leaves the drawers already saved as they were.
+  let drawers = emptyCounts()
+  try {
+    const seen = await prisma.otterDrawer.findFirst({ where: { storeId }, select: { id: true } })
+    const from = new Date(windowStart)
+    from.setUTCDate(from.getUTCDate() - (seen ? DRAWER_LOOKBACK_DAYS : DRAWER_FIRST_RUN_DAYS))
+    // A drawer opened in the evening here is already tomorrow in UTC.
+    const to = new Date(windowEnd)
+    to.setUTCDate(to.getUTCDate() + 1)
+    const drawerBody = buildDrawerSyncBody(otterStoreIds, from, to)
+    const drawerRows = await queryMetrics(drawerBody)
+    if (hitRowCap(drawerRows, drawerBody)) {
+      drawers.fetchFailed = 1
+      problems.push(`drawers: response hit its row cap (${drawerRows.length} rows)`)
+    }
+    const upserts = drawerRows
+      .filter((row) => otterUuidSet.has(String(row["store_id"])))
+      .flatMap((row) => drawerFields(row) ?? [])
+    drawers = {
+      ...(await writeChangedPhase(
+        `${storeId} drawers`,
+        DRAWER_UPSERT,
+        dedupeByKey(upserts, (d) => d.tillId).map((d) => ({ storeId, ...d })),
+        () => {},
+      )),
+      fetchFailed: drawers.fetchFailed,
+    }
+  } catch (err) {
+    console.error(`[metrics-sync ${storeId}] Drawer sync error:`, err)
+    drawers.fetchFailed = 1
+    problems.push(`drawers: fetch failed (${err instanceof Error ? err.message.slice(0, 200) : String(err)})`)
+  }
 
   let categories = emptyCounts()
   let items = emptyCounts()
@@ -855,7 +941,7 @@ async function runMetricsSyncInner(
     })
   }
 
-  const phases = { daily, categories, items, modifiers, ratings }
+  const phases = { daily, categories, items, modifiers, ratings, drawers }
   for (const [name, phase] of Object.entries(phases)) {
     if (phase.failed > 0) problems.push(`${name}: ${phase.failed} rows failed to write`)
   }

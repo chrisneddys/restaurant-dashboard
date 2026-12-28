@@ -38,6 +38,8 @@ export interface StoreFileEdit {
   grubhubCommissionRate: number | null
   /** Employer payroll tax, a PERCENT (7.65). Blank (null) clears it: labor is wages only. */
   employerPayrollTaxRate: number | null
+  /** Dollars a drawer count may be off before the Cash tab marks it. Null leaves it as it is. */
+  cashShortLimit: number | null
   /** Present only when the owner changed it — see `saveStoreFile`. */
   lifecycleStage?: "pre_open" | "warming_up" | "ready"
 }
@@ -80,6 +82,7 @@ export async function saveStoreFile(
   put(form, "doordashPickupCommissionRate", edit.doordashPickupCommissionRate)
   put(form, "grubhubCommissionRate", edit.grubhubCommissionRate)
   put(form, "employerPayrollTaxRate", edit.employerPayrollTaxRate)
+  put(form, "cashShortLimit", edit.cashShortLimit)
   // Only when the owner changed it. The nightly model promotes a store from
   // warming_up to ready on its own; always sending the stage the page loaded
   // with would quietly undo that promotion on any unrelated save.
