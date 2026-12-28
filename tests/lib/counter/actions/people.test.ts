@@ -244,12 +244,13 @@ describe("developer access takes the caller's own password again", () => {
     ["sendFreshLink", (password) => sendFreshLink({ inviteId: "inv_2", password })],
     ["sendFreshLinks", (password) => sendFreshLinks({ inviteIds: ["inv_2"], password })],
     ["copyInviteLink", (password) => copyInviteLink({ inviteId: "inv_2", password })],
+    ["restoreAccess", (password) => restoreAccess({ userId: "u_gone", password })],
     ["setPersonRole", (password) => setPersonRole({ userId: "u_sam", role: "DEVELOPER", password })],
   ]
   beforeEach(() => {
     asMock(prisma.invite.findFirst).mockResolvedValue(live)
     asMock(prisma.invite.findMany).mockResolvedValue([{ ...live, id: "inv_2" }])
-    asMock(prisma.user.findFirst).mockImplementation(async (a: { where: { id?: string } }) => (a.where.id === "u_sam" ? owner : null))
+    asMock(prisma.user.findFirst).mockImplementation(async (a: { where: { id?: string } }) => (a.where.id === "u_sam" ? owner : a.where.id === "u_gone" ? { ...owner, id: "u_gone", role: "DEVELOPER", removedAt: new Date() } : null))
   })
 
   it.each(paths)("%s: refused without it or with a wrong one, and nothing is made or shown", async (_name, run) => {

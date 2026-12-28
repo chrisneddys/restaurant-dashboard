@@ -357,15 +357,16 @@ export async function removeAccess(input: { userId: string }): Promise<PeopleRes
 }
 
 /** Undo, and "Give access back" later: same password, same role, signing in again. */
-export async function restoreAccess(input: { userId: string }): Promise<PeopleResult> {
+export async function restoreAccess(input: { userId: string; password?: string }): Promise<PeopleResult> {
   return guard(async () => {
     const me = await requireDeveloper()
     const target = await prisma.user.findFirst({
       where: { id: input.userId, accountId: me.accountId },
-      select: { id: true, name: true, email: true, removedAt: true },
+      select: { id: true, name: true, email: true, role: true, removedAt: true },
     })
     if (!target) return { ok: false, error: "That person isn't on this account" }
     if (target.removedAt === null) return done(`${firstName(target.name, target.email)} already has access`)
+    await confirmForDeveloper(me, target.role, input.password)
     // Back with their old password; a link sent while they were out would
     // otherwise let someone else holding it reset that password.
     await prisma.$transaction([

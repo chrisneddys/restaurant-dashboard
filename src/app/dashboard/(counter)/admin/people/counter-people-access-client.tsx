@@ -221,7 +221,7 @@ function People({ data }: { data: PeopleAccessData }) {
         <div className={`pp-flash pp-flash--${flash.tone}`} role={flash.tone === "bad" ? "alert" : "status"}>
           <span>{flash.text}</span>
           {flash.undo ? (
-            <button type="button" className="pp-flash__act" disabled={busy} onClick={() => run(() => restoreAccess({ userId: flash.undo as string }))}>
+            <button type="button" className="pp-flash__act" disabled={busy} onClick={() => { const userId = flash.undo as string; run((password) => restoreAccess({ userId, password })) }}>
               Undo
             </button>
           ) : null}
@@ -458,7 +458,7 @@ function PersonLine({
     ]
   } else if (r.state === "removed") {
     main = (
-      <button type="button" className="btn" disabled={busy} onClick={() => onRun(() => restoreAccess({ userId: r.id }))}>
+      <button type="button" className="btn" disabled={busy} onClick={() => onRun((password) => restoreAccess({ userId: r.id, password }))}>
         Give access back
       </button>
     )
