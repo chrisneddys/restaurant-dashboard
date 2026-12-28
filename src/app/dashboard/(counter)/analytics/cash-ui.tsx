@@ -259,7 +259,7 @@ function Drawer({ d, i }: { d: CashDrawer; i: number }) {
   )
 }
 
-/** The week's counted drawers together. */
+/** The week's counted drawers: how many, and all the short and all the over ones added up. */
 function Counts({ week }: { week: CashStoreWeek }) {
   if (week.counted === 0 && !week.uncounted) return null
   return (
@@ -268,12 +268,16 @@ function Counts({ week }: { week: CashStoreWeek }) {
       <div className="csh-dr">
         <dl>
           <div>
-            <dt>Drawers counted</dt>
+            <dt>Counted</dt>
             <dd>{week.counted}</dd>
           </div>
           <div>
-            <dt>Together</dt>
-            <dd className={`is-${week.gap?.tone ?? "none"}`}>{week.gap?.exact ?? "–"}</dd>
+            <dt>Short</dt>
+            <dd>{week.short ?? "–"}</dd>
+          </div>
+          <div>
+            <dt>Over</dt>
+            <dd>{week.over ?? "–"}</dd>
           </div>
         </dl>
         <small>{week.uncounted ?? "Short or over is worked out drawer by drawer, starting cash included."}</small>

@@ -114,6 +114,9 @@ export type CashStoreWeek = {
   bar: number
   /** The week's counted drawers together; null when none was counted. */
   gap: CashGap | null
+  /** Every short drawer added up, and every over one: "$12.40". Null when none was counted. */
+  short: string | null
+  over: string | null
   counted: number
   /** "1 drawer not counted", "1 without starting cash", or null. */
   uncounted: string | null
@@ -183,6 +186,9 @@ function sumOf(p: Parts): CashSum {
   return { total: total / 100, short: said(total / 100), exact: said(total / 100, true), steps, size: share(total) }
 }
 
+/** Longest a drawer has run is three days. One uncounted for longer was never counted, not still in use. */
+const LONGEST = 4
+
 /** The restaurant's day runs to 5 am, so a drawer opened at 1 am belongs to the night before. */
 const DAY_TURNS = 5 * 3_600_000
 const drawerDay = (at: Date) => businessDay(new Date(at.getTime() - DAY_TURNS))
@@ -194,28 +200,31 @@ function gapOf(off: number, limit: number): CashGap {
   const word = off < 0 ? "short" : "over"
   if (off === 0) return { text: "Matches", exact: "Matches", tone: "ok" }
   const v = Math.abs(off) / 100
+  const fine = Math.abs(off) <= Math.round(limit * 100)
+  const coins = Math.abs(off) < COINS
   return {
-    text: Math.abs(off) < COINS ? "Matches" : `${money(v)} ${word}`,
+    text: coins && fine ? "Matches" : `${money(v, { cents: coins })} ${word}`,
     exact: `${money(v, { cents: true })} ${word}`,
-    tone: Math.abs(off) <= Math.round(limit * 100) ? "ok" : word,
+    tone: fine ? "ok" : word,
   }
 }
 
 const unknown = (text: string): CashGap => ({ text, exact: text, tone: "none" })
 
-type Counted = { row: DrawerRow; day: string; /** Counted minus should be, in cents; null when it can't be told. */ off: number | null; view: CashDrawer }
+type Counted = { row: DrawerRow; day: string; /** Counted minus should be, in cents; null when it can't be told. */ off: number | null; /** Nobody counted it because it is still running. */ inUse: boolean; view: CashDrawer }
 
-function readDrawer(row: DrawerRow, limit: number, today: string): Counted {
+function readDrawer(row: DrawerRow, limit: number, today: string, newest: boolean): Counted {
   const day = drawerDay(row.openedAt)
   const should = cents(row.start) + cents(row.sales) - cents(row.refunds) + cents(row.paidIn) - cents(row.paidOut)
   const exact = (v: number) => said(v / 100, true)
+  const inUse = newest && row.counted === null && row.closedAt === null && day >= addDays(today, -LONGEST)
   // Nobody opens on $0: the starting cash was never typed in, and a count set
   // against it would always look far over.
   const noStart = cents(row.start) === 0
   const off = row.counted === null || noStart ? null : cents(row.counted) - should
   const closed = row.closedAt
     ? `, closed ${drawerDay(row.closedAt) === day ? "" : `${weekdayDay(row.closedAt)}, `}${clock(row.closedAt)}`
-    : row.counted === null && day === today ? ", still open" : ""
+    : inUse ? ", still open" : ""
   const then = [
     `${exact(cents(row.sales))} in cash orders`,
     row.refunds ? `${exact(cents(row.refunds))} refunded` : "",
@@ -223,33 +232,51 @@ function readDrawer(row: DrawerRow, limit: number, today: string): Counted {
     row.paidOut ? `${exact(cents(row.paidOut))} taken out` : "",
   ].filter(Boolean).join(", ")
   return {
-    row, day, off,
+    row, day, off, inUse,
     view: {
       key: row.openedAt.toISOString(),
       when: `Opened ${clock(row.openedAt)}${closed}`,
       how: noStart ? `${then}.` : `Started with ${exact(cents(row.start))}, then ${then}.`,
       should: exact(should),
       counted: row.counted === null ? null : exact(cents(row.counted)),
-      gap: off !== null ? gapOf(off, limit) : row.counted !== null ? unknown("Can't tell") : unknown(day === today ? "Still open" : "Not counted"),
+      gap: off !== null ? gapOf(off, limit) : row.counted !== null ? unknown("Can't tell") : unknown(inUse ? "Still open" : "Not counted"),
       why: row.counted === null || !noStart ? null : "No starting cash was typed in, so short or over can't be told.",
     },
   }
 }
 
-/** Several drawers as one word: the total, unless one is short and another over. */
+const addOff = (all: Counted[]) => all.reduce((n, c) => n + c.off!, 0)
+
+/** A day's drawers as one word: what is wrong first, so a good count never hides a bad or a missing one. */
 function together(all: Counted[], limit: number): CashGap | null {
   if (all.length === 0) return null
+  const short = all.filter((c) => c.view.gap.tone === "short")
+  const over = all.filter((c) => c.view.gap.tone === "over")
+  if (short.length > 0 && over.length > 0) return { text: "Short, over", exact: "Some short, some over", tone: "short" }
+  if (short.length + over.length > 0) return gapOf(addOff([...short, ...over]), limit)
   const told = all.filter((c) => c.off !== null)
-  if (told.length === 0) return all[all.length - 1].view.gap
-  const tones = new Set(told.map((c) => c.view.gap.tone))
-  if (tones.has("short") && tones.has("over")) return { text: "Short, over", exact: "One short, one over", tone: "short" }
-  const sum = gapOf(told.reduce((n, c) => n + c.off!, 0), limit)
-  return tones.has("short") ? { ...sum, tone: "short" } : tones.has("over") ? { ...sum, tone: "over" } : { ...sum, tone: "ok" }
+  const lost = all.find((c) => c.off === null && !c.inUse)
+  if (lost || told.length === 0) return (lost ?? all[0]).view.gap
+  return { ...gapOf(addOff(told), limit), tone: "ok" }
 }
 
-const total = (all: Counted[], limit: number): CashGap | null => {
+/** A week's short and over apart, so one never hides the other. Null when nothing could be told. */
+function sides(all: Counted[]): { short: number; over: number } | null {
   const told = all.filter((c) => c.off !== null)
-  return told.length > 0 ? gapOf(told.reduce((n, c) => n + c.off!, 0), limit) : null
+  if (told.length === 0) return null
+  return { short: -addOff(told.filter((c) => c.off! < 0)), over: addOff(told.filter((c) => c.off! > 0)) }
+}
+
+const sidesText = (all: Counted[]): { short: string | null; over: string | null } => {
+  const s = sides(all)
+  return { short: s && said(s.short / 100, true), over: s && said(s.over / 100, true) }
+}
+
+const net = (all: Counted[], limit: number): CashGap | null => {
+  const s = sides(all)
+  if (!s) return null
+  const g = gapOf(s.over - s.short, limit)
+  return Math.abs(s.over - s.short) < COINS && s.short >= COINS ? { text: "Evens out", exact: "Evens out", tone: "ok" } : g
 }
 
 export function buildCashView(input: {
@@ -272,7 +299,7 @@ export function buildCashView(input: {
     (input.drawers ?? [])
       .filter((d) => d.storeId === s.id)
       .sort((a, b) => a.openedAt.getTime() - b.openedAt.getTime())
-      .map((d) => readDrawer(d, limits.get(s.id)!, today)),
+      .map((d, i, all) => readDrawer(d, limits.get(s.id)!, today, i === all.length - 1)),
   ]))
   const byKey = new Map(input.rows.map((r) => [`${r.storeId}|${r.day}`, r]))
   const { from } = cashSpan(input.end)
@@ -318,13 +345,14 @@ export function buildCashView(input: {
         noDrawer: days.filter((d) => d.noDrawer && d.day !== today).length,
         missing: days.filter((d) => d.missing).length,
         bar: 0,
-        gap: total(mine, limit),
+        gap: net(mine, limit),
+        ...sidesText(mine),
         counted: mine.filter((c) => c.row.counted !== null).length,
-        uncounted: uncountedWords(mine, today),
+        uncounted: uncountedWords(mine),
       }
     }
     const cash = said(all / 100)
-    const off = total(weekDrawers, 0)
+    const off = sidesText(weekDrawers)
     const open = monday <= today && sunday >= today
     const gaps = stores.reduce((n, s) => n + byStore[s.id].missing, 0)
     const where = stores.length === 1 ? ` at ${stores[0].name}` : ""
@@ -332,7 +360,7 @@ export function buildCashView(input: {
       key: monday,
       label: dayRange(monday, sunday),
       when: monday === thisMonday ? "This week so far" : monday === addDays(thisMonday, -7) ? "Last week" : null,
-      sentence: `in cash should be there${where} for Monday, ${shortDay(monday)} to Sunday, ${shortDay(sunday)}${open ? ", so far" : ""}.${gaps > 0 ? ` ${plural(gaps, "store day")} ${gaps === 1 ? "is" : "are"} not in from Otter yet, so this is too low.` : ""}${off ? ` The drawers counted came out ${off.tone === "ok" || off.text === "Matches" ? "even" : off.text}.` : ""}`,
+      sentence: `in cash should be there${where} for Monday, ${shortDay(monday)} to Sunday, ${shortDay(sunday)}${open ? ", so far" : ""}.${gaps > 0 ? ` ${plural(gaps, "store day")} ${gaps === 1 ? "is" : "are"} not in from Otter yet, so this is too low.` : ""}${off.short ? ` Counted drawers were ${off.short} short and ${off.over} over.` : ""}`,
       total: cash,
       byStore,
     }
@@ -350,13 +378,12 @@ function stillInUse(own: Counted[], day: string): string | null {
   const before = own.filter((c) => c.day < day)
   const c = before[before.length - 1]
   if (!c) return null
-  const last = own[own.length - 1] === c
-  const running = c.row.closedAt ? drawerDay(c.row.closedAt) >= day : c.row.counted === null && last
+  const running = c.row.closedAt ? drawerDay(c.row.closedAt) >= day : c.inUse
   return running ? weekdayDay(c.day) : null
 }
 
-function uncountedWords(all: Counted[], today: string): string | null {
-  const open = all.filter((c) => c.row.counted === null && c.day !== today).length
+function uncountedWords(all: Counted[]): string | null {
+  const open = all.filter((c) => c.row.counted === null && !c.inUse).length
   const blind = all.filter((c) => c.row.counted !== null && c.off === null).length
   const out = [open > 0 ? `${plural(open, "drawer")} not counted` : "", blind > 0 ? `${plural(blind, "drawer")} with no starting cash typed in` : ""].filter(Boolean)
   return out.length > 0 ? `${out.join(", ")}. ${open + blind === 1 ? "It is" : "They are"} left out of short and over.` : null

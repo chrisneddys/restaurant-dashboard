@@ -99,9 +99,9 @@ describe("what was counted", () => {
   })
 
   it("never calls an uncounted drawer short", () => {
-    const w = week([drawer({ counted: null })])
-    expect([w.days[0].gap?.text, w.gap, w.counted]).toEqual(["Not counted", null, 0])
-    expect(w.uncounted).toBe("1 drawer not counted. It is left out of short and over.")
+    const w = week([drawer({ counted: null }), drawer({ openedAt: new Date("2026-03-17T16:05:00Z"), start: 0 })])
+    expect([w.days[0].gap?.text, w.gap]).toEqual(["Not counted", null])
+    expect(w.uncounted).toBe("1 drawer not counted, 1 drawer with no starting cash typed in. They are left out of short and over.")
     const open = week([drawer({ openedAt: new Date("2026-03-18T16:00:00Z"), counted: null })], [row("a", "2026-03-18")])
     expect([open.days[2].gap?.text, open.uncounted]).toEqual(["Still open", null])
   })
@@ -115,7 +115,9 @@ describe("what was counted", () => {
   it("does not let a short drawer and an over one cancel out", () => {
     const w = week([drawer({ counted: 250 }), drawer({ openedAt: new Date("2026-03-16T23:00:00Z"), counted: 290 })])
     expect(w.days[0].gap?.text).toBe("Short, over")
-    expect(w.gap?.exact).toBe("Matches")
+    expect([w.gap?.text, w.short, w.over]).toEqual(["Evens out", "$20.00", "$20.00"])
+    const three = week([drawer({ counted: 264 }), drawer({ openedAt: new Date("2026-03-16T20:00:00Z"), counted: 275 }), drawer({ openedAt: new Date("2026-03-16T23:00:00Z"), counted: 275 })])
+    expect(three.days[0].gap?.text).toBe("$6 short")
   })
 
   it("keeps a drawer opened after midnight on the night before, and says which day a long one is on", () => {
@@ -128,6 +130,20 @@ describe("what was counted", () => {
   it("opens a day that has a count but no cash sales, and says how the week's counts came out", () => {
     const v = last(view([], { sent: new Set(["a|2026-03-16"]), drawers: [drawer({ counted: 258 })] }))
     expect(v.byStore.a.days[0].sum?.total).toBe(0)
-    expect(v.sentence).toContain("The drawers counted came out $12 short.")
+    expect(v.sentence).toContain("Counted drawers were $12.00 short and $0.00 over.")
+  })
+
+  it("calls a drawer still open only while it can be, then says it was never counted", () => {
+    const running = week([drawer({ counted: null })])
+    expect([running.days[0].gap?.text, running.days[1].sameAs, running.uncounted]).toEqual(["Still open", "Mon Mar 16", null])
+    const old = view([], { stores: [stores[0]], drawers: [drawer({ openedAt: new Date("2026-03-09T16:05:00Z"), counted: null })] })
+    expect(old.weeks[6].byStore.a.days[0].gap?.text).toBe("Not counted")
+    expect(last(old).byStore.a.days[0].sameAs).toBeNull()
+  })
+
+  it("does not hide an uncounted drawer behind one that matched, or coins past a $0 limit", () => {
+    const two = week([drawer({ counted: null }), drawer({ openedAt: new Date("2026-03-16T23:00:00Z") })])
+    expect(two.days[0].gap?.text).toBe("Not counted")
+    expect(week([drawer({ counted: 269.7 })], undefined, 0).days[0].gap).toEqual({ text: "$0.30 short", exact: "$0.30 short", tone: "short" })
   })
 })
