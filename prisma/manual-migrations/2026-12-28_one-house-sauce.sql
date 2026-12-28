@@ -6,6 +6,12 @@
 -- inventory is open, then the "COGS Refresh" workflow (force).
 -- Running it twice changes nothing the second time.
 --
+-- Set the cup bucket's size first (cups in a full one x 1.52 oz). Without it,
+-- every inventory with a bucket on it reads "can't tell", and To order falls
+-- back to an older inventory. With it, put the number in step 1 and step 4.
+-- Before running, also check that no StockTransfer or InventoryAdjustment is
+-- on the cups (none on 2026-12-28): step 4 does not carry those over.
+--
 --  1. House sauce gets two more boxes: cup buckets and cases of bought cups.
 --  2. "House sauce cups" comes off the inventory list. The ingredient, its
 --     bills and its price stay.
@@ -26,11 +32,13 @@ UPDATE "CountItem" SET active = false, "updatedAt" = now()
 -- 3. The recipe.
 UPDATE "RecipeIngredient" SET "canonicalIngredientId" = 'cmo58ukjr004u3nu9uvuixnr2', quantity = 1.52, unit = 'oz',
        notes = 'Filled from the bags at all three stores (owner, 2026-12-28)', "updatedAt" = now()
- WHERE id = 'cmxh4uujvc520328837ff' AND "canonicalIngredientId" = 'cmonujc4l0001rxu9wh7dwatk';
+ WHERE "recipeId" = 'cmm48cpo6000voxu9lafghk62' AND "canonicalIngredientId" = 'cmonujc4l0001rxu9wh7dwatk';
 INSERT INTO "RecipeIngredient" (id, "recipeId", "canonicalIngredientId", quantity, unit, "updatedAt")
-VALUES ('ri_extra_sauce_cup_20261228', 'cmm48cpo6000voxu9lafghk62', 'cmo58uljs005a3nu9ksul9kn5', 1, 'each', now()),
-       ('ri_extra_sauce_lid_20261228', 'cmm48cpo6000voxu9lafghk62', 'cmo58uphn00703nu9i90i7s3t', 1, 'each', now())
-ON CONFLICT (id) DO NOTHING;
+SELECT v.id, 'cmm48cpo6000voxu9lafghk62', v.ing, 1, 'each', now()
+  FROM (VALUES ('ri_extra_sauce_cup_20261228', 'cmo58uljs005a3nu9ksul9kn5'),
+               ('ri_extra_sauce_lid_20261228', 'cmo58uphn00703nu9i90i7s3t')) AS v(id, ing)
+ WHERE NOT EXISTS (SELECT 1 FROM "RecipeIngredient" r
+                    WHERE r."recipeId" = 'cmm48cpo6000voxu9lafghk62' AND r."canonicalIngredientId" = v.ing);
 
 -- 4. Past inventories. "updatedAt" is left alone: it is when a count was really done.
 -- A sauce line was typed as cases, bags, bottles (two early ones: cases,
@@ -41,15 +49,15 @@ SELECT id, cup_id, c, l, b, bk, cc, c * 256 + l * 64 + b * 37.9 + cc * 270 AS oz
   SELECT s.id, k.id AS cup_id, (sv->>0)::float AS c,
          CASE jsonb_array_length(sv) WHEN 3 THEN (sv->>1)::float ELSE 0 END AS l,
          CASE jsonb_array_length(sv) WHEN 3 THEN (sv->>2)::float ELSE (sv->>1)::float END AS b,
-         (kv->>1)::float AS bk, (kv->>0)::float AS cc
+         coalesce((kv->>1)::float, 0) AS bk, coalesce((kv->>0)::float, 0) AS cc
     FROM "StockCountLine" s
     JOIN "StockCount" n ON n.id = s."stockCountId"
     JOIN "Store" st ON st.id = n."storeId" AND st."accountId" = 'acc_default_chrisneddys'
-    JOIN "StockCountLine" k ON k."stockCountId" = s."stockCountId" AND k."canonicalIngredientId" = 'cmonujc4l0001rxu9wh7dwatk'
+    LEFT JOIN "StockCountLine" k ON k."stockCountId" = s."stockCountId" AND k."canonicalIngredientId" = 'cmonujc4l0001rxu9wh7dwatk'
    CROSS JOIN LATERAL (SELECT s.breakdown::jsonb->'cmvt3jd1p000507l7xizl2bk5' AS sv, k.breakdown::jsonb->'cmvt3jd0x000107l7b6xrsy4p' AS kv) v
    WHERE s."canonicalIngredientId" = 'cmo58ukjr004u3nu9uvuixnr2'
      AND jsonb_typeof(sv) = 'array' AND jsonb_array_length(sv) IN (2, 3)
-     AND jsonb_typeof(kv) = 'array' AND jsonb_array_length(kv) = 2) x;
+     AND (k.id IS NULL OR (jsonb_typeof(kv) = 'array' AND jsonb_array_length(kv) = 2))) x;
 
 UPDATE "StockCountLine" t SET
    breakdown = jsonb_set(t.breakdown::jsonb, '{cmvt3jd1p000507l7xizl2bk5}', jsonb_build_array(o.c, o.l, o.b, o.bk, o.cc)),

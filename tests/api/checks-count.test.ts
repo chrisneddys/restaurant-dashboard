@@ -253,7 +253,7 @@ describe("POST count/save and count/finish", () => {
 
   it("rejects negative and oversized numbers before anything is opened", async () => {
     expect((await save(req("save", { pass: countPass(), countItemId: "ci1", values: [-1] }), ctx)).status).toBe(400)
-    expect((await save(req("save", { pass: countPass(), countItemId: "ci1", values: [1, 2, 3, 4, 5] }), ctx)).status).toBe(400)
+    expect((await save(req("save", { pass: countPass(), countItemId: "ci1", values: [1, 2, 3, 4, 5, 6] }), ctx)).status).toBe(400)
     expect(core.openCount).not.toHaveBeenCalled()
   })
 

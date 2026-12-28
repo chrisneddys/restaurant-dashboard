@@ -1,6 +1,6 @@
 import { resolveLayers, type Layer } from "@/lib/counter/count-layers"
 import { isBoxUnit } from "@/lib/counter/bill-line"
-import { caseOf } from "@/lib/counter/shown-unit"
+import { caseOf, isBoughtReady } from "@/lib/counter/shown-unit"
 import { unitsCompatible } from "@/lib/unit-conversion"
 
 /**
@@ -49,7 +49,7 @@ export function packCopies(edit: {
     : isBoxUnit(caseUnit) ? (changed ? box.per : null)
     : stored === null ? null
     : (factors.find((f) => same(f.from, stored))?.to ?? null)
-  const inner = edit.after.filter((l) => !l.unsized && l.per > 1 && box !== null && l.per < box.per).sort((a, b) => b.per - a.per)[0]
+  const inner = edit.after.filter((l) => !l.unsized && !isBoughtReady(l.label) && l.per > 1 && box !== null && l.per < box.per).sort((a, b) => b.per - a.per)[0]
   return {
     recipeUnitsPerCase: perCase,
     innerPacksPerCase: perCase !== null && isBoxUnit(caseUnit) && inner && edit.ingredient.innerPacksPerCase !== null ? perCase / inner.per : null,

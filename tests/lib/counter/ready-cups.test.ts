@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { MAX_LAYERS, resolveLayers, shelfTotal, unconverted } from "@/lib/counter/count-layers"
+import { packCopies } from "@/lib/counter/pack-copies"
 import { boughtAsOf } from "@/lib/counter/ready-cups"
 import { caseOf } from "@/lib/counter/shown-unit"
 
@@ -37,5 +38,10 @@ describe("house sauce in five boxes", () => {
   })
   it("is still bought by the case of bags, though a case of cups holds more", () => {
     expect(caseOf({ recipeUnit: "oz", layers: [LAYERS.map((l, i) => ({ ...l, per: layers[i].per }))] })?.per).toBe(256)
+  })
+  it("a new case size counts the bags in it, never the bought cups", () => {
+    const after = resolveLayers([{ ...LAYERS[0], qty: 6 }, ...LAYERS.slice(1)], "oz")
+    const copies = packCopies({ before: layers, after: after.ok ? after.layers : [], recipeUnit: "oz", ingredient: { caseUnit: "CS", recipeUnitsPerCase: 256, innerPacksPerCase: 4 } })
+    expect(copies).toMatchObject({ recipeUnitsPerCase: 384, innerPacksPerCase: 6 })
   })
 })
