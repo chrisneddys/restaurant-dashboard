@@ -7,6 +7,7 @@ import { hasOwnerAccess } from "@/lib/auth"
 import { requireOwnerStore, getSession } from "@/lib/auth-scope"
 import { prisma } from "@/lib/prisma"
 import {
+  MAX_LAYERS,
   COUNT_AREAS,
   WASTE_REASONS,
   packLayers,
@@ -93,7 +94,7 @@ export async function startCount(storeId: string, week?: CountWeekPick | null): 
   }
 }
 
-const CountValues = z.array(z.number().min(0, "A number can't be negative").max(1_000_000)).max(4)
+const CountValues = z.array(z.number().min(0, "A number can't be negative").max(1_000_000)).max(MAX_LAYERS)
 const SaveItemInput = z.object({
   countId: z.string().min(1),
   countItemId: z.string().min(1),
@@ -387,7 +388,7 @@ const LayersInput = z.object({
   layers: z
     .array(z.object({ label: z.string().trim().min(1, "Every layer needs a name").max(40), qty: z.number(), of: z.string().trim().min(1).max(40), quarters: z.boolean().optional(), unsized: z.boolean().optional(), say: z.boolean().optional() }))
     .min(1)
-    .max(4),
+    .max(MAX_LAYERS),
 })
 
 export async function saveCountItemSetup(input: z.input<typeof LayersInput>): Promise<ActionResult> {

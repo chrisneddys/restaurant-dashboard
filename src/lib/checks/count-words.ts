@@ -56,6 +56,8 @@ const UNITS: Record<string, [one: string, many: string]> = {
   "cases of sauce bags": ["Caja de bolsas de salsa", "Cajas de bolsas de salsa"],
   "loose sauce bags": ["Bolsa de salsa suelta", "Bolsas de salsa sueltas"],
   "sauce bottles": ["Botella de salsa", "Botellas de salsa"],
+  "cup buckets": ["Cubeta de vasitos", "Cubetas de vasitos"],
+  "cases of bought cups": ["Caja de vasitos comprados", "Cajas de vasitos comprados"],
   "buckets": ["Cubeta", "Cubetas"],
   "jars": ["Frasco", "Frascos"],
   "sticks": ["Barra", "Barras"],

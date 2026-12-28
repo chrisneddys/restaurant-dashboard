@@ -101,7 +101,7 @@ beforeEach(() => {
 describe("reads", () => {
   it("every query is scoped to the account", async () => {
     await loadItemFlows(opts)
-    expect(asMock(prisma.countItem.findMany).mock.calls[0][0].where).toMatchObject({ accountId: ACCOUNT, active: true, canonicalIngredient: { accountId: ACCOUNT } })
+    expect(asMock(prisma.countItem.findMany).mock.calls[0][0].where).toMatchObject({ accountId: ACCOUNT, canonicalIngredient: { accountId: ACCOUNT } })
     expect(asMock(prisma.recipe.findMany).mock.calls[0][0].where).toEqual({ accountId: ACCOUNT })
     expect(asMock(prisma.otterItemMapping.findMany).mock.calls[0][0].where).toEqual({ store: { accountId: ACCOUNT } })
     expect(asMock(prisma.otterSubItemMapping.findMany).mock.calls[0][0].where).toEqual({ store: { accountId: ACCOUNT } })

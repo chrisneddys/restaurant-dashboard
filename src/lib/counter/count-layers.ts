@@ -65,6 +65,9 @@ export interface Layer extends LayerInput {
   per: number
 }
 
+/** The most boxes one item is entered in. House sauce takes five: cases, bags, bottles, cup buckets, bought cups. */
+export const MAX_LAYERS = 5
+
 type ResolveResult = { ok: true; layers: Layer[] } | { ok: false; error: string }
 
 /**
@@ -74,7 +77,7 @@ type ResolveResult = { ok: true; layers: Layer[] } | { ok: false; error: string 
  */
 export function resolveLayers(input: LayerInput[], recipeUnit: string): ResolveResult {
   if (input.length === 0) return { ok: false, error: "Add at least one way to enter it" }
-  if (input.length > 4) return { ok: false, error: "Four layers at most" }
+  if (input.length > MAX_LAYERS) return { ok: false, error: "Five layers at most" }
   const out: Layer[] = new Array(input.length)
   const said = input.findIndex((l) => l.say && !l.unsized)
   for (let i = input.length - 1; i >= 0; i--) {

@@ -26,7 +26,7 @@ vi.mock("@/lib/recipe-cost", () => ({ batchRecipeCosts: vi.fn(async () => new Ma
 // No add-ons here: what they use has its own test (product-usage-add-ons).
 vi.mock("@/lib/canonical-cost-batch", () => ({ batchCanonicalCosts: vi.fn(async () => new Map()) }))
 vi.mock("@/lib/counter/adapters/bought-vs-sold", () => ({
-  loadUseInputs: vi.fn(async () => ({ items: [], book: {}, itemRecipe: () => undefined, addOnRecipe: () => undefined })),
+  loadUseInputs: vi.fn(async () => ({ items: [], boughtAs: new Map(), book: {}, itemRecipe: () => undefined, addOnRecipe: () => undefined })),
   loadAddOnRows: vi.fn(async () => []),
 }))
 

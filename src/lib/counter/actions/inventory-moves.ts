@@ -5,7 +5,7 @@ import { z } from "zod"
 import { hasOwnerAccess } from "@/lib/auth"
 import { getSession } from "@/lib/auth-scope"
 import { prisma } from "@/lib/prisma"
-import { layersFor, shelfTotal, unconverted, valuesFit } from "@/lib/counter/count-layers"
+import { MAX_LAYERS, layersFor, shelfTotal, unconverted, valuesFit } from "@/lib/counter/count-layers"
 import { loadFinished } from "@/lib/counter/adapters/inventory-plain"
 import { planMove } from "@/lib/counter/inventory-moves"
 import { isWeekStartDay } from "@/lib/inventory/count-week"
@@ -69,7 +69,7 @@ const RecordInput = z.object({
   ingredientId: z.string().min(1),
   countItemId: z.string().min(1),
   /** One number per layer of the CountItem, as the walk takes them. */
-  values: z.array(z.number().min(0).max(100_000)).min(1).max(4),
+  values: z.array(z.number().min(0).max(100_000)).min(1).max(MAX_LAYERS),
   /** The week on screen (its closing inventory's id), or null for the latest. An id the store does not have is refused. */
   weekId: z.string().min(1).nullable(),
   /** "since": after the store's last inventory; "week": the week on screen; "before": the one before it (`MoveWhen`). */
