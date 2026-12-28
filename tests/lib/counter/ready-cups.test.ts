@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+vi.mock("@/lib/prisma", () => ({ prisma: {} }))
+
 import { MAX_LAYERS, resolveLayers, shelfTotal, unconverted } from "@/lib/counter/count-layers"
 import { packCopies } from "@/lib/counter/pack-copies"
 import { boughtAsOf } from "@/lib/counter/ready-cups"
