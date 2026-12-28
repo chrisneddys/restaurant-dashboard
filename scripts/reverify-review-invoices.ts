@@ -30,6 +30,11 @@
 //   npx tsx scripts/reverify-review-invoices.ts                       # dry run, every account
 //   npx tsx scripts/reverify-review-invoices.ts --apply               # persist
 //   npx tsx scripts/reverify-review-invoices.ts --account <accountId> # one account
+//
+// `--bills <id,id>` re-checks only those bills, and re-prices only what is on
+// them (and on `--reprice <id,id>`, bills set aside by hand). It prints ids,
+// statuses and reason kinds, never a vendor, name or amount: that form runs in
+// a GitHub job, whose log anyone can read (#354).
 
 import fs from "fs"
 import path from "path"
@@ -52,6 +57,16 @@ const accountArg = (() => {
   const i = process.argv.indexOf("--account")
   return i >= 0 ? process.argv[i + 1] : undefined
 })()
+
+const idsAfter = (flag: string): string[] => {
+  const i = process.argv.indexOf(flag)
+  return i >= 0 ? (process.argv[i + 1] ?? "").split(",").map((s) => s.trim()).filter(Boolean) : []
+}
+const BILLS = idsAfter("--bills")
+const REPRICE = idsAfter("--reprice")
+const ONLY_BILLS = process.argv.includes("--bills")
+if (ONLY_BILLS && BILLS.length === 0) throw new Error("--bills needs at least one bill id")
+if (REPRICE.length > 0 && !ONLY_BILLS) throw new Error("--reprice only goes with --bills")
 
 /** The printed date from the stored extraction, when there is one. */
 function printedDate(rawExtractionJson: string | null): string | null {
@@ -88,7 +103,7 @@ async function main() {
 
   for (const { id: accountId } of accounts) {
     const held = await prisma.invoice.findMany({
-      where: { accountId, status: { in: ["REVIEW", "PENDING"] } },
+      where: { accountId, status: { in: ["REVIEW", "PENDING"] }, ...(ONLY_BILLS ? { id: { in: BILLS } } : {}) },
       select: {
         id: true,
         vendorName: true,
@@ -172,7 +187,9 @@ async function main() {
           ? (inv.reviewReasons as Array<{ kind?: string }>).map((r) => r.kind).join(", ")
           : "none"
         const after = verdict.reviewReasons.map((r) => r.kind).join(", ") || "none"
-        console.log(
+        if (ONLY_BILLS) {
+          console.log(`  ${inv.id}: ${inv.status} → ${verdict.status}; reasons [${before}] → [${after}]; store ${match?.storeId === inv.storeId ? "unchanged" : "CHANGES"}`)
+        } else console.log(
           `  ${inv.status} → ${verdict.status}  ${label}\n` +
             `    address: ${inv.deliveryAddress ?? "(none)"} → store ${match?.storeId ?? "none"} ` +
             `@ ${match ? (match.confidence * 100).toFixed(0) + "%" : "-"} (was ${inv.storeId ?? "none"} @ ` +
@@ -199,6 +216,21 @@ async function main() {
           },
         })
       }
+    }
+
+    if (ONLY_BILLS) {
+      // Only what these bills hold: a full re-price would move items nobody asked about.
+      const bills = await prisma.invoice.findMany({
+        where: { accountId, OR: [{ id: { in: BILLS }, status: "MATCHED" }, { id: { in: REPRICE } }] },
+        select: { id: true },
+      })
+      if (APPLY) {
+        const { recostInvoiceItems } = await import("@/lib/withdraw-auto-link")
+        for (const b of bills) await recostInvoiceItems(accountId, b.id)
+        await bustTags(["invoices", "pnl", `account:${accountId}`])
+      }
+      console.log(`  ${bills.length} bill(s) ${APPLY ? "re-priced" : "would be re-priced, plus any verified above"}`)
+      continue
     }
 
     if (!APPLY) {
