@@ -166,6 +166,10 @@ display:grid;grid-template-columns:212px 1fr;
 .pagehead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
 /* The name of a thing that has its own page. */
 .ct-namelink{color:inherit;text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
+/* On the phone the name takes a tap 44px tall around it; what is drawn stays the same. */
+.ct-phone .ct-namelink{position:relative;display:inline-block}
+.ct-phone .ct-namelink::after{content:"";position:absolute;left:0;right:0;top:50%;height:max(44px,100%);transform:translateY(-50%)}
+.ct-phone .iv-change{position:relative;z-index:1}
 .pagehead h2{font-family:var(--display);margin:0;font-size:var(--t-xl);font-weight:700;letter-spacing:-.03em;line-height:1.1}
 .pagehead .sub{margin:3px 0 0;font-size:var(--t-cap);color:var(--ink-3)}
 .seg{display:flex;gap:2px;padding:2px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--sunk)}
