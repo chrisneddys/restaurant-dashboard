@@ -79,8 +79,10 @@ function windowPaused(day: string, window: CheckWindow, pauses: PauseSpan[] | un
 
 /**
  * When a check started counting: when it was set up, or later, when it was
- * last switched on or its store opened (#462). A check that was missed while it
- * was on keeps its own record, so this never hides one.
+ * last switched on or its store opened (#462). A check missed while it was on
+ * gets its own record when it closes itself, and a record outranks this. Only a
+ * miss with no record yet (closed minutes ago, or from before checks closed
+ * themselves, 2026-11-10) stops showing once a check is switched off and on.
  */
 export function countsSince(t: { createdAt: Date; activeSince?: Date | null }): Date {
   return t.activeSince && t.activeSince > t.createdAt ? t.activeSince : t.createdAt

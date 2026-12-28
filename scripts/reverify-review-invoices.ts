@@ -68,6 +68,11 @@ const ONLY_BILLS = process.argv.includes("--bills")
 if (ONLY_BILLS && BILLS.length === 0) throw new Error("--bills needs at least one bill id")
 if (REPRICE.length > 0 && !ONLY_BILLS) throw new Error("--reprice only goes with --bills")
 
+// Shared code warns with vendors and prices, and database errors quote the row.
+// In the public form those lines are counted, never shown.
+let hidden = 0
+if (ONLY_BILLS) console.warn = console.error = () => void hidden++
+
 /** The printed date from the stored extraction, when there is one. */
 function printedDate(rawExtractionJson: string | null): string | null {
   if (!rawExtractionJson) return null
@@ -188,7 +193,13 @@ async function main() {
           : "none"
         const after = verdict.reviewReasons.map((r) => r.kind).join(", ") || "none"
         if (ONLY_BILLS) {
-          console.log(`  ${inv.id}: ${inv.status} → ${verdict.status}; reasons [${before}] → [${after}]; store ${match?.storeId === inv.storeId ? "unchanged" : "CHANGES"}`)
+          // Which store a bill belongs to is a person's answer (#411), so this form never moves one.
+          if (before.includes("low_match_confidence") || match?.storeId !== inv.storeId) {
+            console.log(`  ${inv.id}: left alone, its store is in question`)
+            stillHeld++
+            continue
+          }
+          console.log(`  ${inv.id}: ${inv.status} → ${verdict.status}; reasons [${before}] → [${after}]`)
         } else console.log(
           `  ${inv.status} → ${verdict.status}  ${label}\n` +
             `    address: ${inv.deliveryAddress ?? "(none)"} → store ${match?.storeId ?? "none"} ` +
@@ -282,10 +293,14 @@ async function main() {
     `\n${verified} invoice(s) ${APPLY ? "verified" : "would be verified"}, ${stillHeld} still held ` +
       `(their prices stay out of recipe costs); ${pricesMoved} ingredient price(s) ${APPLY ? "re-derived" : "would move"}.`,
   )
+  if (hidden > 0) {
+    console.log(`${hidden} warning(s) from shared code not shown: this log is public.`)
+  }
   await prisma.$disconnect()
 }
 
 main().catch((err) => {
-  console.error(err)
+  if (ONLY_BILLS) console.log(`Failed: ${err instanceof Error ? err.name : "unknown error"}`)
+  else console.error(err)
   process.exit(1)
 })
