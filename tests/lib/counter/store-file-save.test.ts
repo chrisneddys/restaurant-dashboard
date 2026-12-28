@@ -116,6 +116,27 @@ describe("updateStore — one unit, strict", () => {
   })
 })
 
+describe("opening a store starts its checks' count (#462)", () => {
+  const save = async (was: string, now?: string) => {
+    vi.mocked(prisma.store.update).mockClear()
+    vi.mocked(prisma.store.findFirst).mockResolvedValue({ id: "s1", lifecycleStage: was } as never)
+    const f = new FormData()
+    f.set("name", "Glendale")
+    f.set("isActive", "true")
+    if (now) f.set("lifecycleStage", now)
+    await realUpdateStore("s1", f)
+    return vi.mocked(prisma.store.update).mock.calls[0][0].data as { checkTemplates?: unknown }
+  }
+
+  it("only when it leaves Not open yet", async () => {
+    expect((await save("pre_open", "ready")).checkTemplates).toEqual({ updateMany: { where: {}, data: { activeSince: expect.any(Date) } } })
+    expect((await save("pre_open", "warming_up")).checkTemplates).toBeDefined()
+    expect((await save("pre_open", "pre_open")).checkTemplates).toBeUndefined()
+    expect((await save("pre_open")).checkTemplates).toBeUndefined()
+    expect((await save("warming_up", "ready")).checkTemplates).toBeUndefined()
+  })
+})
+
 describe("employer payroll tax — a store-file setting, in percents", () => {
   function form(over: Record<string, string>) {
     const f = new FormData()

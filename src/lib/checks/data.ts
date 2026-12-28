@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma"
-import { cellStatus, type CellStatus, type PauseSpan } from "./status"
+import { cellStatus, countsSince, type CellStatus, type PauseSpan } from "./status"
 import { addDays, CHECK_KINDS, dayToDb, dbToDay, windowBounds, WINDOW_SELECT, type CheckKindName, type CheckWindow } from "./time"
 import { getAccountStores } from "@/lib/account-stores"
 import { DEFAULT_TEMPLATES } from "./defaults"
@@ -81,7 +81,7 @@ export type GridCell = {
   people: string[]
 }
 
-export type GridTemplate = CheckWindow & { id: string; kind: CheckKindName; enabled: boolean; createdAt: Date; itemCount: number }
+export type GridTemplate = CheckWindow & { id: string; kind: CheckKindName; enabled: boolean; createdAt: Date; activeSince?: Date | null; itemCount: number }
 
 export type GridStore = {
   id: string
@@ -191,7 +191,7 @@ export async function loadCheckGrid(opts: {
     prisma.checkTemplate.findMany({
       where: { storeId: { in: storeIds }, store: { accountId: opts.accountId } },
       select: {
-        id: true, storeId: true, kind: true, ...WINDOW_SELECT, enabled: true, createdAt: true,
+        id: true, storeId: true, kind: true, ...WINDOW_SELECT, enabled: true, createdAt: true, activeSince: true,
         sections: { where: { enabled: true }, select: { _count: { select: { items: true } } } },
       },
     }),
@@ -256,7 +256,7 @@ export async function loadCheckGrid(opts: {
       templates = await prisma.checkTemplate.findMany({
         where: { storeId: { in: storeIds }, store: { accountId: opts.accountId } },
         select: {
-          id: true, storeId: true, kind: true, ...WINDOW_SELECT, enabled: true, createdAt: true,
+          id: true, storeId: true, kind: true, ...WINDOW_SELECT, enabled: true, createdAt: true, activeSince: true,
           sections: { where: { enabled: true }, select: { _count: { select: { items: true } } } },
         },
       })
@@ -285,6 +285,7 @@ export async function loadCheckGrid(opts: {
         christmasDueMin: t.christmasDueMin,
         enabled: t.enabled,
         createdAt: t.createdAt,
+        activeSince: t.activeSince,
         itemCount: t.sections.reduce((n, s) => n + s._count.items, 0),
       }))
     const preOpen = store.lifecycleStage === "pre_open"
@@ -345,7 +346,7 @@ export async function loadCheckGrid(opts: {
             closed: preOpen || closedDays.includes(day),
             submission: sub && rec ? { lateMinutes: sub.lateMinutes, done: rec.done, total: rec.total, autoClosed: sub.autoClosed } : null,
             now: opts.now,
-            since: t.createdAt,
+            since: countsSince(t),
             pauses: storePauses,
           }),
           submission: sub
