@@ -31,7 +31,11 @@ jobs:
       - run: npm ci
       - run: npx prisma generate
       - name: Re-check
-        run: npx tsx scripts/reverify-review-invoices.ts --bills "$BILLS" --reprice "$REPRICE" ${{ inputs.apply && '--apply' || '' }}
+        # Prisma prints its own errors, which quote the row, so only known lines pass.
+        run: |
+          set -o pipefail
+          npx tsx scripts/reverify-review-invoices.ts --bills "$BILLS" --reprice "$REPRICE" ${{ inputs.apply && '--apply' || '' }} 2>/dev/null \
+            | grep -E '^(APPLY|DRY RUN|  [a-z0-9]{25}: (REVIEW|PENDING|left alone)|  [0-9]+ bill\(s\)|[0-9]+ (invoice|warning)\(s\)|Failed: [A-Za-z ]+$)'
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
