@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { refundsOf } from "@/lib/pnl"
 import {
   dateRangeSchema,
   parseDateRange,
@@ -27,23 +28,21 @@ type RefundRow = {
   date?: string
   /** Present when groupBy === 'platform'. */
   platform?: string
-  /** Sum of `tpRefundsAdjustments` across the bucket, signed as Otter sends
+  /** Sum of `refundsOf` across the bucket, signed as Otter sends
    *  it: refunds and adjustments arrive negative. Rows are ordered by size
    *  (largest refund first); the sign is not flipped here. */
   refunds: number
 }
 
 /**
- * Refunds tool. Source field: `OtterDailySummary.tpRefundsAdjustments` —
- * only third-party platforms record this in the daily summary; first-party
- * cash/card refunds aren't broken out. The chat surfaces this honestly:
- * the tool description names the limitation so the model can defer when
- * the user asks about FP refunds.
+ * Refunds tool. Reads the same two summary fields as the P&L's refund line
+ * (`refundsOf`): delivery-app refunds and adjustments, and in-house lost
+ * revenue, so the chat's total and the statement's agree.
  */
 export const getRefunds: ChatTool<typeof params, RefundRow[]> = {
   name: "getRefunds",
   description:
-    "Returns refunds + adjustments from the Otter daily summary across an owner-scoped slice of stores. Source data covers third-party platforms only (DoorDash / UberEats / Grubhub etc.); first-party cash/card refunds are not in the daily summary. groupBy 'platform' is the default; use 'day' for trend questions.",
+    "Returns refunds + adjustments from the Otter daily summary across an owner-scoped slice of stores. Covers every channel: delivery apps (DoorDash / UberEats / Grubhub etc.) and in-house orders at the register or website. The total matches the refunds line on the P&L. groupBy 'platform' is the default; use 'day' for trend questions.",
   parameters: params,
   async execute(args, ctx) {
     const storeIds = await resolveStoreIds(ctx, args.storeIds)
@@ -57,12 +56,12 @@ export const getRefunds: ChatTool<typeof params, RefundRow[]> = {
           storeId: { in: storeIds },
           date: { gte: from, lte: to },
         },
-        _sum: { tpRefundsAdjustments: true },
+        _sum: { tpRefundsAdjustments: true, fpLostRevenue: true },
       })
       return grouped
         .map((r) => ({
           platform: r.platform,
-          refunds: r._sum.tpRefundsAdjustments ?? 0,
+          refunds: refundsOf(r._sum),
         }))
         .filter((r) => r.refunds !== 0)
         // Refunds arrive NEGATIVE (see `rowSales` in `@/lib/pnl`), so a plain
@@ -76,13 +75,13 @@ export const getRefunds: ChatTool<typeof params, RefundRow[]> = {
         storeId: { in: storeIds },
         date: { gte: from, lte: to },
       },
-      _sum: { tpRefundsAdjustments: true },
+      _sum: { tpRefundsAdjustments: true, fpLostRevenue: true },
       orderBy: { date: "asc" },
     })
     return grouped
       .map((r) => ({
         date: ymd(r.date as Date),
-        refunds: r._sum.tpRefundsAdjustments ?? 0,
+        refunds: refundsOf(r._sum),
       }))
       .filter((r) => r.refunds !== 0)
   },

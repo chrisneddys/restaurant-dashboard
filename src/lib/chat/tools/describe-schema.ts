@@ -71,7 +71,7 @@ const CATALOG: SchemaDomain[] = [
       // a routing rule for it — so the one tool the model is sent here to
       // check for was the one it could not find. `tests/lib/chat/tools/
       // describe-schema.test.ts` now fails on any tool missing from here.
-      { name: "getRefunds", useFor: "third-party refunds by platform over a date range" },
+      { name: "getRefunds", useFor: "refunds by platform or day over a date range, delivery apps and in-house" },
     ],
   },
   {
