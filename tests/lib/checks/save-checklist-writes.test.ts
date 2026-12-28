@@ -132,6 +132,19 @@ beforeEach(() => {
 })
 
 describe("saveChecklist writes only what changed", () => {
+  it("switching a check on starts its count now; any other change leaves it (#462)", async () => {
+    asMock(prisma.checkTemplate.findUnique).mockResolvedValue({ ...savedCheck(), enabled: false })
+    await saveChecklist(sameInput())
+    expect(asMock(prisma.checkTemplate.update).mock.calls[0][0].data.activeSince).toBeInstanceOf(Date)
+
+    asMock(prisma.checkTemplate.update).mockClear()
+    asMock(prisma.checkTemplate.findUnique).mockResolvedValue(savedCheck())
+    await saveChecklist({ ...sameInput(), dueAtMin: HOURS.dueAtMin + 30 })
+    await saveChecklist({ ...sameInput(), enabled: false })
+    expect(prisma.checkTemplate.update).toHaveBeenCalledTimes(2)
+    for (const [arg] of asMock(prisma.checkTemplate.update).mock.calls) expect(arg.data).not.toHaveProperty("activeSince")
+  })
+
   it("an unchanged save writes nothing: no transaction, no template update, no reopen check, no revalidate", async () => {
     const r = await saveChecklist(sameInput())
     expect(r.ok).toBe(true)

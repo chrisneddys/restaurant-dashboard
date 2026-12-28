@@ -7,7 +7,7 @@ import { isStepMark } from "./help"
 import { tickBurst } from "./insights"
 import { shortStoreName } from "./names"
 import { KINDS, type ReportCheck, type ReportPayload } from "./report-view"
-import { cellStatus, countsToward, type CellStatus, type PauseSpan } from "./status"
+import { cellStatus, countsSince, countsToward, type CellStatus, type PauseSpan } from "./status"
 import { addDays, dayToDb, dbToDay, laInstant, todayLA, windowBounds, WINDOW_SELECT, type CheckKindName } from "./time"
 
 /**
@@ -82,7 +82,7 @@ async function read(opts: Parameters<typeof loadReport>[0]): Promise<{ loaded: L
           prisma.checkTemplate.findMany({
             where: scope,
             select: {
-              storeId: true, kind: true, enabled: true, createdAt: true, ...WINDOW_SELECT,
+              storeId: true, kind: true, enabled: true, createdAt: true, activeSince: true, ...WINDOW_SELECT,
               sections: { where: { enabled: true }, select: { nameEn: true, items: { select: { id: true, textEn: true, photoRequired: true } } } },
             },
           }),
@@ -183,7 +183,7 @@ async function read(opts: Parameters<typeof loadReport>[0]): Promise<{ loaded: L
           closed: store.lifecycleStage === "pre_open" || closed.has(`${store.id}~${day}`),
           submission: sub && counts ? { lateMinutes: sub.lateMinutes, autoClosed: sub.autoClosed, done: counts.done, total: counts.total } : null,
           now: opts.now,
-          since: t.createdAt,
+          since: countsSince(t),
           pauses: storePauses,
         })
         if (countsToward(status) === null) {

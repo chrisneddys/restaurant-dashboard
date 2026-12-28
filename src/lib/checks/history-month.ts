@@ -9,7 +9,7 @@ import { shortStoreName } from "./names"
 import { isDue } from "./repeats"
 import { loadRepeats } from "./repeats-read"
 import { ensureCheckSetup } from "./setup"
-import { cellStatus, type CellStatus, type PauseSpan } from "./status"
+import { cellStatus, countsSince, type CellStatus, type PauseSpan } from "./status"
 import { addDays, CHECK_KINDS, clockLabel, dayToDb, dbToDay, durationLabel, todayLA, windowBounds, WINDOW_SELECT, type CheckKindName } from "./time"
 
 /**
@@ -77,7 +77,7 @@ async function readMonth(accountId: string, ids: string[], month: string) {
     prisma.checkTemplate.findMany({
       where: { storeId: { in: ids }, store: { accountId } },
       select: {
-        id: true, storeId: true, kind: true, ...WINDOW_SELECT, enabled: true, createdAt: true,
+        id: true, storeId: true, kind: true, ...WINDOW_SELECT, enabled: true, createdAt: true, activeSince: true,
         sections: { where: { enabled: true }, select: { _count: { select: { items: true } } } },
       },
     }),
@@ -153,7 +153,7 @@ function build(stores: Array<{ id: string; lifecycleStage: string }>, r: Reads, 
           closed: p.preOpen || closed.has(key(p.store.id, "", day)),
           submission: rec && { lateMinutes: rec.lateMinutes, done: rec.done, total: rec.total, autoClosed: rec.autoClosed },
           now,
-          since: t.createdAt,
+          since: countsSince(t),
           pauses: p.pauses,
         })
         // A day still to come says something only when it is already marked closed or off.
