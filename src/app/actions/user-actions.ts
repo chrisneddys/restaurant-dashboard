@@ -8,6 +8,7 @@ import bcrypt from "bcryptjs"
 import { revalidatePath } from "next/cache"
 import { prisma } from "@/lib/prisma"
 import { passwordChangeStamp } from "@/lib/password-change"
+import { checkOwnPassword, OWN_PASSWORD_WAIT } from "@/lib/own-password"
 import { reissueSessionCookie } from "@/lib/session-token"
 
 /** The two pages that read the signed-in user's own settings row. */
@@ -100,14 +101,9 @@ export async function changePassword(formData: FormData): Promise<ActionResult> 
       confirmPassword: formData.get("confirmPassword"),
     })
 
-    const user = await prisma.user.findUnique({
-      where: { id: session.user.id },
-      select: { password: true },
-    })
-    if (!user) return { error: "Account not found" }
-
-    const matches = await bcrypt.compare(data.currentPassword, user.password)
-    if (!matches) return { error: "Current password is incorrect" }
+    const check = await checkOwnPassword(session.user.id, data.currentPassword)
+    if (check === "wait") return { error: OWN_PASSWORD_WAIT }
+    if (check === "wrong") return { error: "Current password is incorrect" }
 
     const hashed = await bcrypt.hash(data.newPassword, 10)
     // Stamping the change ends every session signed in before it (the jwt

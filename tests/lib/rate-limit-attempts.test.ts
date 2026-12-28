@@ -12,7 +12,7 @@ vi.mock("@/lib/cache/redis", async (original) => ({
 }))
 
 import { getRedis } from "@/lib/cache/redis"
-import { chargeAttemptKey, clearAttemptKey } from "@/lib/rate-limit"
+import { chargeAttemptKey, clearAttemptKey, isOverLimitKey, rateLimitKey } from "@/lib/rate-limit"
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
 const LIMIT = { limit: 3, windowMs: 60_000 }
@@ -165,5 +165,52 @@ describe("with Redis set up", () => {
   it("does not throw when clearing fails", async () => {
     asMock(getRedis).mockReturnValue(fakeRedis({ failDel: true }))
     await expect(clearAttemptKey(freshKey())).resolves.toBeUndefined()
+  })
+})
+
+describe("the older counters", () => {
+  /** The client with the reads they use. A key counted without an end answers -1. */
+  const withReads = () => {
+    const redis = fakeRedis()
+    return Object.assign(redis, {
+      get: async (k: string) => redis.counts.get(k) ?? null,
+      pttl: async (k: string) => (redis.counts.has(k) ? (redis.ttl.get(k) ?? -1) : -2),
+      pexpire: vi.fn(async (k: string, ms: number) => void redis.ttl.set(k, ms)),
+    })
+  }
+  beforeEach(() => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://fake.upstash.example")
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fake-token")
+  })
+
+  it("set the window's end with the first count", async () => {
+    const redis = withReads()
+    asMock(getRedis).mockReturnValue(redis)
+    const key = freshKey()
+    for (let i = 0; i < 3; i++) expect(await rateLimitKey(key, LIMIT)).toBeNull()
+    expect(redis.ttl.get(`rate:${key}`)).toBe(60_000)
+    expect((await rateLimitKey(key, LIMIT))?.status).toBe(429)
+    expect(redis.pexpire).not.toHaveBeenCalled()
+  })
+
+  it("give a count that was left without an end its end", async () => {
+    const redis = withReads()
+    asMock(getRedis).mockReturnValue(redis)
+    const key = freshKey()
+    redis.counts.set(`rate:${key}`, 50)
+    expect((await rateLimitKey(key, LIMIT))?.status).toBe(429)
+    expect(redis.ttl.get(`rate:${key}`)).toBe(60_000)
+  })
+
+  it("do not refuse for good on a peeked count without an end", async () => {
+    const redis = withReads()
+    asMock(getRedis).mockReturnValue(redis)
+    const key = freshKey()
+    redis.counts.set(`rate:${key}`, 50)
+    expect(await isOverLimitKey(key, LIMIT)).toBe(false)
+    expect(redis.counts.has(`rate:${key}`)).toBe(false)
+    redis.counts.set(`rate:${key}`, 50)
+    redis.ttl.set(`rate:${key}`, 1000)
+    expect(await isOverLimitKey(key, LIMIT)).toBe(true)
   })
 })
