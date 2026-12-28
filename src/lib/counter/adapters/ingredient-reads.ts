@@ -477,20 +477,27 @@ export async function loadIngredientSold(input: {
     savedSpan(startDate, endDate),
     async () => {
       const rows = await prisma.$queryRaw<Array<{ rid: string; qty: number }>>`
-          SELECT m."recipeId" AS rid, SUM(oi.quantity)::int AS qty
+          -- Lines are totalled by store and item name first: joining the
+          -- mapping before that paired every mapped name with every order of
+          -- its store (248,000 rows for 7 on a month of three stores).
+          WITH sold AS MATERIALIZED (
+            SELECT o."storeId" AS sid, oi.name, SUM(oi.quantity) AS q
+            FROM "OtterOrder" o
+            JOIN "OtterOrderItem" oi ON oi."orderId" = o.id
+            WHERE o."storeId" = ANY(${storeIds})
+              AND o."referenceTimeLocal" >= ${startDate}
+              AND o."referenceTimeLocal" <= ${endDate}
+            GROUP BY 1, 2
+          )
+          SELECT m."recipeId" AS rid, SUM(sold.q)::int AS qty
           FROM "OtterItemMapping" m
-          JOIN "OtterOrderItem" oi ON oi.name = m."otterItemName"
-          JOIN "OtterOrder" o ON o.id = oi."orderId"
-            -- A mapping is per store: (storeId, otterItemName) is its key. Without
-            -- this a line counted once per store that maps the same POS name.
-            AND o."storeId" = m."storeId"
+          -- A mapping is per store: (storeId, otterItemName) is its key. Without
+          -- the store a line counted once per store that maps the same POS name.
+          JOIN sold ON sold.sid = m."storeId" AND sold.name = m."otterItemName"
           WHERE m."recipeId" IN (
                   SELECT ri."recipeId" FROM "RecipeIngredient" ri
                   WHERE ri."canonicalIngredientId" = ${ingredientId}
                 )
-            AND o."storeId" = ANY(${storeIds})
-            AND o."referenceTimeLocal" >= ${startDate}
-            AND o."referenceTimeLocal" <= ${endDate}
           GROUP BY 1`
       return encodeSaved({ rows })
     },

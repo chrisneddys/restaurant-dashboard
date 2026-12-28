@@ -290,7 +290,7 @@ describe("ingredient detail · saved reads", () => {
     expect(out.sections.usedIn.status).toBe("ready")
     const sold = rawTemplateCalls().map(sqlOf).find((s) => s.includes('"OtterItemMapping"'))!
     expect(sold).toContain('ri."canonicalIngredientId" =')
-    expect(sold).toContain('o."storeId" = m."storeId"')
+    expect(sold).toContain('sold.sid = m."storeId"')
   })
 
   it("an ingredient that is not this account's is null, and nothing is shown for it", async () => {
