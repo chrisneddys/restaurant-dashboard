@@ -16,7 +16,8 @@ import { offOn, windowBounds, windowPhase, type CheckWindow } from "./time"
  *             taking submissions (past due counts while grace lasts)
  *   upcoming  not open yet
  *   off       the owner switched this check off (or off for Thanksgiving)
- *   before    the window closed before checks were set up for the store
+ *   before    the window closed before the check was set up, last switched on,
+ *             or its store opened
  *   paused    the window closes inside a pause (the owner is training crew):
  *             practice only, never on time, late or missed
  */
@@ -51,9 +52,9 @@ type CellInput = {
   } | null
   now: Date
   /**
-   * When this check was set up for the store. A window that had already
-   * closed by then is "before": nobody could have done it, so it is never a
-   * miss and never an alert.
+   * When this check started counting (`countsSince`). A window that had
+   * already closed by then is "before": nobody could have done it, so it is
+   * never a miss and never an alert.
    */
   since?: Date
   /**
@@ -74,6 +75,15 @@ function windowPaused(day: string, window: CheckWindow, pauses: PauseSpan[] | un
   return pauses.some(
     (p) => p.pausedAt.getTime() <= closes && (p.resumedAt === null || closes < p.resumedAt.getTime()),
   )
+}
+
+/**
+ * When a check started counting: when it was set up, or later, when it was
+ * last switched on or its store opened (#462). A check that was missed while it
+ * was on keeps its own record, so this never hides one.
+ */
+export function countsSince(t: { createdAt: Date; activeSince?: Date | null }): Date {
+  return t.activeSince && t.activeSince > t.createdAt ? t.activeSince : t.createdAt
 }
 
 export function cellStatus(input: CellInput): CellStatus {

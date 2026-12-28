@@ -206,7 +206,13 @@ export async function updateStore(storeId: string, formData: FormData) {
 
     const updatedStore = await prisma.store.update({
       where: { id: storeId },
-      data: validatedData,
+      data: {
+        ...validatedData,
+        // Opening now: the days before are not missed checks.
+        ...(existingStore.lifecycleStage === "pre_open" && validatedData.lifecycleStage && validatedData.lifecycleStage !== "pre_open"
+          ? { checkTemplates: { updateMany: { where: {}, data: { activeSince: new Date() } } } }
+          : {}),
+      },
     })
 
     invalidateOwnerStoreCache(session.user.accountId)

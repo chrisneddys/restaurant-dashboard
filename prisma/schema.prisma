@@ -2595,6 +2595,10 @@ model CheckTemplate {
   /// Past that the check is missed.
   graceMin             Int       @default(30)
   enabled              Boolean   @default(true)
+  /// When this check was last switched on, or its store last left "Not open
+  /// yet". Windows that closed before it are never missed. Null means since
+  /// it was set up.
+  activeSince          DateTime?
   /// Thanksgiving (fourth Thursday of November): the check is off that day.
   /// The owner sets it per store and check in Store checks > Checklists.
   thanksgivingOff      Boolean   @default(false)

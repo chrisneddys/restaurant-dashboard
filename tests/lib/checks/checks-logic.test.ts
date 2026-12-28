@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 vi.mock("@/lib/prisma", () => ({ prisma: {} }))
 
 import { acceptingDay, dueAtFor, laInstant, lateMinutes, windowOverrides, windowPhase, windowRange, windowSummary, type CheckWindow } from "@/lib/checks/time"
-import { cellStatus, onTimeRate } from "@/lib/checks/status"
+import { cellStatus, countsSince, onTimeRate } from "@/lib/checks/status"
 import { harriIsActive, isWeakPin, newCheckCode, pickPin, slugify } from "@/lib/checks/setup"
 import { issueCrewPass, readCrewPass } from "@/lib/checks/crew-session"
 
@@ -135,6 +135,18 @@ describe("cellStatus", () => {
   it("never calls a window missed that closed before checks were set up", () => {
     const since = new Date("2026-10-25T22:00:00Z") // 3 pm LA
     expect(cellStatus({ ...base, now: noon, since })).toBe("before")
+    expect(cellStatus({ ...base, day: "2026-10-26", now: new Date("2026-10-26T19:00:00Z"), since })).toBe("missed")
+  })
+  it("counts from when a check was last switched on or its store opened (#462)", () => {
+    const createdAt = new Date("2026-08-01T00:00:00Z")
+    const activeSince = new Date("2026-10-25T22:00:00Z") // 3 pm LA, after the window closed
+    expect(countsSince({ createdAt })).toBe(createdAt)
+    expect(countsSince({ createdAt, activeSince: null })).toBe(createdAt)
+    expect(countsSince({ createdAt: activeSince, activeSince: createdAt })).toBe(activeSince)
+    const since = countsSince({ createdAt, activeSince })
+    expect(cellStatus({ ...base, now: noon, since })).toBe("before")
+    // A miss recorded while it was on stays a miss, and the next day counts.
+    expect(cellStatus({ ...base, submission: { lateMinutes: 0, done: 0, total: 40, autoClosed: true }, now: noon, since })).toBe("missed")
     expect(cellStatus({ ...base, day: "2026-10-26", now: new Date("2026-10-26T19:00:00Z"), since })).toBe("missed")
   })
   it("counts only on-time, late and missed toward the rate", () => {

@@ -239,7 +239,11 @@ export async function saveChecklist(
     const taken = new Set(back.length === 0 ? [] : (await prisma.checkItem.findMany({ where: { id: { in: back } }, select: { id: true } })).map((r) => r.id))
     await prisma.$transaction(async (tx) => {
       saved.length = 0
-      if (plan.hours) await tx.checkTemplate.update({ where: { id: tpl.id }, data: plan.hours })
+      if (plan.hours) {
+        // Switched on now: the days it was off are not missed days.
+        const switchedOn = input.enabled && !tpl.enabled
+        await tx.checkTemplate.update({ where: { id: tpl.id }, data: { ...plan.hours, ...(switchedOn ? { activeSince: new Date() } : {}) } })
+      }
       if (plan.removedItems > 0) {
         await tx.checkItem.deleteMany({ where: { section: { templateId: tpl.id }, id: { in: plan.removeItems } } })
       }
