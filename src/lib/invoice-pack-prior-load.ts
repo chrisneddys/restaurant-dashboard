@@ -31,6 +31,7 @@ export async function loadPackShapePriors(
       packSize: true,
       unitSize: true,
       unitSizeUom: true,
+      unitPrice: true,
       invoice: { select: { vendorName: true, status: true, reviewReasons: true } },
     },
   })
@@ -47,6 +48,7 @@ export async function loadPackShapePriors(
         unitSize: r.unitSize,
         unitSizeUom: r.unitSizeUom,
         approved: r.invoice.status === "APPROVED",
+        unitPrice: r.unitPrice,
       })),
   )
 }

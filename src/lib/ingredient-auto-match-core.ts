@@ -4,6 +4,7 @@
 // gate can be reasoned about (and, if ever needed, unit-tested) independent
 // of the orchestration's I/O.
 
+import { isFeeRow } from "@/lib/invoice-charges"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import type { MatchCandidate } from "@/lib/ingredient-match-scoring"
 import type { AdjudicatorDraft } from "@/lib/ingredient-match-llm"
@@ -70,6 +71,8 @@ export function groupUnmatchedLines(invoices: InvoiceForGrouping[]): LineGroup[]
   for (const inv of invoices) {
     const vendor = normalizeVendorName(inv.vendorName)
     for (const li of inv.lineItems) {
+      // A deposit or a delivery fee is not an item: a guess once made one Mexican Sprite.
+      if (isFeeRow(li)) continue
       const groupKey = buildGroupKey(vendor, li.productName)
       const key = `${groupKey}\u0000${li.sku?.trim() ?? ""}`
       let group = byKey.get(key)

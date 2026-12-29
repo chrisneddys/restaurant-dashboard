@@ -290,5 +290,12 @@ export function deriveCostFromLineItem(
     }
   }
 
+  // A bottle printed "16.9 FL OZ" or "500 ML" on one bill is "16.9 OZ" on the
+  // next, and the item is kept in "oz": those are fluid ounces (#567). Bottle
+  // sizes only; a gallon of something kept by weight still needs a conversion.
+  if (recipeCanonical === "oz" && (baseCanonical === "fl oz" || baseCanonical === "ml" || baseCanonical === "l")) {
+    return costPerBase * convert(1, "fl oz", baseUom)!
+  }
+
   return null
 }

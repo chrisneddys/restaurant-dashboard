@@ -703,7 +703,7 @@ describe("sub-threshold suggestions (Task 13 pre-fill source)", () => {
 
   it("20. a group with no candidates at all records no suggestion (nothing to suggest)", async () => {
     vi.mocked(prisma.invoice.findMany).mockResolvedValue([
-      invoiceWith({ lineItems: [{ id: "li-1", productName: "Pallet Charge" }] }),
+      invoiceWith({ lineItems: [{ id: "li-1", productName: "Mystery Item" }] }),
     ] as never)
     vi.mocked(prisma.$queryRawUnsafe).mockResolvedValue([] as never)
 

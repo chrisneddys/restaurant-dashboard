@@ -133,6 +133,13 @@ describe("matchNewLineItems name fallback", () => {
     expect(db.$executeRaw).not.toHaveBeenCalled()
   })
 
+  it("leaves a bottle deposit alone even where an old link calls it a drink", async () => {
+    db.invoice.findMany.mockResolvedValue(invoiceWith([{ id: "li_1", sku: "CRV5X24", productName: "CRV <25 OZ" }]))
+    db.ingredientSkuMatch.findMany.mockResolvedValue([{ vendorKey: "brand new vendor", sku: "CRV5X24", canonicalIngredientId: "ci_water" }])
+    db.invoiceLineItem.groupBy.mockResolvedValue([])
+    expect(await matchNewLineItems("acc_1", ["inv_1"])).toMatchObject({ matchedBySku: 0, matchedByName: 0 })
+  })
+
   it("still prefers a learned SKU match", async () => {
     db.invoice.findMany.mockResolvedValue(invoiceWith([{ id: "li_1", sku: "G299", productName: "Peppers Whole Yellow" }]))
     db.ingredientSkuMatch.findMany.mockResolvedValue([
