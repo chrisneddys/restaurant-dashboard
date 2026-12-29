@@ -22,6 +22,11 @@ import { invoiceStanding } from "@/lib/counter/page-words"
 import { PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
 import { shortStoreName } from "@/lib/checks/names"
 import { businessQueryDate } from "@/lib/counter/business-date"
+import { vendorHref } from "@/lib/counter/links"
+import { MISSING_HISTORY_DAYS, isSupplyItem, missingBills } from "@/lib/counter/missing-bills"
+import { listWords } from "@/lib/counter/bought-vs-sold-words"
+import { isOperational } from "@/lib/store-lifecycle"
+import { logger } from "@/lib/logger"
 import type { FigureProps, MListRow, MoneyLine, QueueItem, Row } from "@/components/counter"
 
 /**
@@ -278,6 +283,18 @@ export interface WeekRow {
   status: { tone: "good" | "warn" | "bad" | "off"; label: string }
 }
 
+/** One vendor whose bills to one store look missing. */
+export interface MissingRow {
+  key: string
+  /** "Hollywood: a bill from Premier Meats looks missing". */
+  title: string
+  /** "No ground beef bill for 13 days. It usually comes every 4 days." */
+  body: string
+  /** The vendor's own page. */
+  href: string
+  vendor: string
+}
+
 /** This week: the page's opening sentence and everything under it. */
 export interface InvoiceWeek {
   /** "Oct 28 to Nov 3". */
@@ -297,6 +314,8 @@ export interface InvoiceWeek {
   needs: DeskItem[]
   /** Its money, for the folded head. */
   needsTotal: string
+  /** Food a store always buys that has had no bill for longer than usual (#554). */
+  missing: MissingRow[]
   stores: Array<{ id: string; name: string }>
 }
 
@@ -385,6 +404,7 @@ interface InvoiceData {
   today: Date
   /** Every store on the account, whatever the reader's scope ("Different store"). */
   accountStores: Array<{ id: string; name: string }>
+  missing: MissingRow[]
 }
 
 function isStatus(v: string): v is InvoiceStatusId {
@@ -422,6 +442,8 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
   const packsP = loadPacks(accountId)
   packsP.catch(() => {})
   const everyStore = storeId ? await getScopedStores(accountId, null) : stores
+
+  const habitsP = loadHabits(accountId, today)
 
   const rows = storeIds.length === 0
     ? []
@@ -535,7 +557,77 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
     today,
     packOf: await packsP,
     accountStores: everyStore.map((s) => ({ id: s.id, name: s.name ?? s.id })),
+    missing: missingOf(all, stores.filter((s) => isOperational(s)), await habitsP, today),
   }
+}
+
+/* -- bills that look missing ------------------------------------------ */
+
+interface Habits {
+  /** Items that are food or drink. */
+  food: ReadonlySet<string>
+  /** `storeId|YYYY-MM-DD` marked closed. */
+  closed: ReadonlySet<string>
+}
+
+/** What the bills cannot say: which items are food, and which days a store was shut. Null when it could not be read, which hides the reminder and nothing else. */
+async function loadHabits(accountId: string, today: Date): Promise<Habits | null> {
+  try {
+    const since = new Date(businessQueryDate(today).getTime() - MISSING_HISTORY_DAYS * 86_400_000)
+    const [items, closures] = await Promise.all([
+      prisma.canonicalIngredient.findMany({
+        where: { accountId },
+        select: { id: true, category: true, _count: { select: { recipeIngredients: true } } },
+      }),
+      prisma.checkClosure.findMany({
+        where: { store: { accountId }, businessDate: { gte: since } },
+        select: { storeId: true, businessDate: true },
+      }),
+    ])
+    return {
+      // An item with no category says nothing about itself, so a recipe has to vouch for it.
+      food: new Set(
+        items
+          .filter((c) => !isSupplyItem(c.category) && (c._count.recipeIngredients > 0 || (c.category !== null && !/^other$/i.test(c.category))))
+          .map((c) => c.id),
+      ),
+      closed: new Set(closures.map((c) => `${c.storeId}|${c.businessDate.toISOString().slice(0, 10)}`)),
+    }
+  } catch (err) {
+    logger.error("[invoices] could not read what the stores usually buy", err)
+    return null
+  }
+}
+
+/** Items one row names before it says "and 3 more". */
+const MISSING_NAMES = 3
+
+/** `missingBills` over every bill on file. A bill held in Review has arrived; a rejected one or a credit has not. */
+function missingOf(all: LoadedInvoice[], stores: Array<{ id: string; name: string | null }>, habits: Habits | null, today: Date): MissingRow[] {
+  if (!habits) return []
+  const names = new Map(stores.map((s) => [s.id, shortStoreName(s.name ?? s.id)]))
+  const billed = all.flatMap((i) =>
+    i.status === "REJECTED" || i.isReturn || i.invoiceDate === null || i.storeId === null || !names.has(i.storeId)
+      ? []
+      : i.lines
+          .filter((l) => l.canonicalId !== null && habits.food.has(l.canonicalId) && l.quantity > 0)
+          .map((l) => ({ storeId: i.storeId!, item: plainName(l.canonicalName ?? l.productName), vendor: i.vendor, day: utcDay(i.invoiceDate!) })),
+  )
+  return missingBills({ billed, closed: habits.closed, today: businessQueryDate(today).getTime() }).map((m) => {
+    const [first] = m.items
+    const lower = m.items.map((x) => x.name.toLowerCase())
+    const said = lower.length > MISSING_NAMES ? [...lower.slice(0, MISSING_NAMES - 1), `${count(lower.length - MISSING_NAMES + 1)} more items`] : lower
+    return {
+      key: `${m.storeId}|${m.vendor}`,
+      title: `${names.get(m.storeId)}: a bill from ${m.vendor} looks missing`,
+      body:
+        m.items.length === 1
+          ? `No ${first.name.toLowerCase()} bill for ${plural(first.since, "day")}. It usually comes every ${plural(first.every, "day")}.`
+          : `No bill for ${listWords(said)}. The longest wait is ${first.name.toLowerCase()}, ${plural(first.since, "day")}; it usually comes every ${plural(first.every, "day")}.`,
+      href: vendorHref(m.vendor),
+      vendor: m.vendor,
+    }
+  })
 }
 
 /* -- reconciliation --------------------------------------------------- */
@@ -1420,6 +1512,7 @@ function weekOf(d: InvoiceData): InvoiceWeek {
     })),
     vendorsTotal: money(vendorRows.reduce((t, [, v]) => t + v, 0), { cents: true }),
     needs: desk.items,
+    missing: d.missing,
     needsTotal: money(needTotal, { cents: true }),
     stores: desk.stores,
   }
