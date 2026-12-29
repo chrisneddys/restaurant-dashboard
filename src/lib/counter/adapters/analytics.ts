@@ -1069,7 +1069,7 @@ function buildSales(p: Statement, range: DateRange): SalesSection {
  * bucket's label: `buildPeriods` formats its daily labels in the server's local
  * time off a UTC-floored cursor, and a reader's day is the restaurant's day.
  */
-function buildDayBook(
+export function buildDayBook(
   p: Statement,
   range: DateRange,
   ordersByDay: Map<string, number>,
@@ -1086,8 +1086,11 @@ function buildDayBook(
     )
     const key = isoDay(day)
     const dayNet = net[i] ?? 0
-    const dayFood = food?.[i] ?? null
-    const dayLabor = labor?.[i] ?? null
+    // The rollup writes a day with nothing posted as 0, not as no row at all.
+    // Sales with $0 of food or labor is a day still missing it (#482).
+    const posted = (v: number | undefined) => (v === undefined || (dayNet > 0 && v === 0) ? null : v)
+    const dayFood = posted(food?.[i])
+    const dayLabor = posted(labor?.[i])
     const orders = ordersByDay.get(key) ?? null
 
     /*
@@ -1118,8 +1121,8 @@ function buildDayBook(
       orders: orders === null ? DASH : count(orders),
       ordersNote: orders === null ? null : `${count(orders)} orders`,
       ticket: orders === null || orders === 0 ? DASH : money(dayNet / orders, { cents: true }),
-      food: dayFood === null ? DASH : pct(prime?.cogsPct ?? null, { scaled: true }),
-      labor: dayLabor === null ? DASH : pct(prime?.laborPct ?? null, { scaled: true }),
+      food: dayFood === null ? DASH : pct(primeCost({ grossSales: dayNet, cogsValue: dayFood, laborValue: 0 }).cogsPct, { scaled: true }),
+      labor: dayLabor === null ? DASH : pct(primeCost({ grossSales: dayNet, cogsValue: 0, laborValue: dayLabor }).laborPct, { scaled: true }),
       prime: pct(prime?.primePct ?? null, { scaled: true }),
       over: prime?.overCeiling ?? false,
     }
@@ -1142,14 +1145,16 @@ function buildDayBook(
  * not reproduced: `Fixed, prorated` is `occupancy + otherOperating`, both
  * already charged to this range by `getAllStoresPnL`.
  */
-function buildStoreStatement(p: Statement): StoreStatementLines {
+export function buildStoreStatement(p: Statement): StoreStatementLines {
   const margin = marginPoints(p)
   const causes = upperBoundCauses(p)
+  // Sales and $0 of it: nothing is posted yet, and the line above says so.
+  const cost = (v: number) => (p.grossSales > 0 && v === 0 ? DASH : `−${money(v)}`)
 
   const rows: MoneyLine[] = [
     { label: SALES, value: money(p.grossSales) },
-    { label: "Food", value: `−${money(p.cogsValue)}` },
-    { label: "Labor", value: `−${money(p.laborValue)}` },
+    { label: "Food", value: cost(p.cogsValue) },
+    { label: "Labor", value: cost(p.laborValue) },
     { label: APP_FEES, value: `−${money(p.commissions)}` },
     { label: CARD_FEES, value: `−${money(p.cardFees ?? 0)}` },
     { label: "Rent & fixed", value: `−${money(p.occupancy + p.otherOperating)}` },
