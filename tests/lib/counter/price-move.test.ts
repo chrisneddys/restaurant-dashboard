@@ -28,7 +28,7 @@ vi.mock("@/lib/prisma", () => ({
     $queryRaw: vi.fn(),
   },
 }))
-vi.mock("@/lib/account-stores", () => ({ getScopedStores: vi.fn() }))
+vi.mock("@/lib/account-stores", () => ({ getScopedStores: vi.fn(), getAccountStores: vi.fn(async () => []) }))
 vi.mock("@/lib/recipe-cost", () => ({ batchRecipeCosts: vi.fn() }))
 
 import { prisma } from "@/lib/prisma"

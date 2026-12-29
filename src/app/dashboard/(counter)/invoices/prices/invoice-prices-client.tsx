@@ -28,7 +28,7 @@ export function InvoicePricesClient({ sections }: { sections: SectionSources<Pri
       </Section>
       <Section
         title="Worth asking the vendor about"
-        meta={(a) => (a.rows.length === 0 ? "last 30 days" : `${a.total} over the usual price · last 30 days`)}
+        meta={(a) => (askMeta(a))}
         data={sections.asks}
         pending={pending}
         askAbout="which bills charged more than usual"
@@ -81,16 +81,58 @@ function Head({ head }: { head: PriceHeadline }) {
   )
 }
 
+function askMeta(a: PriceAsks): string {
+  if (a.rows.length > 0) return `${a.total} over the usual price · last 30 days`
+  return a.stores.length > 0 ? "one store pays more than another" : "last 30 days"
+}
+
 /** One bill charged more and the next went back: the move above cannot show it, so the bill is named here. */
 function Asks({ asks }: { asks: PriceAsks }) {
+  if (asks.rows.length === 0 && asks.stores.length === 0) {
+    return <Note bare>No bill charged well above the usual price and then went back down, and no store pays more than another.</Note>
+  }
+  return (
+    <>
+      {asks.stores.length > 0 ? <StoreGaps rows={asks.stores} /> : null}
+      {asks.rows.length > 0 ? <HighBills rows={asks.rows} /> : null}
+    </>
+  )
+}
+
+/** The same item from the same vendor, billed at two prices in the same weeks: a bill from each store to send them. */
+function StoreGaps({ rows }: { rows: PriceAsks["stores"] }) {
   const surface = useSurfaceHref()
-  if (asks.rows.length === 0) return <Note bare>No bill charged well above the usual price and then went back down.</Note>
+  return (
+    <>
+      <OpenRows
+        label="Items one store pays more for than another"
+        cap={6}
+        rows={rows.map((r) => ({
+          key: r.key,
+          group: r.group,
+          href: surface(r.href),
+          lead: <Photo rawName={r.invoiceName} name={r.name} />,
+          title: r.store,
+          sub: r.where,
+          mid: <span className="stk-was">{r.price}</span>,
+          status: r.pct ? <Status plain tone="warn">{r.pct}</Status> : <Status plain tone="good">Lowest</Status>,
+          amount: r.extra ?? "",
+          amountSub: r.extra ? "more in 45 days" : undefined,
+        }))}
+      />
+      <Note>Same item, same vendor, same case, in the same weeks. Send them both bills and ask for the lower price.</Note>
+    </>
+  )
+}
+
+function HighBills({ rows }: { rows: PriceAsks["rows"] }) {
+  const surface = useSurfaceHref()
   return (
     <>
       <OpenRows
         label="Bills that charged more than usual, biggest money first"
         cap={5}
-        rows={asks.rows.map((r) => ({
+        rows={rows.map((r) => ({
           key: r.key,
           href: surface(r.href),
           lead: <Photo rawName={r.invoiceName} name={r.name} />,

@@ -78,3 +78,79 @@ function overchargeOf(r: Overcharge["reading"], group: readonly Overcharge["read
   if (!most(before) || (after.length > 0 && !most(after))) return null
   return { reading: r, usual, extra, back: after.length > 0 }
 }
+
+/**
+ * One store that pays more than another for the same item, bill after bill.
+ * `overchargesIn` cannot see it: with half the bills at one price and half at
+ * the other, no price is the usual one (#571).
+ *
+ * Same item code, vendor and case size, over the last `AROUND_DAYS`. Each of
+ * the dearer store's bills is set against the other store's nearest one, a week
+ * away at most, so a price that went up for everyone is not a store difference.
+ */
+export interface StoreGap {
+  /** The store that pays least, with its bill nearest the dearest store's. */
+  low: { storeId: string; reading: Overcharge["reading"] }
+  /** The stores that pay more, dearest first, each with its newest bill at that price. */
+  high: { storeId: string; reading: Overcharge["reading"]; extra: number }[]
+  /** Dollars the dearer stores paid over the cheap store's price in the window. */
+  extra: number
+}
+
+const PAIR_DAYS = 7
+const MIN_STORE_BILLS = 2
+
+export function storeGapsIn(readings: readonly PricedReading[], asOf: Date): StoreGap[] {
+  const since = asOf.getTime() - AROUND_DAYS * DAY_MS
+  const groups = new Map<string, Map<string, Overcharge["reading"][]>>()
+  for (const r of readings) {
+    if (!r.bill || !r.storeId || !(r.qty > 0) || !(r.cost > 0) || r.at.getTime() < since) continue
+    const key = `${vendorMatchKey(r.vendor ?? "")}|${r.key}|${r.shape}`
+    const stores = groups.get(key) ?? new Map<string, Overcharge["reading"][]>()
+    stores.set(r.storeId, [...(stores.get(r.storeId) ?? []), { ...r, bill: r.bill }])
+    groups.set(key, stores)
+  }
+  return [...groups.values()].flatMap((stores) => storeGapOf(stores) ?? [])
+}
+
+function storeGapOf(stores: Map<string, Overcharge["reading"][]>): StoreGap | null {
+  const each = [...stores]
+    .filter(([, list]) => new Set(list.map((r) => r.bill.id)).size >= MIN_STORE_BILLS)
+    .map(([storeId, list]) => ({ storeId, list, usual: median(list.map((r) => r.cost))! }))
+    // A store whose own price will not sit still has no price to compare.
+    .filter((s) => s.list.filter((r) => Math.abs(r.cost - s.usual) <= s.usual * SAME).length >= s.list.length * STEADY)
+    .sort((a, b) => a.usual - b.usual)
+  if (each.length < 2) return null
+  const [low, ...rest] = each
+  const nearest = (r: PricedReading) =>
+    low.list
+      .filter((o) => Math.abs(o.at.getTime() - r.at.getTime()) <= PAIR_DAYS * DAY_MS)
+      .sort((a, b) => Math.abs(a.at.getTime() - r.at.getTime()) - Math.abs(b.at.getTime() - r.at.getTime()) || a.cost - b.cost)[0]
+
+  const high = rest.flatMap((s) => {
+    if (s.usual <= low.usual * (1 + SAME) || s.usual > low.usual * COST_SPIKE_THRESHOLD) return []
+    const pairs = s.list.flatMap((r) => {
+      const other = nearest(r)
+      return other ? [{ r, more: r.cost > other.cost * (1 + SAME) }] : []
+    })
+    const dearer = pairs.filter((p) => p.more).map((p) => p.r)
+    if (dearer.length < MIN_STORE_BILLS || dearer.length < pairs.length * STEADY) return []
+    const newest = pairs.reduce((a, b) => (b.r.at > a.r.at ? b : a))
+    // The latest one is level again: there is nothing left to ask for.
+    if (!newest.more) return []
+    const extra = dearer.reduce((t, r) => t + (r.cost - low.usual) * r.qty, 0)
+    if (extra < MIN_EXTRA) return []
+    return [{ storeId: s.storeId, usual: s.usual, reading: newest.r, extra }]
+  })
+  if (high.length === 0) return null
+  high.sort((a, b) => b.usual - a.usual || b.extra - a.extra)
+  const at = high[0].reading.at.getTime()
+  const beside = low.list
+    .filter((r) => Math.abs(r.cost - low.usual) <= low.usual * SAME)
+    .sort((a, b) => Math.abs(a.at.getTime() - at) - Math.abs(b.at.getTime() - at))[0]
+  return {
+    low: { storeId: low.storeId, reading: beside },
+    high: high.map(({ storeId, reading, extra }) => ({ storeId, reading, extra })),
+    extra: high.reduce((t, h) => t + h.extra, 0),
+  }
+}

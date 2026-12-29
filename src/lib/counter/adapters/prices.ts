@@ -1,11 +1,11 @@
 import { invoiceHref } from "@/lib/counter/links"
-import { overchargesIn } from "@/lib/counter/overcharge"
+import { overchargesIn, storeGapsIn } from "@/lib/counter/overcharge"
 import { shortDay } from "@/lib/counter/when"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { count, money, plural, pluralWord, roughPct, unitCost } from "@/lib/counter/format"
 import { loadPriceMoves, priceMoveWindows, VOLUME_DAYS } from "@/lib/counter/price-move"
 import { loadShownUnits } from "@/lib/counter/adapters/shown-units"
-import { monthlyWords, moveInShownUnit, priceChangeWords, usualPriceWords } from "@/lib/counter/shown-unit"
+import { eachWords, monthlyWords, moveInShownUnit, priceChangeWords, usualPriceWords } from "@/lib/counter/shown-unit"
 import { plainName } from "@/lib/counter/plain-names"
 import { counterToday } from "@/lib/counter/today"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
@@ -16,6 +16,9 @@ import {
 } from "@/lib/counter/adapters/types"
 import { mapReady, type SectionData } from "@/lib/counter/section-data"
 import { median } from "@/lib/counter/median"
+import { getAccountStores } from "@/lib/account-stores"
+import { shortStoreName } from "@/lib/checks/names"
+import { listWords } from "@/lib/counter/bought-vs-sold-words"
 
 /**
  * Price monitor — `P.prices` (`docs/counter/counter-prototype.html`).
@@ -114,9 +117,30 @@ interface HighBill {
   extra: number
 }
 
+/** One item some stores pay more for than another store, bill after bill. */
+interface StorePriceGap {
+  name: string
+  unit: string
+  vendor: string
+  low: StoreBill
+  /** Dearest first. */
+  high: StoreBill[]
+  extra: number
+}
+
+interface StoreBill {
+  store: string
+  cost: number
+  bill: HighBill["bill"]
+  at: Date
+  /** Dollars over the cheapest store's price in the window; null on the cheapest. */
+  extra: number | null
+}
+
 interface PriceData {
   movers: Mover[]
   highBills: HighBill[]
+  storeGaps: StorePriceGap[]
   held: Mover[]
   /** Canonicals that could not be priced at all, and why. */
   unpriceable: number
@@ -134,9 +158,10 @@ export async function loadPrices(
   accountId: string,
   opts: { asOf?: Date; storeIds?: string[] | null } = {},
 ): Promise<PriceData> {
-  const [set, unitOf] = await Promise.all([
+  const [set, unitOf, stores] = await Promise.all([
     loadPriceMoves({ accountId, storeIds: opts.storeIds, asOf: opts.asOf ?? counterToday() }),
     loadShownUnits(accountId),
+    getAccountStores(accountId),
   ])
 
   const moves = [...set.moves.values()].map((raw) => moveInShownUnit(raw, unitOf(raw)))
@@ -155,6 +180,29 @@ export async function loadPrices(
           usual,
           extra,
         })),
+    )
+    .sort((a, b) => b.extra - a.extra)
+
+  const storeName = new Map(stores.map((s) => [s.id, shortStoreName(s.name)]))
+  const named = (g: { storeId: string; reading: { cost: number; bill: HighBill["bill"]; at: Date }; extra?: number }): StoreBill => ({
+    store: storeName.get(g.storeId) ?? "Another store",
+    cost: g.reading.cost,
+    bill: g.reading.bill,
+    at: g.reading.at,
+    extra: g.extra ?? null,
+  })
+  const storeGaps: StorePriceGap[] = moves
+    // The market sets a produce price by the day, so two stores' bills never match.
+    .filter((m) => !/produce/i.test(m.category ?? ""))
+    .flatMap((m) =>
+      storeGapsIn(m.readings, opts.asOf ?? counterToday()).map((g) => ({
+        name: m.name,
+        unit: m.recipeUnit,
+        vendor: normalizeVendorName(g.high[0].reading.vendor ?? ""),
+        low: named(g.low),
+        high: g.high.map(named),
+        extra: g.extra,
+      })),
     )
     .sort((a, b) => b.extra - a.extra)
 
@@ -182,6 +230,7 @@ export async function loadPrices(
     movers: movers.filter((m) => !m.spike),
     held: movers.filter((m) => m.spike),
     highBills,
+    storeGaps,
     unpriceable: set.unpriceable,
     totalCanonicals: set.totalCanonicals,
   }
@@ -369,8 +418,27 @@ export interface AskRow {
   extra: string
 }
 
+/** One store's bill for an item another store pays less for. */
+export interface StoreGapRow {
+  key: string
+  href: string
+  /** "20 oz cups: Glendale and Van Nuys pay more than Hollywood". One heading over its stores' bills. */
+  group: string
+  invoiceName: string
+  name: string
+  store: string
+  where: string
+  /** "$83.45 a case". */
+  price: string
+  /** "▲ 27%", null on the store that pays least. */
+  pct: string | null
+  /** "$128", null on the store that pays least. */
+  extra: string | null
+}
+
 export interface PriceAsks {
   rows: AskRow[]
+  stores: StoreGapRow[]
   /** What they come to together. */
   total: string
 }
@@ -387,6 +455,22 @@ function asksOf(d: PriceData): PriceAsks {
       pct: `▲ ${roughPct((h.cost - h.usual) / h.usual)}`,
       extra: money(h.extra),
     })),
+    stores: d.storeGaps.flatMap((g) => {
+      const name = plainName(g.name)
+      const group = `${name}: ${listWords(g.high.map((h) => h.store))} ${g.high.length === 1 ? "pays" : "pay"} more than ${g.low.store}`
+      return [...g.high, g.low].map((b) => ({
+        key: `${b.bill.id}:${b.bill.line}`,
+        href: invoiceHref(b.bill.id),
+        group,
+        invoiceName: g.name,
+        name,
+        store: b.store,
+        where: `${g.vendor}, ${shortDay(b.at)}, bill ${b.bill.number}`,
+        price: `${unitCost(b.cost)}${eachWords(g.unit)}`,
+        pct: b === g.low ? null : `▲ ${roughPct((b.cost - g.low.cost) / g.low.cost)}`,
+        extra: b.extra === null ? null : money(b.extra),
+      }))
+    }),
     total: money(d.highBills.reduce((t, h) => t + h.extra, 0)),
   }
 }
