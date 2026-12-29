@@ -299,3 +299,20 @@ describe("derivePackShapePrior · a pack and size run together", () => {
     expect(derivePackShapePrior([row(1, 1260, true), row(1, 1260), row(12, 60), row(12, 60)])).toMatchObject({ packSize: 1, unitSize: 1260 })
   })
 })
+
+describe("a history of two bills (#567)", () => {
+  const syrup = (unitSize: number, unitPrice: number) => row({ sku: "S1", productName: "SYRUP COKE ZERO BIB", category: "Beverages", unitSize, unitSizeUom: "GAL", unitPrice })
+  const read = (unitPrice: number) => extraction([lineItem({ sku: "S1", productName: "SYRUP COKE ZERO BIB", category: "Beverages", packSize: 1, unitSize: 15, unitSizeUom: "GAL", unitPrice, extendedPrice: unitPrice })])
+  const size = (rows: PriorShapeRow[], price: number) => applyPackShapePriors(read(price), buildPackShapePriors(rows)).extraction.lineItems[0].unitSize
+
+  it("corrects a pack when the case still costs the same", () => {
+    expect(size([syrup(5, 100), syrup(5, 101)], 100)).toBe(5)
+    expect(size([syrup(5, 100), syrup(5, 100), syrup(15, 100)], 100)).toBe(5)
+  })
+
+  it("says nothing when the price moved, on one bill, or when the bills disagree", () => {
+    expect(size([syrup(5, 100), syrup(5, 100)], 140)).toBe(15)
+    expect(size([syrup(5, 100)], 100)).toBe(15)
+    expect(size([syrup(5, 100), syrup(5, 100), syrup(15, 100), syrup(15, 100)], 100)).toBe(15)
+  })
+})

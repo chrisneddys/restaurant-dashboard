@@ -129,13 +129,17 @@ export const TIE_OUT_TOLERANCE = 1
 // Review in Dec 2026 (#382) with lines $2.00 to $6.00 over the subtotal, each
 // gap exactly its CRV rows, and each total = subtotal + tax + CRV. Anchored,
 // so a product named "... Glass CRV Inc" stays goods.
-const DEPOSIT_RE = /^crv\b|\bbottle\s+(fee|deposit)\b|\brecycling\s+fee\b/i
+// KEVIDKO bills it as "CRV5X24", with that as its item code too (#567).
+const DEPOSIT_CODE_RE = /^crv(?:\b|\d)/i
+const DEPOSIT_RE = /^crv(?:\b|\d)|\bbottle\s+(fee|deposit)\b|\brecycling\s+fee\b/i
 const FEE_LIKE_RE =
   /\b(fuel|freight|pallet|delivery)\b|surcharge|^misc(ellaneous|\.|\b)|sales\s+tax|^total\s+sales\s+tax$|^crv\b|\bbottle\s+(fee|deposit)\b|\brecycling\s+fee\b/i
 
-/** A bottle-deposit (CRV) row: one of the fee rows that move together. */
-function isDepositRow(line: { productName: string | null | undefined }): boolean {
-  return DEPOSIT_RE.test(line.productName?.trim() ?? "")
+/** A bottle-deposit (CRV) row: one of the fee rows that move together, and never something bought. */
+export function isDepositRow(line: { productName: string | null | undefined; sku?: string | null }): boolean {
+  const code = line.sku?.trim() ?? ""
+  // Any other item code is a product's, whatever its name says.
+  return code === "" ? DEPOSIT_RE.test(line.productName?.trim() ?? "") : DEPOSIT_CODE_RE.test(code)
 }
 
 /** Most fee rows the tie-out will try readings over (2^n sums). */
@@ -148,7 +152,7 @@ const MAX_FEE_ROWS = 6
 export function isFeeRow(line: { productName: string | null | undefined; sku?: string | null }): boolean {
   const name = line.productName?.trim() ?? ""
   // The four exact names stay fees whatever the SKU, as they always were.
-  if (isChargeRow(name)) return true
+  if (isChargeRow(name) || isDepositRow(line)) return true
   if (line.sku != null && line.sku.trim() !== "") return false
   return FEE_LIKE_RE.test(name)
 }

@@ -13,7 +13,7 @@ import { clock, dayRange, shortDay, weekdayDay } from "@/lib/counter/when"
  *
  * What was counted is a different record. Otter counts a DRAWER, which can run
  * past midnight or for days, so short and over are worked out inside one
- * drawer (its own start, sales and count) and shown on the day it was opened.
+ * drawer (its own start, sales and count) and shown on the day it was opened for.
  * A day's cash is never set against a count.
  *
  * Tax on cancelled orders: Otter takes a cancelled order off the day's sales
@@ -191,9 +191,24 @@ function sumOf(p: Parts): CashSum {
 /** Longest a drawer has run is four days. One uncounted for longer was never counted, not still in use. */
 const LONGEST = 4
 
-/** The restaurant's day runs to 5 am, so a drawer opened at 1 am belongs to the night before. */
-const DAY_TURNS = 5 * 3_600_000
-const drawerDay = (at: Date) => businessDay(new Date(at.getTime() - DAY_TURNS))
+/** The restaurant's day runs to 5 am: a drawer closed at 1 am closed on the night before. */
+const HOUR = 3_600_000
+const drawerDay = (at: Date) => businessDay(new Date(at.getTime() - 5 * HOUR))
+
+/**
+ * The day a drawer is for. Whoever closes up often opens the next day's drawer
+ * before leaving, so one opened after midnight belongs to the day ahead (#570).
+ * It stays on the night before only when it was finished with by that noon:
+ * closed by then, or, with no closing time from Otter, replaced by another
+ * drawer the same day.
+ */
+function dayFor(d: DrawerRow, next: DrawerRow | undefined): string {
+  const night = drawerDay(d.openedAt)
+  const opened = businessDay(d.openedAt)
+  if (night === opened) return opened
+  const done = d.closedAt ? businessDay(new Date(d.closedAt.getTime() + 12 * HOUR)) === opened : next !== undefined && drawerDay(next.openedAt) === opened
+  return done ? night : opened
+}
 
 /** A count off by less than this reads as matching: it is only coins. */
 const COINS = 50
@@ -215,10 +230,9 @@ const unknown = (text: string): CashGap => ({ text, exact: text, tone: "none" })
 
 type Counted = { row: DrawerRow; day: string; /** Counted minus should be, in cents; null when it can't be told. */ off: number | null; /** Nobody counted it because it is still running. */ inUse: boolean; view: CashDrawer }
 
-function readDrawer(raw: DrawerRow, limit: number, today: string): Counted {
+function readDrawer(raw: DrawerRow, day: string, limit: number, today: string): Counted {
   const row = { ...raw, counted: raw.counted || null }
   const name = raw.name?.trim()
-  const day = drawerDay(row.openedAt)
   const should = cents(row.start) + cents(row.sales) - cents(row.refunds) + cents(row.paidIn) - cents(row.paidOut)
   const exact = (v: number) => said(v / 100, true)
   // Two can run at once at one store, so a newer drawer says nothing about this one.
@@ -304,7 +318,7 @@ export function buildCashView(input: {
     (input.drawers ?? [])
       .filter((d) => d.storeId === s.id)
       .sort((a, b) => a.openedAt.getTime() - b.openedAt.getTime())
-      .map((d) => readDrawer(d, limits.get(s.id)!, today)),
+      .map((d, i, all) => readDrawer(d, dayFor(d, all[i + 1]), limits.get(s.id)!, today)),
   ]))
   const byKey = new Map(input.rows.map((r) => [`${r.storeId}|${r.day}`, r]))
   const { from } = cashSpan(input.end)
@@ -326,8 +340,8 @@ export function buildCashView(input: {
         const opened = own.filter((c) => c.day === day)
         const base = { day, label, weekday: label.slice(0, 3), date: shortDay(day), noDrawer: false, missing: false, sum: null, bar: 0, drawers: opened.map((c) => c.view), gap: together(opened, limit), sameAs: null as string | null }
         if (day > today) return { ...base, note: null }
-        if (opened.length === 0) base.sameAs = stillInUse(own, day)
         const row = byKey.get(`${s.id}|${day}`)
+        if (opened.length === 0) base.sameAs = stillInUse(own, day, row !== undefined && partsOf(row).sales > 0)
         if (!row) {
           const key = `${s.id}|${day}`
           const missing = !sent.has(key) && !closed.has(key)
@@ -378,9 +392,16 @@ export function buildCashView(input: {
   return { stores, weeks }
 }
 
-/** The day an earlier drawer was opened that was still in use on `day`, or null. */
-function stillInUse(own: Counted[], day: string): string | null {
-  const c = own.findLast((c) => c.day < day && (c.row.closedAt ? drawerDay(c.row.closedAt) >= day : c.inUse))
+/**
+ * The day of the earlier drawer that was still in use on `day`, or null. One
+ * that was counted but has no closing time was in use if cash was taken with no
+ * other drawer opened since.
+ */
+function stillInUse(own: Counted[], day: string, tookCash: boolean): string | null {
+  const before = own.filter((c) => c.day < day)
+  const c =
+    before.findLast((c) => (c.row.closedAt ? drawerDay(c.row.closedAt) >= day : c.inUse)) ??
+    before.slice(-1).find((c) => tookCash && c.row.closedAt === null && c.row.counted !== null && day <= addDays(c.day, LONGEST))
   return c ? weekdayDay(c.day) : null
 }
 

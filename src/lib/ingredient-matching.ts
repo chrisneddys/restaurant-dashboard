@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma"
 import { Prisma } from "@/generated/prisma/client"
+import { isDepositRow } from "@/lib/invoice-charges"
 import { vendorMatchKey } from "@/lib/vendor-normalize"
 import { loadRefusals } from "@/lib/ingredient-refusals"
 import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
@@ -99,6 +100,8 @@ export async function matchNewLineItems(
   for (const inv of invoices) {
     const vendor = vendorMatchKey(inv.vendorName)
     for (const li of inv.lineItems) {
+      // A bottle deposit is a charge, even where an old link or alias says it is a drink.
+      if (isDepositRow(li)) continue
       let canonicalId: string | undefined
       let source: "sku" | "alias" | "name" | undefined
 

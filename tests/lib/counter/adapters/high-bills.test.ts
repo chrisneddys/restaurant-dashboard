@@ -2,6 +2,7 @@
 import { beforeEach, expect, it, vi } from "vitest"
 
 const db = vi.hoisted(() => ({
+  store: { findMany: vi.fn(async () => [{ id: "hw", name: "Chris N Eddys - Hollywood", isActive: true }, { id: "gl", name: "Chris N Eddys - Glendale", isActive: true }, { id: "vn", name: "Chris N Eddys - Van Nuys", isActive: true }]) },
   countItem: { findMany: vi.fn(async () => []) },
   invoice: { findFirst: vi.fn() },
   canonicalIngredient: { findMany: vi.fn() },
@@ -69,4 +70,20 @@ it("lists it on Prices with the bill to ask about", async () => {
   expect(asks.data.rows).toHaveLength(1)
   expect(asks.data.rows[0]).toMatchObject({ href: "/dashboard/invoices/high", where: "Sysco, Dec 21, bill n-high", extra: "$120" })
   expect(asks.data.total).toBe("$120")
+})
+
+it("lists the stores that pay more for one item, with a bill from each to send (#571)", async () => {
+  const at = (id: string, iso: string, price: number, storeId: string) => { const b = bill(id, iso, price); return { ...b, invoice: { ...b.invoice, storeId } } }
+  db.invoiceLineItem.findMany.mockResolvedValue([
+    at("g2", "2026-12-22", 25, "gl"), at("h2", "2026-12-21", 20, "hw"), at("v2", "2026-12-21", 24, "vn"),
+    at("g1", "2026-12-12", 25, "gl"), at("h1", "2026-12-11", 20, "hw"), at("v1", "2026-12-10", 24, "vn"),
+  ])
+  const asks = await getPriceSectionPromises("acc").asks
+  if (asks.status !== "ready") throw new Error(asks.status)
+  expect(asks.data.rows).toEqual([])
+  expect(asks.data.stores.map((r) => [r.store, r.href, r.extra])).toEqual([
+    ["Glendale", "/dashboard/invoices/g2", "$60"], ["Van Nuys", "/dashboard/invoices/v2", "$48"], ["Hollywood", "/dashboard/invoices/h2", null],
+  ])
+  expect(new Set(asks.data.stores.map((r) => r.group))).toEqual(new Set(["Fries: Glendale and Van Nuys pay more than Hollywood"]))
+  expect(asks.data.stores[0]).toMatchObject({ where: "Sysco, Dec 22, bill n-g2", pct: "▲ 25%" })
 })

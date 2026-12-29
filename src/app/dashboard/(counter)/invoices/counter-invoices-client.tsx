@@ -67,6 +67,8 @@ const PRICE_COLUMNS: Column[] = [
 ];
 
 const PRICE_ROWS = 5;
+/** Bills that look missing, before "Show all". */
+const MISSING_ROWS = 5;
 
 export function CounterInvoicesClient({
   sub,
@@ -197,6 +199,7 @@ export function CounterInvoicesClient({
 function needsMeta(w: InvoiceWeek): string {
   const parts: string[] = []
   if (w.needs.length > 0) parts.push(`${plural(w.needs.length, "invoice")} · ${w.needsTotal}`)
+  if (w.missing.length > 0) parts.push(`${plural(w.missing.length, "bill")} may be missing`)
   if (w.unlinked) parts.push(`${plural(w.unlinked.lines, "line")} to link`)
   return parts.length > 0 ? parts.join(" · ") : "nothing waiting"
 }
@@ -272,7 +275,9 @@ function Notes({ notes, onClear }: { notes: Note[]; onClear: (n: Note) => void }
 function Needs({ week, onNote }: { week: InvoiceWeek; onNote: (n: Note) => void }) {
   const scoped = useScoped();
   const leaving = useLeaving();
-  if (week.needs.length === 0 && !week.unlinked) {
+  const [allMissing, setAllMissing] = useState(false);
+  const missing = allMissing ? week.missing : week.missing.slice(0, MISSING_ROWS);
+  if (week.needs.length === 0 && !week.unlinked && week.missing.length === 0) {
     return (
       <p className="sh-empty">
         Nothing needs you. Every invoice is checked and every line is linked.
@@ -315,7 +320,21 @@ function Needs({ week, onNote }: { week: InvoiceWeek; onNote: (n: Note) => void 
             </ButtonRow>
           </NeedsYouItem>
         ) : null}
+        {missing.map((m) => (
+          <NeedsYouItem key={m.key} what={m.title} why={`${m.body} Worth asking them to send it again.`}>
+            <ButtonRow>
+              <ButtonLink variant="quiet" href={scoped(m.href)}>
+                Open {m.vendor}
+              </ButtonLink>
+            </ButtonRow>
+          </NeedsYouItem>
+        ))}
       </NeedsYouList>
+      {week.missing.length > MISSING_ROWS ? (
+        <Button variant="quiet" aria-expanded={allMissing} onClick={() => setAllMissing(!allMissing)}>
+          {allMissing ? "Show fewer" : `Show all ${week.missing.length} bills that may be missing`}
+        </Button>
+      ) : null}
     </>
   );
 }

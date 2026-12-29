@@ -22,7 +22,7 @@ import {
   type ChannelReading,
 } from "@/lib/counter/channel-mix"
 import { addCommission, commissionIsEstimated } from "@/lib/counter/commission-core"
-import { foodKnown, withFoodGap } from "@/lib/counter/food-coverage"
+import { foodKnown, withFoodGap, withLaborGap } from "@/lib/counter/food-coverage"
 import { loadStripTargets, type StripTargets, type Target } from "@/lib/counter/targets"
 import {
   granularityFor,
@@ -590,7 +590,8 @@ function buildStrip(
       label: "Labor",
       value: pct(laborPct, { scaled: true }),
       arrive: { value: laborPct, as: "pct" },
-      caption: money(p.laborValue),
+      // Days with sales and no labor pull this down, so it says how many.
+      caption: withLaborGap(money(p.laborValue), p),
       reference: {
         ...(referenceFor(laborPct, targets?.labor ?? null, "low", `Labor ${pct(laborPct, { scaled: true })}`) ?? {
           v: laborPct,
@@ -665,7 +666,7 @@ function buildStrip(
       label: FOOD_AND_LABOR,
       value: pct(prime.primePct, { scaled: true }),
       arrive: { value: prime.primePct, as: "pct" },
-      caption: withFoodGap(`of sales · keep under ${pct(prime.ceilingPct, { scaled: true })}`, p),
+      caption: withLaborGap(withFoodGap(`of sales · keep under ${pct(prime.ceilingPct, { scaled: true })}`, p) ?? "", p),
       delta:
         prime.roomPp != null
           ? `${Math.abs(prime.roomPp).toFixed(1)} points ${prime.roomPp < 0 ? "over" : "under"} the limit`

@@ -489,12 +489,67 @@ export async function loadWeekStatements(
       ...lines,
       days: w.days,
       prime: primeFor(lines),
-      perStore: [],
+      // This window only. `allStores` is each store over every window at once.
+      perStore: result.perStore.flatMap((p, s) => {
+        if (scoped && p.storeId !== storeId) return []
+        const own = p.perPeriod?.[i]
+        const ownLines = own ? linesFrom(own) : NO_LINES
+        return [{ ...allStores[s], ...ownLines, prime: primeFor(ownLines), rows: [], periodLines: undefined }]
+      }),
       allStores,
       storeNotFound: false,
       rows: [],
       periods: result.periods,
     }
+  })
+}
+
+/** Several statements' lines as one: money and days add up, shares are worked out again. */
+function addLines(parts: StatementLines[]): StatementLines {
+  const total = (pick: (s: StatementLines) => number) =>
+    parts.reduce((acc, p) => acc + pick(p), 0)
+
+  const grossSales = total((p) => p.grossSales)
+  const cogsValue = total((p) => p.cogsValue)
+  const laborValue = total((p) => p.laborValue)
+  return {
+    grossSales,
+    salesBeforeDiscounts: total((p) => p.salesBeforeDiscounts),
+    discounts: total((p) => p.discounts),
+    refunds: total((p) => p.refunds),
+    taxCollected: total((p) => p.taxCollected),
+    tillPaidOut: total((p) => p.tillPaidOut ?? 0),
+    tillPaidIn: total((p) => p.tillPaidIn ?? 0),
+    tips: total((p) => p.tips ?? 0),
+    cardFees: total((p) => p.cardFees ?? 0),
+    commissions: total((p) => p.commissions),
+    commission: addCommission(parts.map((p) => p.commission)),
+    cogsValue,
+    laborValue,
+    occupancy: total((p) => p.occupancy),
+    otherOperating: total((p) => p.otherOperating),
+    bottomLine: total((p) => p.bottomLine),
+    // Null with no sales, never 0 — the rule `linesFrom` applies, applied to a
+    // figure `linesFrom` never saw.
+    marginPct: grossSales <= 0 ? null : total((p) => p.bottomLine) / grossSales,
+    cogsPct: grossSales <= 0 ? 0 : cogsValue / grossSales,
+    laborPct: grossSales <= 0 ? 0 : laborValue / grossSales,
+    laborMissingDays: total((p) => p.laborMissingDays),
+    laborEstimatedDays: total((p) => p.laborEstimatedDays),
+    cogsMissingDays: total((p) => p.cogsMissingDays),
+    uncostedSales: total((p) => p.uncostedSales),
+  }
+}
+
+/** Each store's own lines, added up over all the windows. */
+function perStoreOf(parts: Statement[]): StoreStatement[] {
+  const byStore = new Map<string, StoreStatement[]>()
+  for (const s of parts.flatMap((p) => p.perStore)) {
+    byStore.set(s.storeId, [...(byStore.get(s.storeId) ?? []), s])
+  }
+  return [...byStore.values()].map((all) => {
+    const lines = addLines(all)
+    return { ...all[0], ...lines, prime: primeFor(lines) }
   })
 }
 
@@ -550,45 +605,14 @@ export async function loadComparisonStatement(input: {
   if (parts.length === 0) return null
   if (parts[0].storeNotFound) return parts[0]
 
-  const total = (pick: (s: Statement) => number) =>
-    parts.reduce((acc, p) => acc + pick(p), 0)
-
-  const grossSales = total((p) => p.grossSales)
-  const cogsValue = total((p) => p.cogsValue)
-  const laborValue = total((p) => p.laborValue)
-  const lines: StatementLines = {
-    grossSales,
-    salesBeforeDiscounts: total((p) => p.salesBeforeDiscounts),
-    discounts: total((p) => p.discounts),
-    refunds: total((p) => p.refunds),
-    taxCollected: total((p) => p.taxCollected),
-    tillPaidOut: total((p) => p.tillPaidOut ?? 0),
-    tillPaidIn: total((p) => p.tillPaidIn ?? 0),
-    tips: total((p) => p.tips ?? 0),
-    cardFees: total((p) => p.cardFees ?? 0),
-    commissions: total((p) => p.commissions),
-    commission: addCommission(parts.map((p) => p.commission)),
-    cogsValue,
-    laborValue,
-    occupancy: total((p) => p.occupancy),
-    otherOperating: total((p) => p.otherOperating),
-    bottomLine: total((p) => p.bottomLine),
-    // Null with no sales, never 0 — the rule `linesFrom` applies, applied to a
-    // figure `linesFrom` never saw.
-    marginPct: grossSales <= 0 ? null : total((p) => p.bottomLine) / grossSales,
-    cogsPct: grossSales <= 0 ? 0 : cogsValue / grossSales,
-    laborPct: grossSales <= 0 ? 0 : laborValue / grossSales,
-    laborMissingDays: total((p) => p.laborMissingDays),
-    laborEstimatedDays: total((p) => p.laborEstimatedDays),
-    cogsMissingDays: total((p) => p.cogsMissingDays),
-    uncostedSales: total((p) => p.uncostedSales),
-  }
+  const lines = addLines(parts)
 
   return {
     ...lines,
-    days: total((p) => p.days),
+    days: parts.reduce((n, p) => n + p.days, 0),
     prime: primeFor(lines),
-    perStore: [],
+    // Each store's four windows added up, so a store card is set against its own (#483).
+    perStore: perStoreOf(parts),
     allStores: parts[0].allStores,
     storeNotFound: false,
     rows: [],

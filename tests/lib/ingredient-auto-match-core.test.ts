@@ -160,3 +160,11 @@ describe("groupUnmatchedLines · vendor codes", () => {
     expect(groups.map((g) => [g.sku, g.lineItemIds])).toEqual([["03555", ["a", "c"]], ["03557", ["b"]]])
   })
 })
+
+describe("groupUnmatchedLines · deposits and fees", () => {
+  it("never offers a bottle deposit or a delivery fee as an item", () => {
+    const li = (id: string, sku: string | null, productName: string) => ({ id, sku, productName, unit: "CS" })
+    const groups = groupUnmatchedLines([{ vendorName: "KEVIDKO", storeId: "s", lineItems: [li("a", "CRV5X24", "CRV5X24"), li("b", null, "Pallet Charge"), li("c", "W1", "CRYSTAL GEYSER WATER")] }])
+    expect(groups.map((g) => g.lineItemIds)).toEqual([["c"]])
+  })
+})

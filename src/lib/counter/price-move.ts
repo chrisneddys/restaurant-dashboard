@@ -102,6 +102,8 @@ export interface PricedReading {
   shape: number
   /** Who billed it, as the bill prints it. */
   vendor?: string
+  /** The store it was billed to; absent when the bill has none. */
+  storeId?: string
   /** The bill it is on, and its line there. */
   bill?: { id: string; number: string; line: number }
 }
@@ -131,6 +133,7 @@ interface PriceMoveFigures {
 export interface PriceMove extends PriceMoveFigures {
   id: string
   name: string
+  category?: string | null
   recipeUnit: string
   /** How many recipe lines reference this ingredient. */
   recipes: number
@@ -228,7 +231,7 @@ export interface PriceLine {
   unitPrice: number
   extendedPrice: number
   lineNumber?: number
-  invoice: { invoiceDate: Date | null; vendorName?: string; id?: string; invoiceNumber?: string }
+  invoice: { invoiceDate: Date | null; vendorName?: string; id?: string; invoiceNumber?: string; storeId?: string | null }
 }
 
 /**
@@ -253,6 +256,7 @@ export function pricedReadingOf(
     key: line.sku ?? line.productName.toLowerCase(),
     shape: (line.packSize ?? 1) * (line.unitSize ?? 1),
     ...(line.invoice.vendorName === undefined ? {} : { vendor: line.invoice.vendorName }),
+    ...(line.invoice.storeId ? { storeId: line.invoice.storeId } : {}),
     ...(line.invoice.id === undefined || line.lineNumber === undefined
       ? {}
       : { bill: { id: line.invoice.id, number: line.invoice.invoiceNumber ?? "", line: line.lineNumber } }),
@@ -293,7 +297,7 @@ function revivePriceMoves(stored: StoredPriceMoves): PriceMoveSet {
 }
 
 /** The saved answer's name in its key. Bump with any change to `StoredPriceMoves` or `PriceMove`. */
-export const PRICE_MOVES_LOAD = "price-moves:v6"
+export const PRICE_MOVES_LOAD = "price-moves:v7"
 
 const priceMovesThisRequest = cache(() => new Map<string, Promise<StoredPriceMoves>>())
 
@@ -356,6 +360,7 @@ export async function loadPriceMovesUncached(input: PriceMoveInput): Promise<Pri
       select: {
         id: true,
         name: true,
+        category: true,
         recipeUnit: true,
         _count: { select: { recipeIngredients: true } },
         // The conversions booked costs apply, in the order they read them
@@ -395,7 +400,7 @@ export async function loadPriceMovesUncached(input: PriceMoveInput): Promise<Pri
         unitSizeUom: true,
         unitPrice: true,
         extendedPrice: true,
-        invoice: { select: { id: true, invoiceNumber: true, invoiceDate: true, vendorName: true, status: true, reviewReasons: true } },
+        invoice: { select: { id: true, invoiceNumber: true, invoiceDate: true, vendorName: true, storeId: true, status: true, reviewReasons: true } },
       },
     }),
   ])
@@ -433,6 +438,7 @@ export async function loadPriceMovesUncached(input: PriceMoveInput): Promise<Pri
     moves.set(c.id, {
       id: c.id,
       name: c.name,
+      category: c.category,
       recipeUnit: c.recipeUnit,
       recipes: c._count.recipeIngredients,
       ...figures,

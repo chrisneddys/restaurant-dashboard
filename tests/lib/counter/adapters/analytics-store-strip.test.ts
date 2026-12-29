@@ -12,7 +12,7 @@ vi.mock("@/app/actions/forecasts/menu-engineering-actions", () => ({ getMenuEngi
 vi.mock("@/app/actions/store/pnl-actions", () => ({ getAllStoresPnL: vi.fn() }))
 vi.mock("@/lib/account-stores", () => ({ getScopedStores: vi.fn() }))
 
-import { buildStoreStrip } from "@/lib/counter/adapters/analytics"
+import { buildDayBook, buildStoreStatement, buildStoreStrip } from "@/lib/counter/adapters/analytics"
 import { comparisonContext } from "@/lib/counter/comparison"
 import { primeCost } from "@/lib/counter/prime-cost"
 import type { Statement } from "@/lib/counter/statement"
@@ -58,5 +58,30 @@ describe("store analytics — Food cost cell", () => {
   it("puts the same cell on the phone", () => {
     const strip = buildStoreStrip(statement({ cogsValue: 0 }), 400, cmp, range)
     expect(strip.phoneCells.find((c) => c.label === "Food cost")?.value).toBe("—")
+  })
+})
+
+describe("store analytics — a day still missing its labor or food (#482)", () => {
+  const book = (over: { food?: number; labor?: number }) => {
+    const rows = [
+      { code: "TOTAL_SALES", label: "Sales", values: [4_000], percents: [1] },
+      { code: "6100", label: "Food", values: [-(over.food ?? 1_200)], percents: [0] },
+      { code: "6200", label: "Labor", values: [-(over.labor ?? 1_000)], percents: [0] },
+    ]
+    const p = { ...statement(), rows, periods: [{ label: "Mon Nov 9" }] } as unknown as Statement
+    return buildDayBook(p, range, new Map()).rows[0]
+  }
+
+  it("dashes the missing one and food and labor together, and keeps the one it has", () => {
+    expect(book({})).toMatchObject({ food: "30.0%", labor: "25.0%", prime: "55.0%" })
+    expect(book({ labor: 0 })).toMatchObject({ food: "30.0%", labor: "—", prime: "—", over: false })
+    expect(book({ food: 0 })).toMatchObject({ food: "—", labor: "25.0%", prime: "—", over: false })
+  })
+
+  it("dashes it on the store's statement too, but not when there were no sales", () => {
+    const line = (s: Statement, label: string) => buildStoreStatement(s).rows.find((r) => r.label === label)?.value
+    const s = (over: Partial<Statement>) => statement({ commissions: 0, commission: { unknownOrders: 0 } as Statement["commission"], occupancy: 0, otherOperating: 0, bottomLine: 0, laborMissingDays: 0, ...over })
+    expect([line(s({ laborValue: 0 }), "Labor"), line(s({ laborValue: 0 }), "Food")]).toEqual(["—", "−$3,000"])
+    expect(line(s({ laborValue: 0, grossSales: 0 }), "Labor")).toBe("−$0")
   })
 })

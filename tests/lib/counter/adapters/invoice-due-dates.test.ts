@@ -13,7 +13,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { countItem: { findMany: vi.fn(async () => []) }, invoice: { findMany: vi.fn() } },
+  prisma: { canonicalIngredient: { findMany: vi.fn(async (): Promise<unknown[]> => []) }, checkClosure: { findMany: vi.fn(async () => []) }, countItem: { findMany: vi.fn(async () => []) }, invoice: { findMany: vi.fn() } },
 }))
 vi.mock("@/lib/account-stores", () => ({ getScopedStores: vi.fn() }))
 

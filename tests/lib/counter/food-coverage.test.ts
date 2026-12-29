@@ -3,10 +3,18 @@ import {
   foodGapNote,
   foodGapParts,
   foodKnown,
-  withFoodGap,
+  withFoodGap, withLaborGap,
 } from "@/lib/counter/food-coverage"
 
 const whole = { grossSales: 10_000, cogsValue: 3_000, cogsMissingDays: 0, uncostedSales: 0 }
+
+describe("withLaborGap", () => {
+  it("says how many days of labor are missing, and nothing when none are", () => {
+    expect(withLaborGap("$4,210", { laborMissingDays: 2 })).toBe("$4,210 · 2 days of labor missing")
+    expect(withLaborGap("$4,210", { laborMissingDays: 1 })).toBe("$4,210 · 1 day of labor missing")
+    expect([withLaborGap("$4,210", { laborMissingDays: 0 }), withLaborGap("$4,210", {})]).toEqual(["$4,210", "$4,210"])
+  })
+})
 
 describe("foodKnown", () => {
   it("is a reading only with sales and food posted against them", () => {

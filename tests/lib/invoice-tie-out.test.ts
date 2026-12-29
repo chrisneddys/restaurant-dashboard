@@ -146,6 +146,10 @@ describe("tieOut: Sysco's CRV bottle fee is printed outside the subtotal (#382)"
     }
     expect(isFeeRow({ productName: "Soda Sprite Mexican Glass CRV Inc", sku: null })).toBe(false)
     expect(isFeeRow({ productName: "CRV/BOTTLE FEE", sku: "1234567" })).toBe(false)
+    // KEVIDKO gives the deposit an item code of its own (#567).
+    for (const productName of ["CRV5X24", "CRV <25 OZ", "CRYSTAL GEYSER SPRING WATER (UNSURE)"]) {
+      expect(isFeeRow({ productName, sku: "CRV5X24" })).toBe(true)
+    }
   })
 
   it("moves eight CRV rows as one group, so the fuel row still has its choice", () => {

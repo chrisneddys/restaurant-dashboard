@@ -24,6 +24,7 @@ import { PRIME_CEILING_PCT } from "@/lib/counter/prime-cost"
 import { toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import {
   granularityFor,
+  loadComparisonStatement,
   loadStatement,
   loadWeekStatements,
   type Statement,
@@ -509,6 +510,23 @@ describe("loadWeekStatements — scope", () => {
     const weeks = await loadWeekStatements(windows, "nobody")
     expect(weeks.every((w) => w.storeNotFound)).toBe(true)
     expect(weeks.every((w) => w.grossSales === 0)).toBe(true)
+  })
+
+  it("adds up each store's own four weekdays, so a store is set against itself (#483)", async () => {
+    mockPnL.mockResolvedValue(rollup({
+      storeCount: 2,
+      perStore: [
+        { ...store("holly", "Hollywood"), perPeriod: Array(4).fill(kpis()) },
+        { ...store("gln", "Glendale", glendale), perPeriod: [kpis(glendale), kpis(glendale), kpis(glendale), kpis({ ...glendale, grossSales: 3000 })] },
+      ],
+      perPeriod: Array(4).fill(accountPeriod),
+    }) as never)
+    const all = await loadComparisonStatement({ range: { start: range.end, end: range.end }, mode: "weekday", storeId: null })
+    expect(all!.perStore.map((s) => [s.storeId, s.grossSales, s.cogsValue])).toEqual([["holly", 4 * 7468, 8800], ["gln", 3 * 2532 + 3000, 1600]])
+    expect(all!.perStore[1].cogsPct).toBeCloseTo(1600 / (3 * 2532 + 3000))
+    const one = await loadComparisonStatement({ range: { start: range.end, end: range.end }, mode: "weekday", storeId: "gln" })
+    expect(one!.perStore.map((s) => s.storeId)).toEqual(["gln"])
+    expect(one!.perStore[0].grossSales).toBe(one!.grossSales)
   })
 
   it("carries each window's own day count and makes one rollup call", async () => {

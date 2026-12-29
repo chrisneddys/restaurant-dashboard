@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { countItem: { findMany: vi.fn(async () => []) }, invoice: { findMany: vi.fn() } },
+  prisma: { canonicalIngredient: { findMany: vi.fn(async (): Promise<unknown[]> => []) }, checkClosure: { findMany: vi.fn(async () => []) }, countItem: { findMany: vi.fn(async () => []) }, invoice: { findMany: vi.fn() } },
 }))
 vi.mock("@/lib/account-stores", () => ({ getScopedStores: vi.fn() }))
 
@@ -51,6 +51,7 @@ const invoice = (id: string, o: Over = {}) => {
     invoiceNumber: `N-${id}`,
     vendorName: "Sysco",
     invoiceDate: new Date(o.date ?? "2026-10-15T00:00:00.000Z"),
+    createdAt: new Date("2026-10-15T00:00:00.000Z"),
     dueDate: null,
     totalAmount: total,
     subtotal: o.subtotal ?? total,

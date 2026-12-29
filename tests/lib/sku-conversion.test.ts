@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest"
 import { deriveCostFromLineItem } from "@/lib/invoice-line-shape"
 import { conversionForLine, conversionForNewLink, packNeedsPerson, type SkuConversion } from "@/lib/sku-conversion"
+import { vendorMatchKey } from "@/lib/vendor-normalize"
 
 const line = (over: Record<string, unknown> = {}) => ({
   sku: "644",
@@ -59,4 +60,12 @@ describe("a new link", () => {
     expect(packNeedsPerson("CS", taught)).toBe(true)
     expect(packNeedsPerson("LB", [premier])).toBe(false)
   })
+})
+
+it("keeps the taught link for a bottle size on an item kept in oz, not the plain one-to-one link (#567)", () => {
+  const line = { sku: "OWN", quantity: 1, unit: "CS", packSize: 4, unitSize: 1, unitSizeUom: "L", unitPrice: 80, extendedPrice: 80 }
+  const link = (sku: string, vendorName: string, conversionFactor: number, fromUnit: string, toUnit: string) =>
+    ({ sku, vendorKey: vendorMatchKey(vendorName), conversionFactor, fromUnit, toUnit })
+  const taught = link("T", "Vitco", 48, "L", "oz")
+  expect(conversionForLine(line, "Sysco", "oz", [link("OWN", "Sysco", 1, "CS", "CS"), taught])).toEqual(taught)
 })

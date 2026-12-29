@@ -20,6 +20,14 @@ import { normalizeVendorName } from "@/lib/vendor-normalize"
 
 /** Minimum agreeing prior lines before a shape is trusted as a prior. */
 export const PRIOR_MIN_SUPPORT = 3
+/**
+ * Fewer are enough when most agree and the case still costs the same: Coke
+ * Zero syrup "5X1" was read as 15 × 1 GAL after two bills at 5 GAL, at the same
+ * price to the cent (#567).
+ */
+const SAME_PRICE_SUPPORT = 2
+/** Case prices this close are the same price. */
+const SAME_PRICE = 0.02
 
 export interface PriorShapeRow {
   vendorName: string | null
@@ -37,6 +45,8 @@ export interface PriorShapeRow {
    * delivery read "2 OZ" from the name and sat in review for it.
    */
   approved?: boolean
+  /** What one order unit cost on that bill. */
+  unitPrice?: number | null
 }
 
 export interface PackShapePrior {
@@ -48,6 +58,11 @@ export interface PackShapePrior {
   support: number
   /** Total eligible voting lines. */
   eligible: number
+  /**
+   * Set when the history is too thin to trust on its own: the prior then holds
+   * only for a line whose case costs one of these.
+   */
+  onlyAtPrices?: number[]
 }
 
 interface PackPriorCorrection {
@@ -146,6 +161,7 @@ export function samePackShape(
 
 interface ShapeVote {
   count: number
+  prices: number[]
   /** Exact (packSize, unitSize, rawUom) representations seen in this group. */
   exemplars: Map<string, { count: number; packSize: number; unitSize: number; uomRaw: string | null }>
 }
@@ -191,8 +207,9 @@ export function derivePackShapePrior(rows: PriorShapeRow[]): PackShapePrior | nu
     eligible += weight
     const totalBase = Math.round(packSize * unitSize * 1e6) / 1e6
     const groupKey = `${unit}|${sizeClass}|${totalBase}`
-    const vote = votes.get(groupKey) ?? { count: 0, exemplars: new Map() }
+    const vote = votes.get(groupKey) ?? { count: 0, prices: [] as number[], exemplars: new Map() }
     vote.count += weight
+    if (row.unitPrice != null && row.unitPrice > 0) vote.prices.push(row.unitPrice)
     const uomRaw = row.unitSizeUom?.trim().toUpperCase() ?? null
     const exactKey = `${packSize}|${unitSize}|${uomRaw ?? ""}`
     const exemplar = vote.exemplars.get(exactKey) ?? { count: 0, packSize, unitSize, uomRaw }
@@ -210,7 +227,8 @@ export function derivePackShapePrior(rows: PriorShapeRow[]): PackShapePrior | nu
     }
   }
   if (!winner || winnerKey == null) return null
-  if (winner.count < PRIOR_MIN_SUPPORT) return null
+  const thin = winner.count < PRIOR_MIN_SUPPORT
+  if (thin && (winner.count < SAME_PRICE_SUPPORT || winner.prices.length === 0)) return null
   if (winner.count * 2 <= eligible) return null
 
   // Modal exact split within the winning group; prefer representations that
@@ -231,7 +249,13 @@ export function derivePackShapePrior(rows: PriorShapeRow[]): PackShapePrior | nu
     unitSizeUom: best.uomRaw,
     support: winner.count,
     eligible,
+    ...(thin ? { onlyAtPrices: winner.prices } : {}),
   }
+}
+
+/** A prior built on two bills speaks only for a case at the price they paid. */
+function priorHolds(prior: PackShapePrior, line: Pick<InvoiceExtractionLineItem, "unitPrice">): boolean {
+  return prior.onlyAtPrices === undefined || prior.onlyAtPrices.some((p) => Math.abs(line.unitPrice - p) <= p * SAME_PRICE)
 }
 
 /**
@@ -305,7 +329,8 @@ export function lineMatchesPrior(
 ): boolean {
   const key = priorKey(vendorName, line.sku)
   const prior = key ? priors.get(key) : undefined
-  if (!prior) return false
+  // Two bills are enough to correct a pack at the same price, not to wave a line past the checks.
+  if (!prior || prior.onlyAtPrices !== undefined) return false
   if ((line.unit?.trim().toUpperCase() ?? "") !== prior.unit) return false
   return lineAgreesWithPrior(line, prior)
 }
@@ -333,7 +358,7 @@ export function applyPackShapePriors(
     const key = priorKey(extraction.vendorName, line.sku)
     if (!key) return line
     const prior = priors.get(key)
-    if (!prior) return line
+    if (!prior || !priorHolds(prior, line)) return line
 
     if ((line.unit?.trim().toUpperCase() ?? "") !== prior.unit) return line
     if (lineAgreesWithPrior(line, prior)) return line

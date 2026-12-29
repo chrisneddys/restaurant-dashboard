@@ -449,7 +449,9 @@ function packAgrees(l: MatcherLine, prior: PackShapePrior): boolean {
 
 /** The pack most of these lines state, by the rule that repairs new bills at sync. */
 function usualPack(lines: MatcherLine[]): PackShapePrior | null {
-  return derivePackShapePrior(lines.map((l) => ({ ...l, vendorName: l.invoice.vendorName, category: null })))
+  const prior = derivePackShapePrior(lines.map((l) => ({ ...l, vendorName: l.invoice.vendorName, category: null })))
+  // Two bills speak only for a case at their own price; here a pack has to stand by itself.
+  return prior?.onlyAtPrices ? null : prior
 }
 
 /**

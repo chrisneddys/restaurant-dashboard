@@ -77,3 +77,9 @@ export function withFoodGap(caption: string | undefined, l: FoodCoverageInput): 
   if (note === null) return caption
   return caption ? `${caption} · ${note}` : note
 }
+
+/** The same for labor: `"$4,210 · 2 days of labor missing"`. A missing day counts as $0, so the figure reads low. */
+export function withLaborGap(caption: string, l: { laborMissingDays?: number }): string {
+  const missing = l.laborMissingDays ?? 0
+  return missing > 0 ? `${caption} · ${days(missing)} of labor missing` : caption
+}

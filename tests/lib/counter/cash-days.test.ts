@@ -120,11 +120,28 @@ describe("what was counted", () => {
     expect(three.days[0].gap?.text).toBe("$6 short")
   })
 
-  it("keeps a drawer opened after midnight on the night before, and says which day a long one is on", () => {
+  it("puts a drawer opened after midnight on the day ahead, and says which day a long one is on (#570)", () => {
     // 1 am Tue in Los Angeles, still in use on Wed.
-    const w = week([drawer({ openedAt: new Date("2026-03-17T08:00:00Z"), counted: null })], [row("a", "2026-03-16"), row("a", "2026-03-17", { paidIn: null, paidOut: null })])
-    expect(w.days.map((d) => d.drawers.length)).toEqual([1, 0, 0, 0, 0, 0, 0])
-    expect([w.days[1].sameAs, w.days[1].noDrawer]).toEqual(["Mon Mar 16", false])
+    const w = week([drawer({ openedAt: new Date("2026-03-17T08:00:00Z"), counted: null })], [row("a", "2026-03-17"), row("a", "2026-03-18", { paidIn: null, paidOut: null })])
+    expect(w.days.map((d) => d.drawers.length)).toEqual([0, 1, 0, 0, 0, 0, 0])
+    expect([w.days[2].sameAs, w.days[2].noDrawer]).toEqual(["Tue Mar 17", false])
+    // Counted, with no closing time from Otter: the same.
+    expect(week([drawer({ openedAt: new Date("2026-03-17T09:44:00Z") })], [row("a", "2026-03-17")]).days[1].drawers).toHaveLength(1)
+  })
+
+  it("keeps one opened after midnight on the night before when it was done by the morning", () => {
+    const late = new Date("2026-03-17T07:21:00Z")
+    const closed = week([drawer({ openedAt: late, closedAt: new Date("2026-03-17T09:52:00Z") })])
+    const replaced = week([drawer({ openedAt: late }), drawer({ openedAt: new Date("2026-03-17T17:16:00Z") })])
+    expect([closed, replaced].map((w) => w.days.slice(0, 2).map((d) => d.drawers.length))).toEqual([[1, 0], [1, 1]])
+    // Two opened together for the day ahead stay together.
+    const pair = week([drawer({ openedAt: late }), drawer({ openedAt: new Date("2026-03-17T07:26:00Z") })])
+    expect(pair.days.slice(0, 2).map((d) => d.drawers.length)).toEqual([0, 2])
+  })
+
+  it("says a day's cash went in the last drawer when that one was counted with no closing time", () => {
+    const w = week([drawer()], [row("a", "2026-03-16"), row("a", "2026-03-17"), row("a", "2026-03-18", { net: 0, tax: 0 }), row("a", "2026-03-21")])
+    expect([1, 2, 5].map((i) => w.days[i].sameAs)).toEqual(["Mon Mar 16", null, null])
   })
 
   it("opens a day that has a count but no cash sales, and says how the week's counts came out", () => {
