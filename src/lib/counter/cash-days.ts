@@ -206,7 +206,7 @@ function dayFor(d: DrawerRow, next: DrawerRow | undefined): string {
   const night = drawerDay(d.openedAt)
   const opened = businessDay(d.openedAt)
   if (night === opened) return opened
-  const done = d.closedAt ? businessDay(new Date(d.closedAt.getTime() + 12 * HOUR)) === opened : next !== undefined && businessDay(next.openedAt) === opened
+  const done = d.closedAt ? businessDay(new Date(d.closedAt.getTime() + 12 * HOUR)) === opened : next !== undefined && drawerDay(next.openedAt) === opened
   return done ? night : opened
 }
 

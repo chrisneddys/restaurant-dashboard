@@ -51,6 +51,7 @@ const invoice = (id: string, o: Over = {}) => {
     invoiceNumber: `N-${id}`,
     vendorName: "Sysco",
     invoiceDate: new Date(o.date ?? "2026-10-15T00:00:00.000Z"),
+    createdAt: new Date("2026-10-15T00:00:00.000Z"),
     dueDate: null,
     totalAmount: total,
     subtotal: o.subtotal ?? total,

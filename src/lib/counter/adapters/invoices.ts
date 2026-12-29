@@ -23,7 +23,7 @@ import { PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
 import { shortStoreName } from "@/lib/checks/names"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import { vendorHref } from "@/lib/counter/links"
-import { MISSING_HISTORY_DAYS, isSupplyItem, missingBills } from "@/lib/counter/missing-bills"
+import { MISSING_HISTORY_DAYS, isSupplyItem, missingBills, type UnsureBill } from "@/lib/counter/missing-bills"
 import { listWords } from "@/lib/counter/bought-vs-sold-words"
 import { isOperational } from "@/lib/store-lifecycle"
 import { logger } from "@/lib/logger"
@@ -366,6 +366,8 @@ interface LoadedInvoice {
   /** As the bill prints it: conversions are looked up by it. */
   rawVendor: string
   invoiceDate: Date | null
+  /** When it reached us. */
+  createdAt: Date
   /** The date printed on the document. Null on the invoices that print none. */
   dueDate: Date | null
   totalAmount: number
@@ -443,7 +445,7 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
   packsP.catch(() => {})
   const everyStore = storeId ? await getScopedStores(accountId, null) : stores
 
-  const habitsP = loadHabits(accountId, today)
+  const habitsP = loadHabits(accountId, today, storeId !== null)
 
   const rows = storeIds.length === 0
     ? []
@@ -464,6 +466,7 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
           invoiceNumber: true,
           vendorName: true,
           invoiceDate: true,
+          createdAt: true,
           dueDate: true,
           totalAmount: true,
           subtotal: true,
@@ -507,6 +510,7 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
     vendor: normalizeVendorName(r.vendorName),
     rawVendor: r.vendorName,
     invoiceDate: r.invoiceDate,
+    createdAt: r.createdAt,
     dueDate: r.dueDate,
     totalAmount: r.totalAmount,
     subtotal: r.subtotal,
@@ -568,13 +572,15 @@ interface Habits {
   food: ReadonlySet<string>
   /** `storeId|YYYY-MM-DD` marked closed. */
   closed: ReadonlySet<string>
+  /** Bills no store has yet, when the page is on one store and did not load them. */
+  storeless: UnsureBill[]
 }
 
 /** What the bills cannot say: which items are food, and which days a store was shut. Null when it could not be read, which hides the reminder and nothing else. */
-async function loadHabits(accountId: string, today: Date): Promise<Habits | null> {
+async function loadHabits(accountId: string, today: Date, oneStore: boolean): Promise<Habits | null> {
   try {
     const since = new Date(businessQueryDate(today).getTime() - MISSING_HISTORY_DAYS * 86_400_000)
-    const [items, closures] = await Promise.all([
+    const [items, closures, storeless] = await Promise.all([
       prisma.canonicalIngredient.findMany({
         where: { accountId },
         select: { id: true, category: true, _count: { select: { recipeIngredients: true } } },
@@ -583,6 +589,12 @@ async function loadHabits(accountId: string, today: Date): Promise<Habits | null
         where: { store: { accountId }, businessDate: { gte: since } },
         select: { storeId: true, businessDate: true },
       }),
+      oneStore
+        ? prisma.invoice.findMany({
+            where: { accountId, storeId: null, isReturn: false, status: { in: ["REVIEW", "PENDING"] } },
+            select: { vendorName: true, invoiceDate: true, createdAt: true },
+          })
+        : [],
     ])
     return {
       // An item with no category says nothing about itself, so a recipe has to vouch for it.
@@ -592,6 +604,7 @@ async function loadHabits(accountId: string, today: Date): Promise<Habits | null
           .map((c) => c.id),
       ),
       closed: new Set(closures.map((c) => `${c.storeId}|${c.businessDate.toISOString().slice(0, 10)}`)),
+      storeless: storeless.map((b) => ({ storeId: null, vendor: normalizeVendorName(b.vendorName), day: utcDay(b.invoiceDate ?? b.createdAt) })),
     }
   } catch (err) {
     logger.error("[invoices] could not read what the stores usually buy", err)
@@ -602,18 +615,22 @@ async function loadHabits(accountId: string, today: Date): Promise<Habits | null
 /** Items one row names before it says "and 3 more". */
 const MISSING_NAMES = 3
 
-/** `missingBills` over every bill on file. A bill held in Review has arrived; a rejected one or a credit has not. */
+/** `missingBills` over every bill on file. A bill held in Review has arrived, whether or not its store and items are settled; a rejected one or a credit has not. */
 function missingOf(all: LoadedInvoice[], stores: Array<{ id: string; name: string | null }>, habits: Habits | null, today: Date): MissingRow[] {
   if (!habits) return []
   const names = new Map(stores.map((s) => [s.id, shortStoreName(s.name ?? s.id)]))
-  const billed = all.flatMap((i) =>
-    i.status === "REJECTED" || i.isReturn || i.invoiceDate === null || i.storeId === null || !names.has(i.storeId)
+  const live = all.filter((i) => i.status !== "REJECTED" && !i.isReturn)
+  const unsure: UnsureBill[] = live
+    .filter((i) => i.storeId === null || i.invoiceDate === null || i.lines.length === 0 || i.lines.some(unlinkedLine))
+    .map((i) => ({ storeId: i.storeId, vendor: i.vendor, day: utcDay(i.invoiceDate ?? i.createdAt) }))
+  const billed = live.flatMap((i) =>
+    i.invoiceDate === null || i.storeId === null || !names.has(i.storeId)
       ? []
       : i.lines
           .filter((l) => l.canonicalId !== null && habits.food.has(l.canonicalId) && l.quantity > 0)
-          .map((l) => ({ storeId: i.storeId!, item: plainName(l.canonicalName ?? l.productName), vendor: i.vendor, day: utcDay(i.invoiceDate!) })),
+          .map((l) => ({ storeId: i.storeId!, item: plainName(l.canonicalName ?? l.productName), vendor: i.vendor, day: utcDay(i.invoiceDate!), late: Math.max(0, Math.round((utcDay(i.createdAt) - utcDay(i.invoiceDate!)) / 86_400_000)) })),
   )
-  return missingBills({ billed, closed: habits.closed, today: businessQueryDate(today).getTime() }).map((m) => {
+  return missingBills({ billed, unsure: [...unsure, ...habits.storeless], closed: habits.closed, today: businessQueryDate(today).getTime() }).map((m) => {
     const [first] = m.items
     const lower = m.items.map((x) => x.name.toLowerCase())
     const said = lower.length > MISSING_NAMES ? [...lower.slice(0, MISSING_NAMES - 1), `${count(lower.length - MISSING_NAMES + 1)} more items`] : lower

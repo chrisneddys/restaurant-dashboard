@@ -69,6 +69,12 @@ describe("storeGapsIn", () => {
     expect(g.high[0].reading.at).toEqual(day("2026-12-21"))
   })
 
+  it("sets bill against bill, so a rise at both stores is not counted as the gap", () => {
+    const [g] = gaps(at("hw", 50, "2026-11-16", "2026-11-23", "2026-11-30", "2026-12-07"), at("hw", 60, "2026-12-14", "2026-12-21"), at("vn", 60, "2026-11-30", "2026-12-07"), at("vn", 70, "2026-12-14", "2026-12-21"))
+    expect(g.extra).toBe(400)
+    expect([g.high[0].reading.cost, g.high[0].against, g.low.reading.cost]).toEqual([70, 60, 60])
+  })
+
   it("leaves out a price that went up for everyone, when the stores were not billed in the same weeks", () => {
     expect(gaps(at("hw", 66, "2026-11-20", "2026-11-24"), at("vn", 80, "2026-12-16", "2026-12-20"))).toEqual([])
   })

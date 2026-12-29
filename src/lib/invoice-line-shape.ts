@@ -236,6 +236,29 @@ export function deriveCostFromLineItem(
   recipeUnit: string,
   ingredientConv?: IngredientConversion
 ): number | null {
+  return taughtCostFromLineItem(line, recipeUnit, ingredientConv) ?? bottleCost(line, recipeUnit)
+}
+
+/** The largest thing sold as a bottle: a litre, with room for rounding. */
+const BOTTLE_FL_OZ = 34
+
+/**
+ * A bottle printed "16.9 FL OZ" or "500 ML" on one bill is "16.9 OZ" on the
+ * next, and the item is kept in "oz": those are fluid ounces (#567). Bottles
+ * only; a jug of something kept by weight still needs a taught conversion.
+ */
+function bottleCost(line: LineItemForCost, recipeUnit: string): number | null {
+  if (canonicalizeUnit(recipeUnit) !== "oz" || !line.unitSize || !line.unitSizeUom) return null
+  const size = convert(line.unitSize, line.unitSizeUom, "fl oz")
+  return size !== null && size <= BOTTLE_FL_OZ ? taughtCostFromLineItem(line, "fl oz") : null
+}
+
+/** `deriveCostFromLineItem` without the bottle reading, for asking whether a taught link itself gets a line to the recipe unit. */
+export function taughtCostFromLineItem(
+  line: LineItemForCost,
+  recipeUnit: string,
+  ingredientConv?: IngredientConversion
+): number | null {
   const resolved = getLineItemBaseQty(line)
   if (!resolved) return null
   const { totalBaseQty, baseUom } = resolved
@@ -288,13 +311,6 @@ export function deriveCostFromLineItem(
     if (from === recipeToken && to === baseToken) {
       return costPerBase * ingredientConv.conversionFactor
     }
-  }
-
-  // A bottle printed "16.9 FL OZ" or "500 ML" on one bill is "16.9 OZ" on the
-  // next, and the item is kept in "oz": those are fluid ounces (#567). Bottle
-  // sizes only; a gallon of something kept by weight still needs a conversion.
-  if (recipeCanonical === "oz" && (baseCanonical === "fl oz" || baseCanonical === "ml" || baseCanonical === "l")) {
-    return costPerBase * convert(1, "fl oz", baseUom)!
   }
 
   return null

@@ -7,7 +7,7 @@
 // Boar's Head's cheese as "1 LB = 1 LB" hid Premier Deli's 32, and cheese cost
 // $0 at every store for a month.
 
-import { deriveCostFromLineItem, type IngredientConversion, type LineItemForCost } from "@/lib/invoice-line-shape"
+import { taughtCostFromLineItem, type IngredientConversion, type LineItemForCost } from "@/lib/invoice-line-shape"
 import { canonicalizeUnit, unitsCompatible } from "@/lib/unit-conversion"
 import { vendorMatchKey } from "@/lib/vendor-normalize"
 
@@ -56,7 +56,7 @@ export function conversionForLine(
   const key = vendorMatchKey(vendorName)
   const own = line.sku ? matches.find((m) => m.sku === line.sku && m.vendorKey === key) : undefined
   if (!recipeUnit) return own ?? matches[0]
-  const reaches = (m: SkuConversion) => deriveCostFromLineItem(line, recipeUnit, m) !== null
+  const reaches = (m: SkuConversion) => taughtCostFromLineItem(line, recipeUnit, m) !== null
   if (own && reaches(own)) return own
   return matches.find((m) => (own === undefined || canonicalizeUnit(m.fromUnit) !== null) && reaches(m)) ?? own ?? matches[0]
 }

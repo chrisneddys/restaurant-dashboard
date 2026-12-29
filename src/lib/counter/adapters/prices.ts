@@ -135,6 +135,8 @@ interface StoreBill {
   at: Date
   /** Dollars over the cheapest store's price in the window; null on the cheapest. */
   extra: number | null
+  /** What the cheapest store paid on its nearest bill; null on the cheapest. */
+  against: number | null
 }
 
 interface PriceData {
@@ -184,12 +186,13 @@ export async function loadPrices(
     .sort((a, b) => b.extra - a.extra)
 
   const storeName = new Map(stores.map((s) => [s.id, shortStoreName(s.name)]))
-  const named = (g: { storeId: string; reading: { cost: number; bill: HighBill["bill"]; at: Date }; extra?: number }): StoreBill => ({
+  const named = (g: { storeId: string; reading: { cost: number; bill: HighBill["bill"]; at: Date }; extra?: number; against?: number }): StoreBill => ({
     store: storeName.get(g.storeId) ?? "Another store",
     cost: g.reading.cost,
     bill: g.reading.bill,
     at: g.reading.at,
     extra: g.extra ?? null,
+    against: g.against ?? null,
   })
   const storeGaps: StorePriceGap[] = moves
     // The market sets a produce price by the day, so two stores' bills never match.
@@ -467,7 +470,7 @@ function asksOf(d: PriceData): PriceAsks {
         store: b.store,
         where: `${g.vendor}, ${shortDay(b.at)}, bill ${b.bill.number}`,
         price: `${unitCost(b.cost)}${eachWords(g.unit)}`,
-        pct: b === g.low ? null : `▲ ${roughPct((b.cost - g.low.cost) / g.low.cost)}`,
+        pct: b.against === null ? null : `▲ ${roughPct((b.cost - b.against) / b.against)}`,
         extra: b.extra === null ? null : money(b.extra),
       }))
     }),

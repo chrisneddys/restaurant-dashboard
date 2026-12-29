@@ -134,6 +134,9 @@ describe("what was counted", () => {
     const closed = week([drawer({ openedAt: late, closedAt: new Date("2026-03-17T09:52:00Z") })])
     const replaced = week([drawer({ openedAt: late }), drawer({ openedAt: new Date("2026-03-17T17:16:00Z") })])
     expect([closed, replaced].map((w) => w.days.slice(0, 2).map((d) => d.drawers.length))).toEqual([[1, 0], [1, 1]])
+    // Two opened together for the day ahead stay together.
+    const pair = week([drawer({ openedAt: late }), drawer({ openedAt: new Date("2026-03-17T07:26:00Z") })])
+    expect(pair.days.slice(0, 2).map((d) => d.drawers.length)).toEqual([0, 2])
   })
 
   it("says a day's cash went in the last drawer when that one was counted with no closing time", () => {

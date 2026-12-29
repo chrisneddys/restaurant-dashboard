@@ -8,16 +8,23 @@
  *
  * Judged per store and item name: tomatoes from Sysco and from Vitco are the
  * same tomatoes, so changing vendor is not a missing bill. An item speaks up
- * when it was billed on at least `MIN_BILL_DAYS` days in `HISTORY_DAYS`, and
- * the wait since the last one is now longer than any wait in that time. Days
- * the store was closed are not waited. After `GIVE_UP_DAYS` it is something the
- * store stopped buying, not a bill to ask for.
+ * when it was billed on at least `MIN_BILL_DAYS` days in `MISSING_HISTORY_DAYS`,
+ * and the wait since the last one is now longer than any wait in that time, plus
+ * the days this vendor's bills usually take to reach us (Sysco's can take a
+ * week). Days the store was closed are not waited. After `GIVE_UP_DAYS` it is
+ * something the store stopped buying, not a bill to ask for.
+ *
+ * A newer bill from that vendor that is not fully read (no store yet, no lines,
+ * or a line not linked) may be the very one, so it keeps the item quiet.
  */
 
 /** How far back a store's habit is read. */
 export const MISSING_HISTORY_DAYS = 90
 const MIN_BILL_DAYS = 6
 const GIVE_UP_DAYS = 30
+/** Days a bill may be late before it is missing: the vendor's own habit, inside these. */
+const LATE_AT_LEAST = 2
+const LATE_AT_MOST = 10
 const DAY = 86_400_000
 
 /** One item on one bill. */
@@ -27,6 +34,16 @@ export type BilledItem = {
   item: string
   vendor: string
   /** The day on the bill, at UTC midnight. */
+  day: number
+  /** Days from the bill's date to the day it reached us. */
+  late: number
+}
+
+/** A bill that came in but does not say everything it is for. */
+export type UnsureBill = {
+  /** Null when no store matched it. */
+  storeId: string | null
+  vendor: string
   day: number
 }
 
@@ -47,6 +64,7 @@ export function isSupplyItem(category: string | null): boolean {
 
 export function missingBills(input: {
   billed: readonly BilledItem[]
+  unsure?: readonly UnsureBill[]
   /** `storeId|YYYY-MM-DD` a store was marked closed. */
   closed: ReadonlySet<string>
   /** Today, at UTC midnight. */
@@ -70,6 +88,14 @@ export function missingBills(input: {
     return n
   }
 
+  const lateBy = new Map<string, number[]>()
+  for (const b of input.billed) if (b.day >= from) lateBy.set(b.vendor, [...(lateBy.get(b.vendor) ?? []), b.late])
+  /** Nine bills in ten from this vendor are in by then. */
+  const allow = (vendor: string) => {
+    const days = (lateBy.get(vendor) ?? []).sort((a, b) => a - b)
+    return Math.min(LATE_AT_MOST, Math.max(LATE_AT_LEAST, days[Math.ceil(days.length * 0.9) - 1] ?? 0))
+  }
+
   const out = new Map<string, MissingBill>()
   for (const g of groups.values()) {
     const days = [...g.vendorAt.keys()].sort((a, b) => a - b)
@@ -77,8 +103,9 @@ export function missingBills(input: {
     const gaps = days.slice(1).map((d, i) => wait(g.storeId, days[i], d)).sort((a, b) => a - b)
     const last = days[days.length - 1]
     const since = wait(g.storeId, last, today)
-    if (since <= gaps[gaps.length - 1] || since > GIVE_UP_DAYS) continue
     const vendor = g.vendorAt.get(last)!
+    if (since <= gaps[gaps.length - 1] + allow(vendor) || since > GIVE_UP_DAYS) continue
+    if (input.unsure?.some((u) => u.vendor === vendor && u.day > last && (u.storeId === null || u.storeId === g.storeId))) continue
     const key = `${g.storeId}|${vendor}`
     const row = out.get(key) ?? { storeId: g.storeId, vendor, items: [] }
     row.items.push({ name: g.name, since, every: gaps[Math.floor(gaps.length / 2)] })

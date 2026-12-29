@@ -138,7 +138,8 @@ describe("deriveCostFromLineItem", () => {
     const water = line({ packSize: 35, unitSize: 16.9, unitSizeUom: "FL OZ", unitPrice: 5.915, extendedPrice: 5.915 })
     expect(deriveCostFromLineItem(water, "oz")).toBeCloseTo(0.01)
     expect(deriveCostFromLineItem({ ...water, unitSize: 500, unitSizeUom: "ML" }, "oz")).toBeCloseTo(5.915 / 35 / 16.907, 4)
-    // A gallon of something kept by weight is still not a guess to make.
+    // A gallon of something kept by weight is still not a guess to make, however it is written.
+    expect(deriveCostFromLineItem({ ...water, packSize: 4, unitSize: 128 }, "oz")).toBeNull()
     expect(deriveCostFromLineItem({ ...water, packSize: 1, unitSize: 1, unitSizeUom: "GAL" }, "oz")).toBeNull()
   })
 

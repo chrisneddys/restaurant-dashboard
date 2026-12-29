@@ -89,10 +89,10 @@ function overchargeOf(r: Overcharge["reading"], group: readonly Overcharge["read
  * away at most, so a price that went up for everyone is not a store difference.
  */
 export interface StoreGap {
-  /** The store that pays least, with its bill nearest the dearest store's. */
+  /** The store that pays least, with its bill nearest the dearest store's newest. */
   low: { storeId: string; reading: Overcharge["reading"] }
   /** The stores that pay more, dearest first, each with its newest bill at that price. */
-  high: { storeId: string; reading: Overcharge["reading"]; extra: number }[]
+  high: { storeId: string; reading: Overcharge["reading"]; extra: number; /** What the cheap store paid on the bill nearest that one. */ against: number }[]
   /** Dollars the dearer stores paid over the cheap store's price in the window. */
   extra: number
 }
@@ -131,26 +131,22 @@ function storeGapOf(stores: Map<string, Overcharge["reading"][]>): StoreGap | nu
     if (s.usual <= low.usual * (1 + SAME) || s.usual > low.usual * COST_SPIKE_THRESHOLD) return []
     const pairs = s.list.flatMap((r) => {
       const other = nearest(r)
-      return other ? [{ r, more: r.cost > other.cost * (1 + SAME) }] : []
+      return other ? [{ r, other, more: r.cost > other.cost * (1 + SAME) }] : []
     })
-    const dearer = pairs.filter((p) => p.more).map((p) => p.r)
+    const dearer = pairs.filter((p) => p.more)
     if (dearer.length < MIN_STORE_BILLS || dearer.length < pairs.length * STEADY) return []
     const newest = pairs.reduce((a, b) => (b.r.at > a.r.at ? b : a))
     // The latest one is level again: there is nothing left to ask for.
     if (!newest.more) return []
-    const extra = dearer.reduce((t, r) => t + (r.cost - low.usual) * r.qty, 0)
+    const extra = dearer.reduce((t, { r, other }) => t + (r.cost - other.cost) * r.qty, 0)
     if (extra < MIN_EXTRA) return []
-    return [{ storeId: s.storeId, usual: s.usual, reading: newest.r, extra }]
+    return [{ storeId: s.storeId, usual: s.usual, reading: newest.r, beside: newest.other, extra }]
   })
   if (high.length === 0) return null
   high.sort((a, b) => b.usual - a.usual || b.extra - a.extra)
-  const at = high[0].reading.at.getTime()
-  const beside = low.list
-    .filter((r) => Math.abs(r.cost - low.usual) <= low.usual * SAME)
-    .sort((a, b) => Math.abs(a.at.getTime() - at) - Math.abs(b.at.getTime() - at))[0]
   return {
-    low: { storeId: low.storeId, reading: beside },
-    high: high.map(({ storeId, reading, extra }) => ({ storeId, reading, extra })),
+    low: { storeId: low.storeId, reading: high[0].beside },
+    high: high.map(({ storeId, reading, beside, extra }) => ({ storeId, reading, extra, against: beside.cost })),
     extra: high.reduce((t, h) => t + h.extra, 0),
   }
 }

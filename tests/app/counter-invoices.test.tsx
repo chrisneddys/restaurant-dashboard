@@ -52,6 +52,7 @@ const inv = (id: string, status: string, lines: number[], subtotal: number) => (
   invoiceNumber: `N-${id}`,
   vendorName: "Sysco",
   invoiceDate: new Date("2026-10-15T00:00:00.000Z"),
+  createdAt: new Date("2026-10-15T00:00:00.000Z"),
   dueDate: null,
   totalAmount: subtotal,
   subtotal,
@@ -172,7 +173,7 @@ describe("Invoices · This week", () => {
 
   it("says which bill looks missing under Needs you, and links to the vendor (#554)", async () => {
     const days = ["10-07", "10-03", "09-29", "09-25", "09-21", "09-17"]
-    const beef = days.map((d, i) => ({ ...inv(`b${i}`, "MATCHED", [100], 100), invoiceDate: new Date(`2026-${d}T00:00:00.000Z`) }))
+    const beef = days.map((d, i) => ({ ...inv(`b${i}`, "MATCHED", [100], 100), invoiceDate: new Date(`2026-${d}T00:00:00.000Z`), createdAt: new Date(`2026-${d}T20:00:00.000Z`) }))
     const refused = { ...inv("copy", "REJECTED", [100], 100) }
     asMock(prisma.invoice.findMany).mockResolvedValue([refused, ...beef])
     asMock(prisma.canonicalIngredient.findMany).mockResolvedValue([{ id: "ing_1", category: "Meat", _count: { recipeIngredients: 1 } }])
@@ -187,6 +188,12 @@ describe("Invoices · This week", () => {
     expect(screen.getByRole("link", { name: "Open Sysco" }).getAttribute("href")).toContain("/dashboard/operations/vendors/Sysco")
     expect(asMock(prisma.canonicalIngredient.findMany).mock.calls[0][0].where).toEqual({ accountId: "acct_ours" })
     expect(asMock(prisma.checkClosure.findMany).mock.calls[0][0].where.store).toEqual({ accountId: "acct_ours" })
+
+    // A newer bill from them with no store yet may be the very one.
+    asMock(prisma.invoice.findMany).mockResolvedValue([{ ...inv("held", "REVIEW", [100], 100), storeId: null }, ...beef])
+    const held = (await load()).week
+    if (held.status !== "ready") throw new Error(held.status)
+    expect(held.data.missing).toEqual([])
 
     // The page stands without the reminder when what the stores usually buy cannot be read.
     asMock(prisma.canonicalIngredient.findMany).mockRejectedValue(new Error("down"))
