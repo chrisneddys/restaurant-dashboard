@@ -206,6 +206,14 @@ const LID = /\blids?\b/i
 /** What a lid goes on. */
 const VESSEL = /\b(?:cups?|bowls?|containers?|trays?)\b/i
 
+/** A plastic carry-out bag with handles, as bills shorten it. */
+const TSHIRT_BAG = /\bt-?\s?shirt\b|\btshrt\b/i
+const BAG = /\bbags?\b/i
+const PLASTIC = /\bplastic\b|\bplas\b|\bpoly\b|\bhdpe\b|\bldpe\b/i
+/** A flat-bottom paper bag. "Grocery bag" with no other word is one. Bags only: "paper" is in the names of trays too. */
+const paperBag = (n: string) => BAG.test(n) && /\bpaper\b|\bgrocery\b/i.test(n) && !PLASTIC.test(n) && !TSHIRT_BAG.test(n)
+const plasticBag = (n: string) => TSHIRT_BAG.test(n) || (BAG.test(n) && PLASTIC.test(n) && !/\bpaper\b/i.test(n))
+
 /** One is a lid and the other is the cup, bowl, container or tray it goes on. */
 function lidAgainstVessel(a: string, b: string): boolean {
   const [x, y] = [a, b].map((n) => n.replace(LID_FEATURE, " "))
@@ -225,6 +233,7 @@ export function sizesAgree(a: string, b: string): boolean {
 
 export function namesConflict(a: string, b: string): boolean {
   if (differentKinds(a, b)) return true
+  if ((paperBag(a) && plasticBag(b)) || (plasticBag(a) && paperBag(b))) return true
 
   const ra = ratio(a)
   const rb = ratio(b)

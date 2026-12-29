@@ -14,6 +14,7 @@ const SAME: Array<[string, string]> = [
   ["SOLEX 62MM MEDIUM PET LID FOR 1.5, 2, 2.5 OZ PORTION CUPS", "lid portion plastic 1.5, 2, 2.5 oz"],
   ["SYRUP DIET COKE BIB", "syrup diet coca cola"],
   ["Sys Rel Bag Plas Tshrt 11.5x6.5x20 T", "bag t-shirt white 12x7x22 17mic with warning"],
+  ["SYS REL BAG PLAS TSHRT 11.5X6.5X20", "bag t-shirt white 12x7x22 17mic with warning"],
   ["VB TRAY FOOD 0.5LB RED PLAID", "tray food paper #50 1/2 lb white red check"],
   ["#50 8 OZ 1/2 LB RED CHECKER PAPER FOOD TRAY", "tray food paper #50 1/2 lb white red check"],
   ["VB TRAY FOOD PPR #50 1/2LB WHT/RED CHECK", "tray food paper #50 1/2 lb white red check"],
