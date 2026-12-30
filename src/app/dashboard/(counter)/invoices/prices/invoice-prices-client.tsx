@@ -99,7 +99,7 @@ function Asks({ asks }: { asks: PriceAsks }) {
   )
 }
 
-/** The same item from the same vendor, billed at two prices in the same weeks: a bill from each store to send them. */
+/** The same item from the same vendor, billed at two prices: a bill from each store to send them. */
 function StoreGaps({ rows }: { rows: PriceAsks["stores"] }) {
   const surface = useSurfaceHref()
   return (
@@ -120,7 +120,7 @@ function StoreGaps({ rows }: { rows: PriceAsks["stores"] }) {
           amountSub: r.extra ? "more in 45 days" : undefined,
         }))}
       />
-      <Note>Same item, same vendor, same case, in the same weeks. Send them both bills and ask for the lower price.</Note>
+      <Note>Same item, same vendor, same case. Send them both bills and ask for the lower price. Where the title has a date, that store has not bought it since, so the price may have gone up for everyone.</Note>
     </>
   )
 }

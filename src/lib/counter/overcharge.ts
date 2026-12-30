@@ -87,8 +87,14 @@ function overchargeOf(r: Overcharge["reading"], group: readonly Overcharge["read
  * Same item code, vendor and case size, over the last `AROUND_DAYS`. Each of
  * the dearer store's bills is set against the other store's nearest one, a week
  * away at most, so a price that went up for everyone is not a store difference.
+ *
+ * A store that has stopped buying it has no bill that near. `oldGapOf` then
+ * sets the dearer store against that store's last run of bills (#574), and
+ * asks for more proof, because a rise for everyone looks the same from there.
  */
 export interface StoreGap {
+  /** Set against an older bill: the low store has not bought it since, so the price may have risen for all. */
+  old: boolean
   /** The store that pays least, with its bill nearest the dearest store's newest. */
   low: { storeId: string; reading: Overcharge["reading"] }
   /** The stores that pay more, dearest first, each with its newest bill at that price. */
@@ -99,26 +105,79 @@ export interface StoreGap {
 
 const PAIR_DAYS = 7
 const MIN_STORE_BILLS = 2
+/** Against an older bill: the low store's bills needed at that price, and how much more it has to be. */
+const OLD_MIN_BILLS = 4
+const OLD_HIGHER = 0.5
+
+type Bills = Overcharge["reading"][]
+
+const billsIn = (list: Bills) => new Set(list.map((r) => r.bill.id)).size
+const newestOf = (list: Bills) => list.reduce((a, b) => (b.at > a.at ? b : a))
+const daysApart = (a: PricedReading, b: PricedReading) => Math.abs(a.at.getTime() - b.at.getTime()) / DAY_MS
+/** A store whose own price will not sit still has no price to compare. */
+const isSteady = (list: Bills, usual: number) =>
+  list.filter((r) => Math.abs(r.cost - usual) <= usual * SAME).length >= list.length * STEADY
 
 export function storeGapsIn(readings: readonly PricedReading[], asOf: Date): StoreGap[] {
   const since = asOf.getTime() - AROUND_DAYS * DAY_MS
-  const groups = new Map<string, Map<string, Overcharge["reading"][]>>()
+  const groups = new Map<string, Map<string, Bills>>()
   for (const r of readings) {
-    if (!r.bill || !r.storeId || !(r.qty > 0) || !(r.cost > 0) || r.at.getTime() < since) continue
+    if (!r.bill || !r.storeId || !(r.qty > 0) || !(r.cost > 0)) continue
     const key = `${vendorMatchKey(r.vendor ?? "")}|${r.key}|${r.shape}`
-    const stores = groups.get(key) ?? new Map<string, Overcharge["reading"][]>()
+    const stores = groups.get(key) ?? new Map<string, Bills>()
     stores.set(r.storeId, [...(stores.get(r.storeId) ?? []), { ...r, bill: r.bill }])
     groups.set(key, stores)
   }
-  return [...groups.values()].flatMap((stores) => storeGapOf(stores) ?? [])
+  return [...groups.values()].flatMap((all) => {
+    const recent = new Map([...all].map(([id, list]) => [id, list.filter((r) => r.at.getTime() >= since)] as const))
+    return storeGapOf(recent) ?? oldGapOf(recent, all) ?? []
+  })
 }
 
-function storeGapOf(stores: Map<string, Overcharge["reading"][]>): StoreGap | null {
+/** A store paying more now than another paid on its last run of bills, when the two never bought it in the same weeks. */
+function oldGapOf(recent: Map<string, Bills>, all: Map<string, Bills>): StoreGap | null {
+  const dear = [...recent].flatMap(([storeId, list]) => {
+    if (billsIn(list) < MIN_STORE_BILLS) return []
+    const usual = median(list.map((r) => r.cost))!
+    const newest = newestOf(list)
+    // The latest one is off its usual price: it is moving, or already put right.
+    return isSteady(list, usual) && Math.abs(newest.cost - usual) <= usual * SAME ? [{ storeId, list, usual, newest }] : []
+  })
+
+  const gaps = dear.flatMap((s) =>
+    [...all].flatMap(([lowId, lowAll]) => {
+      if (lowId === s.storeId) return []
+      // Billed in the same weeks: `storeGapOf` has already said what there is to say.
+      if (lowAll.some((o) => s.list.some((r) => daysApart(o, r) <= PAIR_DAYS))) return []
+      const before = lowAll.filter((o) => o.at < s.newest.at && daysApart(o, s.newest) <= AROUND_DAYS)
+      if (before.length === 0) return []
+      const last = newestOf(before)
+      const run = lowAll.filter((o) => o.at <= last.at && daysApart(o, last) <= AROUND_DAYS)
+      const usual = median(run.map((r) => r.cost))!
+      if (billsIn(run) < OLD_MIN_BILLS || !isSteady(run, usual) || Math.abs(last.cost - usual) > usual * SAME) return []
+      if (s.usual <= last.cost * (1 + OLD_HIGHER) || s.usual > last.cost * COST_SPIKE_THRESHOLD) return []
+      const extra = s.list.reduce((t, r) => t + Math.max(0, r.cost - last.cost) * r.qty, 0)
+      return extra < MIN_EXTRA ? [] : [{ lowId, last, high: s, extra }]
+    }),
+  )
+  if (gaps.length === 0) return null
+  const { lowId, last } = gaps.reduce((a, b) => (b.last.cost < a.last.cost ? b : a))
+  const high = gaps
+    .filter((g) => g.lowId === lowId && g.last === last)
+    .sort((a, b) => b.high.usual - a.high.usual || b.extra - a.extra)
+  return {
+    old: true,
+    low: { storeId: lowId, reading: last },
+    high: high.map((g) => ({ storeId: g.high.storeId, reading: g.high.newest, extra: g.extra, against: last.cost })),
+    extra: high.reduce((t, g) => t + g.extra, 0),
+  }
+}
+
+function storeGapOf(stores: Map<string, Bills>): StoreGap | null {
   const each = [...stores]
-    .filter(([, list]) => new Set(list.map((r) => r.bill.id)).size >= MIN_STORE_BILLS)
+    .filter(([, list]) => billsIn(list) >= MIN_STORE_BILLS)
     .map(([storeId, list]) => ({ storeId, list, usual: median(list.map((r) => r.cost))! }))
-    // A store whose own price will not sit still has no price to compare.
-    .filter((s) => s.list.filter((r) => Math.abs(r.cost - s.usual) <= s.usual * SAME).length >= s.list.length * STEADY)
+    .filter((s) => isSteady(s.list, s.usual))
     .sort((a, b) => a.usual - b.usual)
   if (each.length < 2) return null
   const [low, ...rest] = each
@@ -145,6 +204,7 @@ function storeGapOf(stores: Map<string, Overcharge["reading"][]>): StoreGap | nu
   if (high.length === 0) return null
   high.sort((a, b) => b.usual - a.usual || b.extra - a.extra)
   return {
+    old: false,
     low: { storeId: low.storeId, reading: high[0].beside },
     high: high.map(({ storeId, reading, beside, extra }) => ({ storeId, reading, extra, against: beside.cost })),
     extra: high.reduce((t, h) => t + h.extra, 0),
