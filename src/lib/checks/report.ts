@@ -113,6 +113,8 @@ ${done.length > 0 ? `${heading(`Done (${done.length})`)}<table style="border-col
   return { subject, text, html }
 }
 
+const RETRY_AFTER_MS = 1500
+
 function dashboardBase(): string {
   return (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "")
 }
@@ -145,6 +147,12 @@ export async function sendCheckReport(submissionId: string): Promise<void> {
     photoCount: sub._count.photos,
     link: `${dashboardBase()}/dashboard/checks/history?store=${encodeURIComponent(sub.storeId)}&day=${day}&kind=${sub.kind}`,
   })
-  const r = await sendEmail({ to, ...report })
-  if (!r.ok) logger.warn("[checks.report] not sent", { submissionId, reason: r.reason })
+  const send = () => sendEmail({ to, ...report, once: `check-report/${submissionId}` })
+  let r = await send()
+  if (!r.ok) {
+    // Nothing asks for this email again, so a brief outage at the mail service lost it for good (#489).
+    await new Promise((done) => setTimeout(done, RETRY_AFTER_MS))
+    r = await send()
+  }
+  if (!r.ok) logger.error("[checks.report] not sent", new Error(r.reason))
 }
