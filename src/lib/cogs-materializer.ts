@@ -2,7 +2,7 @@ import { randomUUID } from "crypto"
 import { prisma } from "@/lib/prisma"
 import { bustTags, monthTagsForRange } from "@/lib/cache/cached"
 import { startOfDayUTC } from "@/lib/date-utils"
-import { getCanonicalIngredientCost } from "@/lib/canonical-ingredients"
+import { loadRunCosts, type RunCosts } from "@/lib/cogs-run-costs"
 import {
   computeRecipeCost,
   type RecipeCostLine,
@@ -265,8 +265,9 @@ async function recomputeDailyCogsForDay(input: {
   storeId: string
   date: Date
   accountId: string
+  costs: RunCosts
 }): Promise<{ rowsUpserted: number; rowsDeleted: number; rowsChanged: number }> {
-  const { storeId, accountId } = input
+  const { storeId, accountId, costs } = input
   const date = startOfDayUTC(input.date)
 
   const dayEnd = new Date(date)
@@ -354,7 +355,7 @@ async function recomputeDailyCogsForDay(input: {
     // Only a recipe that cannot be costed (it contains itself, or is gone) is
     // "no cost". Anything else is a failed read: it has to fail the day so the
     // day is run again, not book the plate at $0 over a good row.
-    const p = computeRecipeCost(recipeId, date, { storeId }).catch((e: unknown) => {
+    const p = computeRecipeCost(recipeId, date, { storeId, io: costs.ioFor(date) }).catch((e: unknown) => {
       if (e instanceof RecipeCycleError || e instanceof RecipeNotFoundError) return null
       throw e
     })
@@ -405,9 +406,7 @@ async function recomputeDailyCogsForDay(input: {
     const picked = pickHalalBeefs(beefs)
     if (picked) {
       const [hal, ...regs] = await Promise.all(
-        [picked.halal, ...picked.regulars].map((c) =>
-          getCanonicalIngredientCost(c.id, date, { storeId })
-        )
+        [picked.halal, ...picked.regulars].map((c) => costs.costOf(c.id, date))
       )
       // Different units would make the difference meaningless: skip that beef.
       const regulars = picked.regulars.flatMap((c, i) => {
@@ -438,6 +437,7 @@ async function recomputeDailyCogsForDay(input: {
     accountId,
     date,
     dayEnd,
+    costs,
   })
   const rows = [...foodRows, ...packagingRows]
 
@@ -681,6 +681,7 @@ async function computePackagingRowsForDay(input: {
   accountId: string
   date: Date
   dayEnd: Date
+  costs: RunCosts
 }): Promise<ComputedRow[]> {
   const { storeId, accountId, date, dayEnd } = input
 
@@ -707,7 +708,7 @@ async function computePackagingRowsForDay(input: {
     },
   })
 
-  const costs = await getContainerGroupCosts(accountId, storeId, date)
+  const costs = await getContainerGroupCosts(accountId, input.costs, date)
   const unitCosts = containerUnitCostMap(costs)
   const counts = emptyContainerCounts()
   for (const order of orders) {
@@ -741,7 +742,7 @@ async function computePackagingRowsForDay(input: {
 
 async function getContainerGroupCosts(
   accountId: string,
-  storeId: string,
+  runCosts: RunCosts,
   asOf: Date
 ): Promise<Record<ContainerGroup, ContainerGroupCost>> {
   const allNames = Object.values(CONTAINER_GROUP_CANONICALS).flat()
@@ -763,7 +764,7 @@ async function getContainerGroupCosts(
       for (const name of names) {
         const id = canonicalByName.get(name)
         if (!id) continue
-        const cost = await getCanonicalIngredientCost(id, asOf, { storeId })
+        const cost = await runCosts.costOf(id, asOf)
         if (cost?.unitCost != null) {
           totalCost += cost.unitCost
           foundCount++
@@ -786,8 +787,9 @@ async function recomputeDailyPackagingCogsForDay(input: {
   storeId: string
   date: Date
   accountId: string
+  costs: RunCosts
 }): Promise<{ rowsUpserted: number; rowsDeleted: number; rowsChanged: number; lineCost: number }> {
-  const { storeId, accountId } = input
+  const { storeId, accountId, costs } = input
   const date = startOfDayUTC(input.date)
   const dayEnd = new Date(date)
   dayEnd.setUTCHours(23, 59, 59, 999)
@@ -797,6 +799,7 @@ async function recomputeDailyPackagingCogsForDay(input: {
     accountId,
     date,
     dayEnd,
+    costs,
   })
 
   const write = await replaceDailyCogsRowsForDay({
@@ -829,6 +832,11 @@ export async function recomputePackagingCogsForRange(input: {
   const start = startOfDayUTC(input.startDate)
   const end = startOfDayUTC(input.endDate)
 
+  if (start.getTime() > end.getTime()) {
+    return { daysProcessed: 0, rowsUpserted: 0, rowsDeleted: 0, rowsChanged: 0, lineCost: 0 }
+  }
+  const costs = await loadRunCosts({ accountId: input.accountId, storeId: input.storeId, lastDay: end })
+
   let daysProcessed = 0
   let rowsUpserted = 0
   let rowsDeleted = 0
@@ -844,6 +852,7 @@ export async function recomputePackagingCogsForRange(input: {
       storeId: input.storeId,
       date: cursor,
       accountId: input.accountId,
+      costs,
     })
     daysProcessed++
     rowsUpserted += result.rowsUpserted
@@ -888,11 +897,16 @@ export async function recomputeDailyCogsForRange(input: {
     dates.push(new Date(cursor))
   }
 
+  if (dates.length === 0) return { daysProcessed: 0, rowsUpserted: 0, rowsDeleted: 0, rowsChanged: 0 }
+
+  const costs = await loadRunCosts({ accountId: input.accountId, storeId: input.storeId, lastDay: end })
+
   const results = await mapWithConcurrency(dates, dayConcurrency, (date) =>
     recomputeDailyCogsForDay({
       storeId: input.storeId,
       date,
       accountId: input.accountId,
+      costs,
     })
   )
 

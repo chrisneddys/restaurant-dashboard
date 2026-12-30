@@ -381,8 +381,234 @@ export function newestAliasByStoreAndName<A extends { storeId: string; rawName: 
   return out
 }
 
+const COST_LINE_SELECT = {
+  id: true,
+  invoiceId: true,
+  sku: true,
+  productName: true,
+  quantity: true,
+  unit: true,
+  packSize: true,
+  unitSize: true,
+  unitSizeUom: true,
+  unitPrice: true,
+  extendedPrice: true,
+  lineNumber: true,
+  invoice: {
+    select: { invoiceDate: true, storeId: true, vendorName: true, status: true, reviewReasons: true },
+  },
+} as const satisfies Prisma.InvoiceLineItemSelect
+
+const COST_CANONICAL_SELECT = {
+  recipeUnit: true,
+  costPerRecipeUnit: true,
+  costSource: true,
+  costUpdatedAt: true,
+  yieldFactor: true,
+} as const satisfies Prisma.CanonicalIngredientSelect
+
+const COST_ALIAS_SELECT = {
+  storeId: true,
+  rawName: true,
+  conversionFactor: true,
+  toUnit: true,
+} as const satisfies Prisma.IngredientAliasSelect
+
+type CostLine = Prisma.InvoiceLineItemGetPayload<{ select: typeof COST_LINE_SELECT }>
+type LatestLine = Pick<CostLine, "id" | "invoiceId" | "sku" | "productName"> & {
+  invoice: Pick<CostLine["invoice"], "invoiceDate" | "vendorName">
+}
+type CostCanonical = Prisma.CanonicalIngredientGetPayload<{ select: typeof COST_CANONICAL_SELECT }>
+type CostAlias = Prisma.IngredientAliasGetPayload<{ select: typeof COST_ALIAS_SELECT }>
+type CostSkuMatch = Prisma.IngredientSkuMatchGetPayload<{ select: typeof SKU_CONVERSION_SELECT }>
+
+/** How many unlinked lines the alias fallback looks through. */
+const ALIAS_LINE_WINDOW = 50
+
+/**
+ * The rows `getCanonicalIngredientCost` decides from. The rules live there and
+ * only there; this is where the rows come from: the database one question at a
+ * time (`DB_COST_READS`), or everything read once for a run that prices many
+ * ingredients on many days (`loadCostReads`).
+ */
+export interface CostReads {
+  canonical(id: string): Promise<CostCanonical | null>
+  /** The newest priced lines linked to the item, zero quantities left out, at most `COST_HISTORY_WINDOW`. */
+  lines(id: string, asOf: Date | undefined, storeId: string | undefined): Promise<CostLine[]>
+  /** The newest priced line linked to the item, whatever store: where a stored price says it came from. */
+  latestLine(id: string, asOf: Date | undefined): Promise<LatestLine | null>
+  skuMatches(id: string): Promise<CostSkuMatch[]>
+  aliases(id: string): Promise<CostAlias[]>
+  /** The newest priced lines linked to nothing that carry one of these names, at one of these stores. */
+  unlinkedLines(aliases: readonly CostAlias[], asOf: Date | undefined): Promise<CostLine[]>
+}
+
+const DB_COST_READS: CostReads = {
+  canonical: (id) =>
+    prisma.canonicalIngredient.findUnique({ where: { id }, select: COST_CANONICAL_SELECT }),
+  // Only VERIFIED invoices price an ingredient (`PRICED_INVOICE_STATUSES`):
+  // a REVIEW, PENDING or REJECTED invoice is one the sync could not prove,
+  // and until 2026-11-03 this query ignored status and let them set recipe
+  // costs anyway. Lines the sync marked unverifiable on a MATCHED invoice are
+  // dropped later by `isLinePriceable`.
+  lines: (id, asOf, storeId) => {
+    const invoice: Prisma.InvoiceWhereInput = { status: { in: [...PRICED_INVOICE_STATUSES] } }
+    if (asOf) invoice.invoiceDate = { lte: asOf }
+    if (storeId) invoice.storeId = storeId
+    return prisma.invoiceLineItem.findMany({
+      where: { canonicalIngredientId: id, invoice, quantity: { not: 0 } },
+      orderBy: INVOICE_LINE_ORDER,
+      take: COST_HISTORY_WINDOW,
+      select: COST_LINE_SELECT,
+    })
+  },
+  latestLine: (id, asOf) =>
+    prisma.invoiceLineItem.findFirst({
+      where: {
+        canonicalIngredientId: id,
+        quantity: { not: 0 },
+        invoice: {
+          status: { in: [...PRICED_INVOICE_STATUSES] },
+          ...(asOf ? { invoiceDate: { lte: asOf } } : {}),
+        },
+      },
+      orderBy: INVOICE_LINE_ORDER,
+      select: {
+        id: true,
+        invoiceId: true,
+        sku: true,
+        productName: true,
+        invoice: { select: { invoiceDate: true, vendorName: true } },
+      },
+    }),
+  skuMatches: (id) =>
+    prisma.ingredientSkuMatch.findMany({
+      where: { canonicalIngredientId: id },
+      orderBy: SKU_MATCH_ORDER,
+      select: SKU_CONVERSION_SELECT,
+    }),
+  aliases: (id) =>
+    prisma.ingredientAlias.findMany({
+      where: { canonicalIngredientId: id },
+      orderBy: ALIAS_ORDER,
+      select: COST_ALIAS_SELECT,
+    }),
+  unlinkedLines: (aliases, asOf) =>
+    prisma.invoiceLineItem.findMany({
+      where: {
+        canonicalIngredientId: null,
+        invoice: {
+          status: { in: [...PRICED_INVOICE_STATUSES] },
+          invoiceDate: asOf ? { lte: asOf } : undefined,
+          storeId: { in: aliases.map((a) => a.storeId) },
+        },
+        productName: { in: aliases.map((a) => a.rawName) },
+      },
+      orderBy: INVOICE_LINE_ORDER,
+      take: ALIAS_LINE_WINDOW,
+      select: COST_LINE_SELECT,
+    }),
+}
+
+function groupBy<T>(rows: readonly T[], keyOf: (row: T) => string): Map<string, T[]> {
+  const out = new Map<string, T[]>()
+  for (const row of rows) {
+    const key = keyOf(row)
+    const group = out.get(key)
+    if (group) group.push(row)
+    else out.set(key, [row])
+  }
+  return out
+}
+
+/**
+ * Everything pricing needs for one account up to `lastDay`, read once. The
+ * answers equal `DB_COST_READS`' for any `asOf` up to that day: same filters,
+ * and the rows keep the order the database gave them.
+ *
+ * `asOf` is required of its reads (a run always prices a day): with none, or
+ * one after `lastDay`, newer bills would be missing, so it throws.
+ */
+export async function loadCostReads(accountId: string, lastDay: Date): Promise<CostReads> {
+  const priced: Prisma.InvoiceWhereInput = {
+    status: { in: [...PRICED_INVOICE_STATUSES] },
+    invoiceDate: { lte: lastDay },
+  }
+  const ofAccount = { canonicalIngredient: { accountId } }
+  const [canonicals, lines, skuMatches, aliases] = await Promise.all([
+    prisma.canonicalIngredient.findMany({
+      where: { accountId },
+      select: { id: true, ...COST_CANONICAL_SELECT },
+    }),
+    prisma.invoiceLineItem.findMany({
+      where: { ...ofAccount, invoice: priced, quantity: { not: 0 } },
+      orderBy: INVOICE_LINE_ORDER,
+      select: { canonicalIngredientId: true, ...COST_LINE_SELECT },
+    }),
+    prisma.ingredientSkuMatch.findMany({
+      where: ofAccount,
+      orderBy: SKU_MATCH_ORDER,
+      select: { canonicalIngredientId: true, ...SKU_CONVERSION_SELECT },
+    }),
+    prisma.ingredientAlias.findMany({
+      where: ofAccount,
+      orderBy: ALIAS_ORDER,
+      select: { canonicalIngredientId: true, ...COST_ALIAS_SELECT },
+    }),
+  ])
+  const unlinked =
+    aliases.length === 0
+      ? []
+      : await prisma.invoiceLineItem.findMany({
+          where: {
+            canonicalIngredientId: null,
+            invoice: { ...priced, storeId: { in: [...new Set(aliases.map((a) => a.storeId))] } },
+            productName: { in: [...new Set(aliases.map((a) => a.rawName))] },
+          },
+          orderBy: INVOICE_LINE_ORDER,
+          select: COST_LINE_SELECT,
+        })
+
+  const canonicalById = new Map(canonicals.map((c) => [c.id, c]))
+  const linesById = groupBy(lines, (l) => l.canonicalIngredientId!)
+  const matchesById = groupBy(skuMatches, (m) => m.canonicalIngredientId)
+  const aliasesById = groupBy(aliases, (a) => a.canonicalIngredientId!)
+
+  // `invoiceDate` is a date column, so a day compares as a day.
+  const day = (d: Date) => d.toISOString().slice(0, 10)
+  const through = (asOf: Date | undefined) => {
+    if (!asOf || day(asOf) > day(lastDay)) {
+      throw new Error(`loadCostReads: priced through ${day(lastDay)}, asked for ${asOf ? day(asOf) : "the latest"}`)
+    }
+    const last = day(asOf)
+    return (l: CostLine) => l.invoice.invoiceDate != null && day(l.invoice.invoiceDate) <= last
+  }
+
+  return {
+    canonical: async (id) => canonicalById.get(id) ?? null,
+    lines: async (id, asOf, storeId) => {
+      const inTime = through(asOf)
+      return (linesById.get(id) ?? [])
+        .filter((l) => inTime(l) && (!storeId || l.invoice.storeId === storeId))
+        .slice(0, COST_HISTORY_WINDOW)
+    },
+    latestLine: async (id, asOf) => (linesById.get(id) ?? []).find(through(asOf)) ?? null,
+    skuMatches: async (id) => matchesById.get(id) ?? [],
+    aliases: async (id) => aliasesById.get(id) ?? [],
+    unlinkedLines: async (of, asOf) => {
+      const inTime = through(asOf)
+      const stores = new Set(of.map((a) => a.storeId))
+      const names = new Set(of.map((a) => a.rawName))
+      return unlinked
+        .filter((l) => inTime(l) && l.invoice.storeId != null && stores.has(l.invoice.storeId) && names.has(l.productName))
+        .slice(0, ALIAS_LINE_WINDOW)
+    },
+  }
+}
+
 /** The price this item's own linked bills give, on or before `asOf`. Null when none reads. */
 async function costFromBills(
+  reads: CostReads,
   canonicalIngredientId: string,
   canonical: { recipeUnit: string | null } | null,
   yieldFactor: number,
@@ -395,74 +621,21 @@ async function costFromBills(
   // exists, fall back to the cross-store latest (so a brand-new store still
   // gets a usable price).
   //
-  // Only VERIFIED invoices price an ingredient (`PRICED_INVOICE_STATUSES`):
-  // a REVIEW, PENDING or REJECTED invoice is one the sync could not prove,
-  // and until 2026-11-03 this query ignored status and let them set recipe
-  // costs anyway. Lines the sync marked unverifiable on a MATCHED invoice are
-  // dropped below by `isLinePriceable`.
-  const buildInvoiceWhere = (forStoreId?: string) => {
-    const w: Prisma.InvoiceWhereInput = { status: { in: [...PRICED_INVOICE_STATUSES] } }
-    if (asOf) w.invoiceDate = { lte: asOf }
-    if (forStoreId) w.storeId = forStoreId
-    return w
-  }
-
-  const lineSelect = {
-    id: true,
-    invoiceId: true,
-    sku: true,
-    productName: true,
-    quantity: true,
-    unit: true,
-    packSize: true,
-    unitSize: true,
-    unitSizeUom: true,
-    unitPrice: true,
-    extendedPrice: true,
-    lineNumber: true,
-    invoice: { select: { invoiceDate: true, vendorName: true, status: true, reviewReasons: true } },
-  } as const
-
-  // Pull a short window of recent lines (newest first) rather than just the
+  // Reads a short window of recent lines (newest first) rather than just the
   // single latest, so the spike guard has price history to judge against.
-  let recentLines = storeId
-    ? await prisma.invoiceLineItem.findMany({
-        where: {
-          canonicalIngredientId,
-          invoice: buildInvoiceWhere(storeId),
-          quantity: { not: 0 },
-        },
-        orderBy: INVOICE_LINE_ORDER,
-        take: COST_HISTORY_WINDOW,
-        select: lineSelect,
-      })
-    : []
-  recentLines = recentLines.filter((l) => isLinePriceable(l.invoice, l.lineNumber))
-
-  if (recentLines.length === 0) {
-    recentLines = await prisma.invoiceLineItem.findMany({
-      where: {
-        canonicalIngredientId,
-        invoice: buildInvoiceWhere(),
-        quantity: { not: 0 },
-      },
-      orderBy: INVOICE_LINE_ORDER,
-      take: COST_HISTORY_WINDOW,
-      select: lineSelect,
-    })
-    recentLines = recentLines.filter((l) => isLinePriceable(l.invoice, l.lineNumber))
-  }
+  const priceable = async (forStoreId?: string) =>
+    (await reads.lines(canonicalIngredientId, asOf, forStoreId)).filter((l) =>
+      isLinePriceable(l.invoice, l.lineNumber),
+    )
+  let recentLines = storeId ? await priceable(storeId) : []
+  if (recentLines.length === 0) recentLines = await priceable()
 
   // Need a date for ordering / asOf provenance.
   const dated = recentLines.filter((c) => c.invoice.invoiceDate)
 
   if (dated.length > 0) {
     const vendorMatches = canonical?.recipeUnit
-      ? await prisma.ingredientSkuMatch.findMany({
-          where: { canonicalIngredientId },
-          orderBy: SKU_MATCH_ORDER,
-          select: SKU_CONVERSION_SELECT,
-        })
+      ? await reads.skuMatches(canonicalIngredientId)
       : []
 
     const resolved = preferRecipeUnitReadings(
@@ -537,21 +710,13 @@ async function costFromBills(
 export async function getCanonicalIngredientCost(
   canonicalIngredientId: string,
   asOf?: Date,
-  options?: { storeId?: string }
+  options?: { storeId?: string; /** Rows already read for a whole run; the database when left out. */ reads?: CostReads }
 ): Promise<CanonicalIngredientCost | null> {
   const storeId = options?.storeId
+  const reads = options?.reads ?? DB_COST_READS
   // Load canonical metadata once — we need `recipeUnit` for both branches
   // to normalize invoice costs into cost-per-recipe-unit.
-  const canonical = await prisma.canonicalIngredient.findUnique({
-    where: { id: canonicalIngredientId },
-    select: {
-      recipeUnit: true,
-      costPerRecipeUnit: true,
-      costSource: true,
-      costUpdatedAt: true,
-      yieldFactor: true,
-    },
-  })
+  const canonical = await reads.canonical(canonicalIngredientId)
   const yieldFactor = canonical?.yieldFactor ?? 1
 
   // Manual prices are authoritative per-recipe-unit ($/each, $/oz, …) from the
@@ -568,7 +733,7 @@ export async function getCanonicalIngredientCost(
     canonical.costPerRecipeUnit != null &&
     asOf.toISOString().slice(0, 10) < typedDay
   ) {
-    const billed = await costFromBills(canonicalIngredientId, canonical, yieldFactor, asOf, storeId)
+    const billed = await costFromBills(reads, canonicalIngredientId, canonical, yieldFactor, asOf, storeId)
     if (billed && billed.unit === canonical.recipeUnit) return billed
   }
 
@@ -582,24 +747,7 @@ export async function getCanonicalIngredientCost(
     // recomputes, and derivation failures all skip the write). Always pull
     // vendor / SKU / invoice date from the actual most-recent matched line so
     // the UI reflects the latest invoice even when the stored cost didn't move.
-    const latest = await prisma.invoiceLineItem.findFirst({
-      where: {
-        canonicalIngredientId,
-        quantity: { not: 0 },
-        invoice: {
-          status: { in: [...PRICED_INVOICE_STATUSES] },
-          ...(asOf ? { invoiceDate: { lte: asOf } } : {}),
-        },
-      },
-      orderBy: INVOICE_LINE_ORDER,
-      select: {
-        id: true,
-        invoiceId: true,
-        sku: true,
-        productName: true,
-        invoice: { select: { invoiceDate: true, vendorName: true } },
-      },
-    })
+    const latest = await reads.latestLine(canonicalIngredientId, asOf)
     return {
       unitCost: canonical!.costPerRecipeUnit!,
       unit: canonical!.recipeUnit!,
@@ -615,48 +763,14 @@ export async function getCanonicalIngredientCost(
     }
   }
 
-  const billed = await costFromBills(canonicalIngredientId, canonical, yieldFactor, asOf, storeId)
+  const billed = await costFromBills(reads, canonicalIngredientId, canonical, yieldFactor, asOf, storeId)
   if (billed) return billed
 
   // Fallback: alias-based lookup for canonicals not yet FK-matched.
-  const aliases = await prisma.ingredientAlias.findMany({
-    where: { canonicalIngredientId },
-    orderBy: ALIAS_ORDER,
-    select: {
-      storeId: true,
-      rawName: true,
-      conversionFactor: true,
-      toUnit: true,
-    },
-  })
+  const aliases = await reads.aliases(canonicalIngredientId)
   if (aliases.length === 0) return null
 
-  const candidates = await prisma.invoiceLineItem.findMany({
-    where: {
-      canonicalIngredientId: null,
-      invoice: {
-        status: { in: [...PRICED_INVOICE_STATUSES] },
-        invoiceDate: asOf ? { lte: asOf } : undefined,
-        storeId: { in: aliases.map((a) => a.storeId) },
-      },
-      productName: { in: aliases.map((a) => a.rawName) },
-    },
-    orderBy: INVOICE_LINE_ORDER,
-    take: 50,
-    select: {
-      id: true,
-      invoiceId: true,
-      sku: true,
-      productName: true,
-      quantity: true,
-      extendedPrice: true,
-      lineNumber: true,
-      invoice: {
-        select: { invoiceDate: true, storeId: true, vendorName: true, status: true, reviewReasons: true },
-      },
-    },
-  })
-
+  const candidates = await reads.unlinkedLines(aliases, asOf)
   if (candidates.length === 0) return null
 
   const aliasLookup = newestAliasByStoreAndName(aliases)
