@@ -16,6 +16,7 @@ vi.mock("@/lib/checks/supply-read", async (orig) => ({ ...(await orig<object>())
 
 import { noteSupplyFromCrew } from "@/lib/checks/supply-note"
 import { parseSupplies, supplyMessages } from "@/lib/checks/supply-read"
+import { T } from "@/app/checks/[code]/crew-strings"
 import { isSupplyAlert, supplyTitle } from "@/lib/checks/supply-words"
 
 const store = { id: "s_vn", name: "Chris N Eddys - Van Nuys", accountId: "acc" }
@@ -51,6 +52,14 @@ describe("parseSupplies", () => {
     const [sys, user] = supplyMessages({ text: "out", task: "Refill ketchup", items: ["Lettuce", "Gloves"] })
     expect(sys.content).toContain("2. Gloves")
     expect(JSON.parse(user.content)).toEqual({ task: "Refill ketchup", message: "out" })
+  })
+})
+
+describe("the one-tap reasons on a task", () => {
+  // Crew tapped "Out of supplies" on the tomato task twice and nothing was flagged.
+  it("are each named in the rules in the words crew send", () => {
+    const [sys] = supplyMessages({ text: "x", task: null, items: [] })
+    for (const chip of [...T.en.flagChips, ...T.es.flagChips]) expect(sys.content).toContain(`"${chip}"`)
   })
 })
 
