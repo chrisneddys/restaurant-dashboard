@@ -103,7 +103,8 @@ export async function emailAccounts(opts: { ids?: string[]; finishedOnly?: boole
 
 export type SendOutcome =
   | { accountId: string; sent: true; to: number }
-  | { accountId: string; sent: false; reason: string }
+  /** `failed`: it should have gone and did not. Without it there was nothing to send. */
+  | { accountId: string; sent: false; reason: string; failed?: true }
 
 /**
  * Build and send one account's email, recorded as a JobRun (RUNNING, then
@@ -126,14 +127,14 @@ export async function sendWeeklyInventoryEmail(opts: {
       async ({ addRows }) => {
         const email = await buildWeeklyInventoryEmail(accountId, week)
         if (!email) return { accountId, sent: false as const, reason: "no stores" }
-        const r = await sendEmail({ to, ...email })
+        const r = await sendEmail({ to, ...email, ...(forced ? {} : { once: `${INVENTORY_EMAIL_JOB}/${accountId}/${week.startDay}` }) })
         if (!r.ok) throw new Error(r.reason)
         addRows(1)
         return { accountId, sent: true as const, to: to.length }
       },
     )
   } catch (err) {
-    return { accountId, sent: false, reason: err instanceof Error ? err.message : String(err) }
+    return { accountId, sent: false, failed: true, reason: err instanceof Error ? err.message : String(err) }
   }
 }
 

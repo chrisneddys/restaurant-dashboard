@@ -55,6 +55,10 @@ export const JOB_SCHEDULES: Record<string, JobSchedule> = {
   "proposals.generate":     { cadenceMinutes: 60 * 4,  description: "every 4h" },
   "maintenance.retention":  { cadenceMinutes: 60 * 24, description: "daily" },
   "alerts.ingest":          { cadenceMinutes: 60 * 24, description: "daily" },
+  // Monday mornings (inventory-email.yml, price-watch-email.yml). Neither had
+  // a cadence, so an email that stopped going out was never late (#486).
+  "inventory.weekly-email": { cadenceMinutes: 60 * 24 * 7, description: "weekly" },
+  "prices.weekly-email":    { cadenceMinutes: 60 * 24 * 7, description: "weekly" },
 }
 
 const OVERDUE_MULTIPLIER = 1.5
