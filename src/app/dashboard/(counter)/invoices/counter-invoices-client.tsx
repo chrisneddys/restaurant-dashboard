@@ -30,6 +30,7 @@ import {
   NeedsYouItem,
   NeedsYouList,
   Notice,
+  PageTabs,
   Status,
   Statuses,
   useAct,
@@ -41,7 +42,7 @@ import { InvoicesHead, useScoped } from "./invoices-ui";
  * Invoices — This week. Invoices mostly check themselves now, so the page
  * opens on what happened in one sentence, then the short list of things that
  * still need the owner (folded shut until asked for: owner, 2026-11-03), then
- * what came in by day, what prices did, and who was paid.
+ * three tabs: what came in by day, what prices did, and who was paid (#556).
  *
  * Every figure is the adapter's: the sentence, the list and the vendor bars
  * are `week` (whose worklist is `deskOf`'s, the same one the phone queue
@@ -112,81 +113,104 @@ export function CounterInvoicesClient({
         </Section>
       </div>
 
-      <div className="iv-split">
-        <Section
-          title="What came in"
-          meta={(w) => w.window}
-          data={sections.week}
-          pending={pending}
-          pad={false}
-          askAbout="what invoices came in this week"
-        >
-          {(w) => <CameIn week={w} />}
-        </Section>
-
-        <div className="iv-stack">
-          <Section
-            title="Prices that changed"
-            meta={() => "biggest money first"}
-            data={prices.movers}
-            pending={pending}
-            pad={false}
-            askAbout="which ingredient prices moved"
-          >
-            {(m) => (
-              <>
-                <Table
-                  columns={PRICE_COLUMNS}
-                  rows={m.rows.slice(0, PRICE_ROWS).map((r) => ({
-                    key: r.key,
-                    href: r.href,
-                    cells: { item: r.name, change: r.change, monthly: r.monthly },
-                  }))}
-                />
-                <p className="sh-empty">
-                  <Link href={surface("/dashboard/invoices/prices")}>
-                    Every price that changed
-                  </Link>
-                </p>
-              </>
-            )}
-          </Section>
-
-          <Section
-            title="Who you paid"
-            meta={(w) => `last 30 days · ${w.vendorsTotal}`}
-            data={sections.week}
-            pending={pending}
-            pad={false}
-          >
-            {(w) => (
-              <>
-                <div className="iv-bars">
-                  {w.vendors.map((v) => (
-                    <div className="iv-bar" key={v.name}>
-                      <span className="n">{v.name}</span>
-                      <span className="track" aria-hidden="true">
-                        <span
-                          className="fill"
-                          style={{
-                            width: `${Math.round(v.share * 1000) / 10}%`,
-                          }}
-                        />
-                      </span>
-                      <span className="v">{v.amount}</span>
-                    </div>
-                  ))}
-                </div>
-                <p className="sh-empty">
-                  <Link href={scoped("/dashboard/operations/vendors")}>
-                    Every vendor
-                  </Link>
-                </p>
-              </>
-            )}
-          </Section>
-        </div>
-      </div>
+      <PageTabs
+        label="Invoices views"
+        tabs={[
+          {
+            key: "in",
+            label: "What came in",
+            content: (
+              <div className="iv-tab">
+                <Section
+                  title="What came in"
+                  meta={(w) => w.window}
+                  data={sections.week}
+                  pending={pending}
+                  pad={false}
+                  askAbout="what invoices came in this week"
+                >
+                  {(w) => <CameIn week={w} />}
+                </Section>
+              </div>
+            ),
+          },
+          {
+            key: "prices",
+            label: "Prices that changed",
+            content: (
+              <div className="iv-tab">
+                <Section
+                  title="Prices that changed"
+                  meta={() => "biggest money first"}
+                  data={prices.movers}
+                  pending={pending}
+                  pad={false}
+                  askAbout="which ingredient prices moved"
+                >
+                  {(m) => (
+                    <>
+                      <Table
+                        columns={PRICE_COLUMNS}
+                        rows={m.rows.slice(0, PRICE_ROWS).map((r) => ({
+                          key: r.key,
+                          href: r.href,
+                          cells: { item: r.name, change: r.change, monthly: r.monthly },
+                        }))}
+                      />
+                      <p className="sh-empty">
+                        <Link href={surface("/dashboard/invoices/prices")}>
+                          Every price that changed
+                        </Link>
+                      </p>
+                    </>
+                  )}
+                </Section>
+              </div>
+            ),
+          },
+          {
+            key: "paid",
+            label: "Who you paid",
+            content: (
+              <div className="iv-tab">
+                <Section
+                  title="Who you paid"
+                  meta={(w) => `last 30 days · ${w.vendorsTotal}`}
+                  data={sections.week}
+                  pending={pending}
+                  pad={false}
+                >
+                  {(w) => (
+                    <>
+                      <div className="iv-bars">
+                        {w.vendors.map((v) => (
+                          <div className="iv-bar" key={v.name}>
+                            <span className="n">{v.name}</span>
+                            <span className="track" aria-hidden="true">
+                              <span
+                                className="fill"
+                                style={{
+                                  width: `${Math.round(v.share * 1000) / 10}%`,
+                                }}
+                              />
+                            </span>
+                            <span className="v">{v.amount}</span>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="sh-empty">
+                        <Link href={scoped("/dashboard/operations/vendors")}>
+                          Every vendor
+                        </Link>
+                      </p>
+                    </>
+                  )}
+                </Section>
+              </div>
+            ),
+          },
+        ]}
+      />
     </>
   );
 }

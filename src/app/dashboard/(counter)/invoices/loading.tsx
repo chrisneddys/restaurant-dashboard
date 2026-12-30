@@ -4,7 +4,7 @@ import { Section } from "@/components/counter"
 import { InvoicesHead } from "./invoices-ui"
 import { loading } from "@/lib/counter/section-data"
 
-/** Mirrors the top of the real page: same sections, order and bare flags. */
+/** Mirrors the top of the real page: the first tab's sections, same order and bare flags. */
 export default function InvoicesLoading() {
   return (
     <>
@@ -16,12 +16,6 @@ export default function InvoicesLoading() {
         {() => null}
       </Section>
       <Section title="What came in" data={loading()}>
-        {() => null}
-      </Section>
-      <Section title="Prices that changed" data={loading()}>
-        {() => null}
-      </Section>
-      <Section title="Who you paid" data={loading()}>
         {() => null}
       </Section>
     </>

@@ -286,9 +286,7 @@ export function checkSource(file: string, source: string): LayoutViolation[] {
  * Files that broke the rules on 2026-11-20 (main dbf6e48), repo-relative.
  * Fix each with its area's rebuild, then DELETE its line. Never add one.
  */
-export const KNOWN: string[] = [
-  "src/app/dashboard/(counter)/invoices/counter-invoices-client.tsx",
-]
+export const KNOWN: string[] = []
 
 function walk(dir: string): string[] {
   let entries: string[]

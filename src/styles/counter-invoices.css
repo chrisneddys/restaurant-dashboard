@@ -46,10 +46,6 @@
 .iv-move{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px;font-size:var(--t-cap);color:var(--ink-2)}
 .iv-move select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line-strong);border-radius:5px;padding:6px 8px}
 
-.iv-split{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
-.iv-stack{display:grid;gap:16px;min-width:0}
-@media (max-width:900px){.iv-split{grid-template-columns:minmax(0,1fr)}}
-
 .iv-days{display:grid}
 .iv-day__h{font-size:var(--t-cap);color:var(--ink-2);
   background:var(--sunk);padding:6px 16px}
