@@ -219,7 +219,7 @@ export function PhoneShell({
       {/* `.mscroll` is the phone page's grid: 12px of padding, 11px between
           blocks, and the staggered entry `counter-components.css (repairs)` already repairs
           for `.mscroll > *`. */}
-      <div className="mscroll">
+      <div className={ownsPhoneHead(pathname) && !hasStorePick(pathname) ? "mscroll mscroll--nobar" : "mscroll"}>
         <CounterTransitionContext.Provider value={transition}>
           <PageChromeContext.Provider value={setPage}>
             <RevealOrder resetKey={revealKey}>{children}</RevealOrder>

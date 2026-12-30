@@ -305,6 +305,8 @@ body:has(.askp[open]) .askpill { visibility: hidden }
 
   /* The head: subtitle, words, tabs, answer, "Updated", figure. */
   & .mscroll { padding-top: 6px }
+  /* No bar above it (a page about every store at once), so the title keeps its own room. */
+  & .mscroll--nobar { padding-top: 20px }
   & .mny .cu-pagetabs, & .cu-pagetabs { gap: 18px }
   & .cu-card { gap: 12px }
   & .stk-head { gap: 14px }
