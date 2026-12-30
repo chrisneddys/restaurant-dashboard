@@ -47,7 +47,7 @@ vi.mock("@/lib/counter/adapters/inventory-home", () => ({
   },
 }))
 
-import { finishedOf, loadFinished, loadItemDetail, loadLatestBoard, loadStoreHistory } from "@/lib/counter/adapters/inventory-plain"
+import { asTyped, finishedOf, listOf, loadFinished, loadItemDetail, loadLatestBoard, loadStoreHistory } from "@/lib/counter/adapters/inventory-plain"
 import { loadWeekStores } from "@/lib/counter/adapters/this-week"
 import { filedStamp, countWeekFrom } from "@/lib/inventory/count-week"
 import type { WeekItemFlow } from "@/lib/counter/adapters/item-flow"
@@ -124,7 +124,7 @@ function seed() {
   db.stockCountLine.groupBy.mockResolvedValue([])
   db.stockCountLine.findFirst.mockResolvedValue({ breakdown: { ci_buns: [2, 4] }, nativeQty: 100, nativeUnit: "each" })
   list.mockResolvedValue([
-    { id: "ci_buns", area: "dry", canonicalIngredientId: "buns", layers: [{ label: "Cases", qty: 48, of: "each" }, { label: "Loose (each)", qty: 1, of: "each" }], canonicalIngredient: { name: "Potato buns", recipeUnit: "each", costPerRecipeUnit: 0.4, photoBlobPathname: null } },
+    { id: "ci_buns", area: "dry", canonicalIngredientId: "buns", layers: [{ label: "Cases", qty: 48, of: "each", per: 48 }, { label: "Loose (each)", qty: 1, of: "each", per: 1 }], canonicalIngredient: { name: "Potato buns", recipeUnit: "each", costPerRecipeUnit: 0.4, photoBlobPathname: null } },
     { id: "ci_beef", area: "walk_in", canonicalIngredientId: "beef", layers: [], canonicalIngredient: { name: "Ground beef", recipeUnit: "lb", costPerRecipeUnit: 4, photoBlobPathname: null } },
   ])
   // A week's figures depend only on its store, its two marks and the item: any slicing that reads the same stretch gets the same flow.
@@ -160,6 +160,19 @@ async function before(accountId: string, storeId: string, ingredientId: string, 
     typed: fresh?.typed ?? null,
   }
 }
+
+describe("asTyped", () => {
+  const item = (layers: unknown[]) => listOf([{ id: "ci_buns", area: "dry", canonicalIngredientId: "buns", layers, canonicalIngredient: { name: "Potato buns", recipeUnit: "each", costPerRecipeUnit: 0.4, photoBlobPathname: null } }] as unknown as Parameters<typeof listOf>[0])[0]
+  const box = { label: "Cases", qty: 48, of: "each", per: 48 }
+
+  it("reads a line back box by box, and says nothing once the sizes have changed under it", () => {
+    const two = item([box, { label: "each", qty: 1, of: "each", per: 1 }])
+    expect(asTyped({ breakdown: { ci_buns: [2, 4] } }, two)).toMatch(/2 cases.*4/)
+    // Typed when the item had three sizes: "4" was not loose buns then.
+    expect(asTyped({ breakdown: { ci_buns: [2, 4, 1] } }, two)).toBeNull()
+    expect(asTyped({ breakdown: { ci_buns: [2] } }, two)).toBeNull()
+  })
+})
 
 describe("an item opened in place", () => {
   it("gives the same figures as the history and the home's board read apart", async () => {
