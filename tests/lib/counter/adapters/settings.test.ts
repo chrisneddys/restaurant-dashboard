@@ -42,6 +42,9 @@ describe("loadSettings tenancy", () => {
     const findWhere = asMock(prisma.loginEvent.findMany).mock.calls[0][0].where
     expect(findWhere.userId).toEqual({ in: ["u1"] })
 
+    // A removed person keeps their row, and is not one of the people who can sign in.
+    expect(asMock(prisma.user.findMany).mock.calls[0][0].where).toEqual({ accountId: "acct_ours", removedAt: null })
+
     const countWhere = asMock(prisma.loginEvent.count).mock.calls[0][0].where
     expect(countWhere.userId).toEqual({ in: ["u1"] })
   })
