@@ -100,9 +100,11 @@ export interface MTopProps {
    * would be wrong, until its name is known.
    */
   storesPending?: boolean
+  /** False on a page about every store at once, where a store button would change nothing. */
+  storePick?: boolean
 }
 
-export function MTop({ stores, selectedStoreId, onSelectStore, date, back, storesPending = false }: MTopProps) {
+export function MTop({ stores, selectedStoreId, onSelectStore, date, back, storesPending = false, storePick = true }: MTopProps) {
   const [open, setOpen] = useState(false)
   const sheetId = useId()
 
@@ -119,50 +121,54 @@ export function MTop({ stores, selectedStoreId, onSelectStore, date, back, store
     <div className="mtop">
       {back}
 
-      <button
-        className="st"
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={sheetId}
-        onClick={() => setOpen(true)}
-      >
-        <span className="st__nm">
-          {selected ? shortStoreName(selected.name) : storesPending && selectedStoreId !== null ? "Store" : "All stores"}
-        </span>
-        <StoreChevron />
-      </button>
+      {storePick ? (
+        <>
+          <button
+            className="st"
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            aria-controls={sheetId}
+            onClick={() => setOpen(true)}
+          >
+            <span className="st__nm">
+              {selected ? shortStoreName(selected.name) : storesPending && selectedStoreId !== null ? "Store" : "All stores"}
+            </span>
+            <StoreChevron />
+          </button>
 
-      <PhoneSheet open={open} onClose={() => setOpen(false)} title="Pick a store" id={sheetId}>
-        <button
-          type="button"
-          className="storeopt"
-          aria-pressed={selectedStoreId === null}
-          onClick={() => choose(null)}
-        >
-          <span>
-            <b>All stores</b>
-          </span>
-          <span className="mtag">{stores.length}</span>
-        </button>
-        {stores.map((store) => {
-          const tag = STAGE_TAG[store.stage]
-          return (
+          <PhoneSheet open={open} onClose={() => setOpen(false)} title="Pick a store" id={sheetId}>
             <button
-              key={store.id}
               type="button"
               className="storeopt"
-              aria-pressed={store.id === selectedStoreId}
-              onClick={() => choose(store.id)}
+              aria-pressed={selectedStoreId === null}
+              onClick={() => choose(null)}
             >
               <span>
-                <b>{shortStoreName(store.name)}</b>
+                <b>All stores</b>
               </span>
-              <span className={tag.className}>{tag.label}</span>
+              <span className="mtag">{stores.length}</span>
             </button>
-          )
-        })}
-      </PhoneSheet>
+            {stores.map((store) => {
+              const tag = STAGE_TAG[store.stage]
+              return (
+                <button
+                  key={store.id}
+                  type="button"
+                  className="storeopt"
+                  aria-pressed={store.id === selectedStoreId}
+                  onClick={() => choose(store.id)}
+                >
+                  <span>
+                    <b>{shortStoreName(store.name)}</b>
+                  </span>
+                  <span className={tag.className}>{tag.label}</span>
+                </button>
+              )
+            })}
+          </PhoneSheet>
+        </>
+      ) : null}
 
       {date ? <span style={DATE_SLOT}>{date}</span> : null}
     </div>
