@@ -98,6 +98,8 @@ describe("storeGapsIn", () => {
     expect(gaps(hw.slice(-3), vn)).toEqual([])
     expect(gaps(hw, at("vn", 23, "2026-12-20", "2026-12-24"), at("vn", 10, "2026-12-28"))).toEqual([])
     expect(gaps(hw, at("hw", 23, "2026-12-24", "2026-12-27"), vn)).toEqual([])
+    // Bought again since at the new price, weeks apart from the other store's: it went up for everyone.
+    expect(gaps(hw, at("vn", 23, "2026-12-05", "2026-12-08"), at("hw", 23, "2026-12-20"))).toEqual([])
     expect(gaps(hw, at("vn", 14, "2026-12-26", "2026-12-28"))).toEqual([])
     // Bills in the same weeks never read as an old one.
     expect(gaps(at("hw", 66, "2026-12-08", "2026-12-15"), at("vn", 80, "2026-12-09", "2026-12-16"))[0].old).toBe(false)

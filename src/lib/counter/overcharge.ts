@@ -152,6 +152,8 @@ function oldGapOf(recent: Map<string, Bills>, all: Map<string, Bills>): StoreGap
       const before = lowAll.filter((o) => o.at < s.newest.at && daysApart(o, s.newest) <= AROUND_DAYS)
       if (before.length === 0) return []
       const last = newestOf(before)
+      // It has bought since, so its newer price is the one to know, not this one.
+      if (lowAll.some((o) => o.at > last.at)) return []
       const run = lowAll.filter((o) => o.at <= last.at && daysApart(o, last) <= AROUND_DAYS)
       const usual = median(run.map((r) => r.cost))!
       if (billsIn(run) < OLD_MIN_BILLS || !isSteady(run, usual) || Math.abs(last.cost - usual) > usual * SAME) return []
