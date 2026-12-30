@@ -156,7 +156,7 @@ export function detectStaleness(
         jobName: r.jobName,
         reason: "overdue",
         detail:
-          `expected ${schedule.description}, last ran ${describeAge(now, r.lastRunAt)}` +
+          `expected ${schedule.description}, last good run ${describeAge(now, r.lastRunAt)}` +
           ` — past ${OVERDUE_CEILING_MULTIPLIER}x cadence`,
       })
     } else if (isOverdue(r.jobName, r.lastRunAt, now)) {
@@ -164,7 +164,7 @@ export function detectStaleness(
       // repo on an ordinary day. Say so, but don't call it an incident — the
       // data check below is what decides whether anything is actually wrong.
       notes.push(
-        `${r.jobName}: last ran ${describeAge(now, r.lastRunAt)}` +
+        `${r.jobName}: last good run ${describeAge(now, r.lastRunAt)}` +
           ` (expected ${schedule.description}) — scheduler drift`,
       )
     }

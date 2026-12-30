@@ -22,9 +22,12 @@ export const GET = withCronAuth(
   async () => {
     const now = new Date()
 
+    // Runs that did the work. A job that starts on time and fails every time is
+    // not running, and read as healthy while any row counted (#487).
     const lastRuns = await prisma.$queryRaw<{ jobName: string; startedAt: Date }[]>`
       SELECT DISTINCT ON ("jobName") "jobName", "startedAt"
       FROM "JobRun"
+      WHERE "status" IN ('SUCCESS', 'PARTIAL')
       ORDER BY "jobName", "startedAt" DESC
     `
     const lastRunByJob = new Map(lastRuns.map((r) => [r.jobName, r.startedAt]))
