@@ -150,7 +150,7 @@ export async function sendCheckReport(submissionId: string): Promise<void> {
   const send = () => sendEmail({ to, ...report, once: `check-report/${submissionId}` })
   let r = await send()
   if (!r.ok) {
-    // Nothing asks for this email again, so a brief outage at the mail service lost it for good (#489).
+    // Nothing asks for this email again, so a brief outage at the mail service lost it for good (issue 489).
     await new Promise((done) => setTimeout(done, RETRY_AFTER_MS))
     r = await send()
   }

@@ -23,12 +23,13 @@ export const GET = withCronAuth(
     const now = new Date()
 
     // Runs that did the work. A job that starts on time and fails every time is
-    // not running, and read as healthy while any row counted (#487).
+    // not running, and read as healthy while any row counted (#487). One that
+    // has never worked counts from its first try, so it goes overdue too.
     const lastRuns = await prisma.$queryRaw<{ jobName: string; startedAt: Date }[]>`
-      SELECT DISTINCT ON ("jobName") "jobName", "startedAt"
+      SELECT "jobName",
+        COALESCE(MAX("startedAt") FILTER (WHERE "status" IN ('SUCCESS', 'PARTIAL')), MIN("startedAt")) AS "startedAt"
       FROM "JobRun"
-      WHERE "status" IN ('SUCCESS', 'PARTIAL')
-      ORDER BY "jobName", "startedAt" DESC
+      GROUP BY "jobName"
     `
     const lastRunByJob = new Map(lastRuns.map((r) => [r.jobName, r.startedAt]))
 
