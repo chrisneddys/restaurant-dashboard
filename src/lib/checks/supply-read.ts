@@ -40,10 +40,12 @@ Do NOT report:
 - things that are broken, dirty or need cleaning or repair
 - a missing person, a missing order, or an item left out of a customer's order
 - a question, or a menu item that was turned off with no supply named
-- the checklist task itself. The task is only there so you know what "it" or "we're out" is about.
+- a task that was not done for another reason. "Ran out of time" / "No hubo tiempo", "Broken" / "Roto" and "Not needed today" / "No hace falta hoy" report nothing.
+
+The task is the checklist job the message was written on. Crew often tap a ready-made reason, "Out of supplies" / "Faltan productos", and name nothing. Then the supply is the one the task is about: "Out of supplies" on "Prep onions" means onions are out. Do the same for "it" and "we're out". If the task names no supply either ("Restock line"), report nothing. Never report the task's supply when the message says nothing is short.
 
 For each one:
-- "item": its number from the list when it is that item, else null. Never pick a number that is only similar. If the words fit several list items and you can't tell which, use null and the crew's own word.
+- "item": its number from the list when it is that item, else null. Never pick a number that is only similar. An everyday word counts when only one item on the list fits it: "meat" is the ground beef when that is the only meat. If the words fit several list items and you can't tell which, use null and the crew's own word.
 - "name": a short plain English name, plural if people say it that way ("Dish soap", "Gloves").
 - "level": out, low or missing.
 - "quote": the exact words from the message that say it, copied, not translated.
