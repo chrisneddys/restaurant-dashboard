@@ -45,6 +45,7 @@ vi.mock("@/lib/inventory/forecast-depletion", () => ({
 }))
 
 import { loadStoreDraft } from "@/lib/counter/adapters/draft-orders"
+import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { anchorLineWhere } from "@/lib/inventory/anchor-line"
 
 const DAY_MS = 86_400_000
@@ -110,6 +111,16 @@ describe("loadStoreDraft · the account boundary", () => {
     expect(h.loadContext).toHaveBeenCalledWith(expect.objectContaining({ storeId: "store_a", accountId: "acct_ours" }))
     // The vendor read is raw SQL in its own module; it takes the account too.
     expect(h.latestVendors).toHaveBeenCalledWith("acct_ours", "store_a")
+  })
+})
+
+describe("loadStoreDraft · items with no vendor", () => {
+  it("files a below-zero one under the same card as the others, so the order has one no-vendor card", async () => {
+    h.rate.mockImplementation(() => ({ ratePerDay: 100 }))
+    h.onHand.mockImplementation((_ctx: unknown, ing: { id: string }) => ({ baseAt: NEWEST, baseQty: 60, onHand: ing.id === "ci_bags" ? -5 : 60, partial: false }))
+    const d = await loadStoreDraft("acct_ours", "store_a", 4)
+    expect(d.vendors).toHaveLength(1)
+    expect(d.outRows.map((o) => [o.vendor, o.vendorKey])).toEqual([[d.vendors[0].vendor, normalizeVendorName(d.vendors[0].vendor)]])
   })
 })
 

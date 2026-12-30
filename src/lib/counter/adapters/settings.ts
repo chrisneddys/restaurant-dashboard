@@ -123,7 +123,7 @@ async function loadSettings(input: SettingsInput): Promise<SettingsData> {
   // relation read, which was a second `Store ... WHERE ownerId IN` query).
   const storesP = getAccountStoreRows(input.accountId)
   const users = await prisma.user.findMany({
-    where: { accountId: input.accountId },
+    where: { accountId: input.accountId, removedAt: null },
     orderBy: { role: "asc" },
     select: {
       id: true,

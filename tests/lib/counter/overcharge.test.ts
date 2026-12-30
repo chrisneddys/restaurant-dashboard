@@ -87,6 +87,24 @@ describe("storeGapsIn", () => {
     expect(gaps(at("hw", 66, "2026-12-01", "2026-12-08", "2026-12-15", "2026-12-22"), at("vn", 80, "2026-12-02", "2026-12-09", "2026-12-16"), at("vn", 66, "2026-12-23"))).toEqual([])
   })
 
+  it("sets a store against another's older bills when that store stopped buying it, and asks for more proof", () => {
+    const hw = at("hw", 10, "2026-10-17", "2026-10-24", "2026-10-31", "2026-11-07", "2026-11-14", "2026-11-20", "2026-11-27")
+    const vn = at("vn", 23, "2026-12-26", "2026-12-28")
+    const [g, ...rest] = gaps(hw, vn)
+    expect(rest).toEqual([])
+    expect([g.old, g.extra, g.low.storeId, g.low.reading.at, g.high[0].against]).toEqual([true, 260, "hw", day("2026-11-27"), 10])
+    // One bill, too short a run before, already back down, both stores at the new price, or up by less than half.
+    expect(gaps(hw, vn.slice(0, 1))).toEqual([])
+    expect(gaps(hw.slice(-3), vn)).toEqual([])
+    expect(gaps(hw, at("vn", 23, "2026-12-20", "2026-12-24"), at("vn", 10, "2026-12-28"))).toEqual([])
+    expect(gaps(hw, at("hw", 23, "2026-12-24", "2026-12-27"), vn)).toEqual([])
+    // Bought again since at the new price, weeks apart from the other store's: it went up for everyone.
+    expect(gaps(hw, at("vn", 23, "2026-12-05", "2026-12-08"), at("hw", 23, "2026-12-20"))).toEqual([])
+    expect(gaps(hw, at("vn", 14, "2026-12-26", "2026-12-28"))).toEqual([])
+    // Bills in the same weeks never read as an old one.
+    expect(gaps(at("hw", 66, "2026-12-08", "2026-12-15"), at("vn", 80, "2026-12-09", "2026-12-16"))[0].old).toBe(false)
+  })
+
   it("needs two bills from each store, the same vendor, code and case, a real difference and real money", () => {
     const hw = at("hw", 66, "2026-12-08", "2026-12-15")
     expect(gaps(hw, at("vn", 80, "2026-12-09"))).toEqual([])

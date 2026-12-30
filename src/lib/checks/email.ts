@@ -149,8 +149,14 @@ export function escapeEmailHtml(s: string): string {
   return escapeHtml(s)
 }
 
-/** One message through Resend. Never throws: the reason comes back in words. */
-export async function sendEmail(m: { to: string[]; subject: string; text: string; html: string }): Promise<SendResult> {
+/**
+ * One message through Resend. Never throws: the reason comes back in words.
+ *
+ * `once` names the message (`<job>/<account>/<week>`) for a caller that may
+ * try again. Resend sends one message per name for 24 hours, so a try after a
+ * reply that never came back is not a second email.
+ */
+export async function sendEmail(m: { to: string[]; subject: string; text: string; html: string; once?: string }): Promise<SendResult> {
   const key = process.env.RESEND_API_KEY
   const from = process.env.CHECKS_EMAIL_FROM || process.env.EMAIL_FROM
   if (!key || !from) return { ok: false, reason: "Email isn't set up for the dashboard yet" }
@@ -159,13 +165,15 @@ export async function sendEmail(m: { to: string[]; subject: string; text: string
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(m.once ? { "Idempotency-Key": m.once } : {}) },
       body: JSON.stringify({ from, to: m.to, subject: m.subject, text: m.text, html: m.html }),
       // A sync waits on this. A hung email service must not take the run down with it.
       signal: AbortSignal.timeout(8000),
     })
     if (!res.ok) {
       const body = await res.text().catch(() => "")
+      // The name was used with other words: the first try did go out (a refused one is not kept).
+      if (m.once && res.status === 409 && body.includes("invalid_idempotent_request")) return { ok: true }
       console.warn(`[checks.email] Resend ${res.status}: ${body.slice(0, 200)}`)
       return { ok: false, reason: "The email service refused the message" }
     }

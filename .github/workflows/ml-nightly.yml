@@ -101,7 +101,12 @@ jobs:
       # until the every-2h staleness probe called it in. The anomalies this
       # reads are already committed to Postgres by the time we get here;
       # ingesting them does not depend on every other target having trained.
+      #
+      # Non-fatal, but not silent (#487): a refused call is this step's own
+      # failure, and the two steps after it open and close its own incident
+      # issue. Before `--fail-with-body` curl exited 0 on a 500.
       - name: Ingest alerts
+        id: alerts
         if: ${{ !cancelled() }}
         continue-on-error: true
         env:
@@ -116,11 +121,33 @@ jobs:
             echo "APP_URL or CRON_SECRET not set — skipping."
             exit 0
           fi
-          curl -sS -X POST "$APP_URL/api/cron/alerts-ingest" \
+          mkdir -p logs
+          set -o pipefail
+          curl -sS --fail-with-body -X POST "$APP_URL/api/cron/alerts-ingest" \
             -H "Authorization: Bearer $CRON_SECRET" \
             -H "Content-Type: application/json" \
             -d '{"sinceDays": 14}' \
-            --max-time 110
+            --max-time 110 2>&1 | tee logs/alerts-ingest.log
+
+      - name: Report failing alerts
+        if: ${{ !cancelled() && steps.alerts.outcome == 'failure' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_NAME: ML Nightly, alerts step
+          ISSUE_TITLE: "[Auto] Nightly alerts failing"
+          ISSUE_LABEL: cron-failure
+          LOG_FILE: logs/alerts-ingest.log
+        run: bash .github/scripts/report-workflow-failure.sh
+      - name: Close the alerts incident on recovery
+        if: ${{ !cancelled() && steps.alerts.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_NAME: ML Nightly, alerts step
+          ISSUE_TITLE: "[Auto] Nightly alerts failing"
+          ISSUE_LABEL: cron-failure
+        run: bash .github/scripts/report-workflow-recovery.sh
 
       - name: Upload pipeline log
         if: always()

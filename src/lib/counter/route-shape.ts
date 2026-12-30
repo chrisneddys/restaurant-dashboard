@@ -124,6 +124,11 @@ const NO_WINDOW_ROUTES: readonly RegExp[] = [
    * frame, which draws "Aug 15 – 21, 2026" on it. Counts is the same case, and
    * for the same reason is also absent. A tab does not change the window.
    */
+  // Alerts is every open alert, Decisions picks its own week, and prices are
+  // read against the last 120 days: none of them reads `?range=` (#492).
+  /^\/m\/(alerts|decisions|ingredients\/prices)\/?$/,
+  // Shop, TV screens, Monitoring, Developer and People each keep their own time, or have none (#492).
+  /^\/m\/(shop|screens|monitoring|developer|admin\/people)(\/.*)?$/,
   /^\/m\/forbidden\/?$/,
   /^\/m\/not-found\/?$/,
 ]
@@ -156,6 +161,19 @@ export function hasStoreBar(pathname: string): boolean {
 }
 
 /**
+ * Phone pages that are about every store at once and read no `?store=`: the
+ * website's shop, the TV screens, Monitoring, Developer, People, and the two
+ * price pages (one price list for the whole business). A store button there
+ * changed the button and nothing else (#492).
+ */
+const NO_STORE_ROUTES = /^\/m\/((shop|screens|monitoring|developer|admin\/people)(\/.*)?|(ingredients|invoices)\/prices\/?)$/
+
+/** Does the phone's top bar offer a store here? */
+export function hasStorePick(pathname: string): boolean {
+  return !NO_STORE_ROUTES.test(pathname)
+}
+
+/**
  * Ask on the phone draws its own head (`AskHead`: the CNE AI mark, search
  * past answers, new question — the approved "A · Thread" mock-ups, owner
  * 2026-12-20), so the shell's top bar would be a second head above it. The
@@ -164,11 +182,13 @@ export function hasStoreBar(pathname: string): boolean {
 const OWN_HEAD_ROUTES = /^\/m\/ask\/?$/
 
 /**
- * Does this phone route draw its own head, so the shell leaves `.mtop` off?
- * True wherever the store bar replaces it, and on Ask.
+ * Does the shell leave `.mtop` off this phone route? True wherever the store
+ * bar replaces it, on Ask, and where the bar would hold nothing: no store to
+ * pick, no dates and no way back.
  */
 export function ownsPhoneHead(pathname: string): boolean {
-  return hasStoreBar(pathname) || OWN_HEAD_ROUTES.test(pathname)
+  if (hasStoreBar(pathname) || OWN_HEAD_ROUTES.test(pathname)) return true
+  return !hasStorePick(pathname) && !hasWindow(pathname) && phoneTrail(pathname) === null
 }
 
 /**

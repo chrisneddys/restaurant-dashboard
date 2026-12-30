@@ -13,7 +13,7 @@ import { useKeepPlace } from "./use-keep-place"
 import type { SwitchableStore } from "./store-switcher"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import { askAddress, askHref, ASK_PHONE_ROUTE } from "@/lib/counter/ask-context"
-import { hasWindow, ownsPhoneHead, phoneTrail, storeScopeHref } from "@/lib/counter/route-shape"
+import { hasStorePick, hasWindow, ownsPhoneHead, phoneTrail, storeScopeHref } from "@/lib/counter/route-shape"
 import type { ComparisonId, DateRange, PresetId } from "@/lib/counter/date-range"
 
 /**
@@ -182,6 +182,7 @@ export function PhoneShell({
   const top: Omit<MTopProps, "stores"> = {
     selectedStoreId,
     onSelectStore,
+    storePick: hasStorePick(pathname),
     /*
      * `phoneFor()` writes `(p.nodate ? '' : CD.chip())`, and `P.order` is
      * `nodate: true` (line 6569): one order does not have a range. `MTop`
@@ -218,7 +219,7 @@ export function PhoneShell({
       {/* `.mscroll` is the phone page's grid: 12px of padding, 11px between
           blocks, and the staggered entry `counter-components.css (repairs)` already repairs
           for `.mscroll > *`. */}
-      <div className="mscroll">
+      <div className={ownsPhoneHead(pathname) && !hasStorePick(pathname) ? "mscroll mscroll--nobar" : "mscroll"}>
         <CounterTransitionContext.Provider value={transition}>
           <PageChromeContext.Provider value={setPage}>
             <RevealOrder resetKey={revealKey}>{children}</RevealOrder>

@@ -14,6 +14,9 @@
  * and rows a query's order leaves tied keep heap order too. That is how a test
  * shows a choice does not depend on row order: shuffle the fixture's arrays
  * and the answer must not move.
+ * It also answers the one-ingredient reads of `getCanonicalIngredientCost` and
+ * the read-once `loadCostReads`, so those two can be held side by side.
+ *
  * A query is held until `pump` releases its round, which is how a test counts
  * the chain's depth: one round per sequential step.
  */
@@ -413,8 +416,72 @@ export function makeFakePrisma(db: FakeDb) {
   const invoiceById = new Map(db.invoices.map((i) => [i.id, i]))
   const canonicalById = new Map(db.canonicals.map((c) => [c.id, c]))
 
+  type LineQuery = {
+    where: Record<string, unknown>
+    orderBy: unknown
+    take?: number
+    select: Record<string, unknown>
+  }
+  function findLines(args: LineQuery): Promise<Record<string, unknown>[]> {
+    return held("InvoiceLineItem.findMany", () => {
+    const w = args.where as {
+      canonicalIngredientId?: string | null
+      canonicalIngredient?: { accountId: string }
+      invoice: {
+        status: { in: string[] }
+        storeId?: string | { in: string[] }
+        accountId?: string
+        invoiceDate?: { lte: Date }
+      }
+      productName?: { in: string[] }
+      quantity?: { not: number }
+    }
+    assertKeys(args.where, ["canonicalIngredientId", "canonicalIngredient", "invoice", "productName", "quantity"], "invoiceLineItem")
+    assertKeys(w.invoice, ["status", "storeId", "accountId", "invoiceDate"], "invoiceLineItem.invoice")
+    const first = Array.isArray(args.orderBy) ? args.orderBy[0] : args.orderBy
+    if (JSON.stringify(first) !== JSON.stringify({ invoice: { invoiceDate: { sort: "desc", nulls: "last" } } })) {
+      throw new Error("fake: unexpected orderBy")
+    }
+    const rows = db.lines.filter((l) => {
+      const i = invoiceById.get(l.invoiceId)!
+      if (w.canonicalIngredientId === null) {
+        if (l.canonicalIngredientId !== null) return false
+      } else if (!matchesCanonicalFilter(l.canonicalIngredientId, w)) return false
+      if (!w.invoice.status.in.includes(i.status)) return false
+      const store = w.invoice.storeId
+      if (typeof store === "string" && i.storeId !== store) return false
+      if (typeof store === "object" && (i.storeId === null || !store.in.includes(i.storeId))) return false
+      if (w.invoice.accountId !== undefined && i.accountId !== w.invoice.accountId) return false
+      if (w.invoice.invoiceDate && !(i.invoiceDate && i.invoiceDate <= w.invoice.invoiceDate.lte)) return false
+      if (w.quantity && l.quantity === w.quantity.not) return false
+      return !w.productName || w.productName.in.includes(l.productName)
+    })
+    return applyOrderBy(rows, args.orderBy, (l, name, relation) =>
+      relation === "invoice" ? own(invoiceById.get(l.invoiceId)!, name) : own(l, name),
+    )
+      .slice(0, args.take)
+      .map((l) => {
+        const i = invoiceById.get(l.invoiceId)!
+        const invSel = (args.select.invoice as { select: Record<string, unknown> }).select
+        const { invoice: _inv, ...rest } = args.select
+        void _inv
+        return {
+          ...pick(l, rest),
+          invoice: pick(i as unknown as Record<string, unknown>, invSel),
+        }
+      })
+  })
+  }
+
   const prisma = {
     canonicalIngredient: {
+      findUnique: vi.fn((args: { where: { id: string }; select?: Record<string, unknown> }) =>
+        held("CanonicalIngredient.findUnique", () => {
+          assertKeys(args.where, ["id"], "canonicalIngredient")
+          const row = canonicalById.get(args.where.id)
+          return row ? pick(row, args.select) : null
+        }),
+      ),
       findMany: vi.fn((args: { where: Record<string, unknown>; select?: Record<string, unknown> }) =>
         held("CanonicalIngredient.findMany", () => {
           assertKeys(args.where, ["accountId"], "canonicalIngredient")
@@ -446,50 +513,8 @@ export function makeFakePrisma(db: FakeDb) {
     },
 
     invoiceLineItem: {
-      findMany: vi.fn(
-        (args: {
-          where: Record<string, unknown>
-          orderBy: unknown
-          take: number
-          select: Record<string, unknown>
-        }) =>
-          held("InvoiceLineItem.findMany", () => {
-            const w = args.where as {
-              canonicalIngredientId: null
-              invoice: { status: { in: string[] }; storeId: { in: string[] }; accountId?: string }
-              productName: { in: string[] }
-            }
-            assertKeys(args.where, ["canonicalIngredientId", "invoice", "productName"], "invoiceLineItem")
-            assertKeys(w.invoice, ["status", "storeId", "accountId"], "invoiceLineItem.invoice")
-            if (w.canonicalIngredientId !== null) throw new Error("fake: expected canonicalIngredientId: null")
-            const first = Array.isArray(args.orderBy) ? args.orderBy[0] : args.orderBy
-            if (JSON.stringify(first) !== JSON.stringify({ invoice: { invoiceDate: { sort: "desc", nulls: "last" } } })) {
-              throw new Error("fake: unexpected orderBy")
-            }
-            const rows = db.lines.filter((l) => {
-              const i = invoiceById.get(l.invoiceId)!
-              if (l.canonicalIngredientId !== null) return false
-              if (!w.invoice.status.in.includes(i.status)) return false
-              if (i.storeId === null || !w.invoice.storeId.in.includes(i.storeId)) return false
-              if (w.invoice.accountId !== undefined && i.accountId !== w.invoice.accountId) return false
-              return w.productName.in.includes(l.productName)
-            })
-            return applyOrderBy(rows, args.orderBy, (l, name, relation) =>
-              relation === "invoice" ? own(invoiceById.get(l.invoiceId)!, name) : own(l, name),
-            )
-              .slice(0, args.take)
-              .map((l) => {
-                const i = invoiceById.get(l.invoiceId)!
-                const invSel = (args.select.invoice as { select: Record<string, unknown> }).select
-                const { invoice: _inv, ...rest } = args.select
-                void _inv
-                return {
-                  ...pick(l, rest),
-                  invoice: pick(i as unknown as Record<string, unknown>, invSel),
-                }
-              })
-          }),
-      ),
+      findFirst: vi.fn(async (args: LineQuery) => (await findLines({ ...args, take: 1 }))[0] ?? null),
+      findMany: vi.fn(findLines),
     },
 
     $queryRaw: vi.fn((sql: { strings: readonly string[]; values: unknown[] }) =>
@@ -572,7 +597,8 @@ export function makeFakePrisma(db: FakeDb) {
 
   function matchesCanonicalFilter(canonicalId: string | null, where: Record<string, unknown>): boolean {
     if (canonicalId === null) return false
-    const byId = where.canonicalIngredientId as { in: string[] } | undefined
+    const idFilter = where.canonicalIngredientId as string | { in: string[] } | undefined
+    const byId = typeof idFilter === "string" ? { in: [idFilter] } : idFilter
     const byAccount = where.canonicalIngredient as { accountId: string } | undefined
     if (byId !== undefined && !byId.in.includes(canonicalId)) return false
     if (byAccount !== undefined) {

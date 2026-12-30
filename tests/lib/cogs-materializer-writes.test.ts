@@ -45,6 +45,9 @@ vi.mock("@/lib/prisma", () => {
       otterSubItemMapping: { findMany: empty() },
       otterOrder: { findMany: empty() },
       canonicalIngredient: { findMany: empty() },
+      invoiceLineItem: { findMany: empty() },
+      ingredientSkuMatch: { findMany: empty() },
+      ingredientAlias: { findMany: empty() },
       $transaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
     },
   }
@@ -143,6 +146,22 @@ describe("recomputeDailyCogsForRange — a recipe that cannot be read", () => {
       recomputeDailyCogsForRange({ storeId: STORE, accountId: "acct", startDate: start, endDate: start }),
     ).rejects.toThrow("connection lost")
     expect(raw).toHaveLength(0)
+  })
+
+  it("fails the run when the prices cannot be read, and writes nothing", async () => {
+    mapped()
+    vi.mocked(prisma.invoiceLineItem.findMany).mockRejectedValueOnce(new Error("connection lost"))
+    await expect(
+      recomputeDailyCogsForRange({ storeId: STORE, accountId: "acct", startDate: start, endDate: start }),
+    ).rejects.toThrow("connection lost")
+    expect(raw).toHaveLength(0)
+  })
+
+  it("reads the prices once for the whole range, not once per day", async () => {
+    vi.mocked(prisma.invoiceLineItem.findMany).mockClear()
+    vi.mocked(prisma.otterItemMapping.findMany).mockResolvedValue([])
+    await recomputeDailyCogsForRange({ storeId: STORE, accountId: "acct", startDate: start, endDate: end })
+    expect(prisma.invoiceLineItem.findMany).toHaveBeenCalledTimes(1)
   })
 
   it("still books a recipe that is gone, or contains itself, as not costed", async () => {

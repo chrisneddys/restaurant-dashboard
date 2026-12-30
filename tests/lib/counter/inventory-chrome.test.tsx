@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => nav.path }))
 
 import { SubNav } from "@/components/counter/shell/sub-nav"
 import { INVENTORY_TABS, PAST_COUNTS_HREF, PHONE_INVENTORY_TABS } from "@/lib/counter/nav"
-import { hasStoreBar, hasWindow, ownsPhoneHead } from "@/lib/counter/route-shape"
+import { hasStoreBar, hasStorePick, hasWindow, ownsPhoneHead } from "@/lib/counter/route-shape"
 
 afterEach(cleanup)
 
@@ -64,6 +64,21 @@ describe("the store bar", () => {
     for (const path of ["/m/count/walk", "/m/count/item", "/m/count/store/s_hw", "/m/count/bought", "/dashboard/count", "/m", "/m/counting", "/m/operations/inventory/counts"]) {
       expect(hasStoreBar(path)).toBe(false)
     }
+  })
+})
+
+describe("phone pages about every store at once", () => {
+  const PAGES = ["/m/shop", "/m/shop/orders", "/m/screens", "/m/monitoring", "/m/monitoring/agents/matcher", "/m/developer", "/m/admin/people", "/m/ingredients/prices"]
+  it("offer no store and no dates, so the bar that would hold nothing is left off", () => {
+    for (const path of PAGES) expect([path, hasStorePick(path), hasWindow(path), ownsPhoneHead(path)]).toEqual([path, false, false, true])
+  })
+  it("keep the bar where it still holds the way back", () => {
+    expect([hasStorePick("/m/invoices/prices"), ownsPhoneHead("/m/invoices/prices")]).toEqual([false, false])
+  })
+  it("Alerts and Decisions keep the store and lose the dates they never read", () => {
+    for (const path of ["/m/alerts", "/m/decisions"]) expect([hasStorePick(path), hasWindow(path), ownsPhoneHead(path)]).toEqual([true, false, false])
+    for (const path of ["/m/ingredients", "/m/ingredients/ing_1", "/m/invoices", "/m/stores/s1"]) expect(hasStorePick(path)).toBe(true)
+    expect(hasWindow("/m/ingredients/ing_1")).toBe(true)
   })
 })
 

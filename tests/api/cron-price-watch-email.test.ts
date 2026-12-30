@@ -150,9 +150,13 @@ describe("the scheduled send", () => {
 
   it("mails nothing to an account with no priced item, and reports a refused send", async () => {
     vi.mocked(loadPriceMoves).mockResolvedValueOnce(moves([]))
-    expect((await (await POST(req())).json()).results).toEqual([{ accountId: "a1", sent: false, reason: "no priced items" }])
+    const none = await POST(req())
+    expect(none.status).toBe(200)
+    expect((await none.json()).results).toEqual([{ accountId: "a1", sent: false, reason: "no priced items" }])
     vi.mocked(sendEmail).mockResolvedValueOnce({ ok: false, reason: "Email isn't set up for the dashboard yet" })
-    expect((await (await POST(req())).json()).results).toEqual([{ accountId: "a1", sent: false, reason: "Email isn't set up for the dashboard yet" }])
+    const refused = await POST(req())
+    expect(refused.status).toBe(500)
+    expect((await refused.json()).results).toEqual([{ accountId: "a1", sent: false, failed: true, reason: "Email isn't set up for the dashboard yet" }])
   })
 })
 

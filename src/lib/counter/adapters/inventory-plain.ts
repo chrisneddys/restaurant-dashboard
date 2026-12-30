@@ -2,7 +2,7 @@ import { cache } from "react"
 import { prisma } from "@/lib/prisma"
 import { getAccountStores } from "@/lib/account-stores"
 import { shortStoreName } from "@/lib/checks/names"
-import { layersFor, type Layer } from "@/lib/counter/count-layers"
+import { layersFor, valuesFit, type Layer } from "@/lib/counter/count-layers"
 import { recipeUnitWords } from "@/lib/counter/shown-unit"
 import { plainName } from "@/lib/counter/plain-names"
 import {
@@ -675,9 +675,11 @@ export function asTyped(line: { breakdown?: unknown }, item: ListItem): string |
   if (b && typeof b === "object" && !Array.isArray(b)) {
     // The same box in two places is one box: "2 cases" in the walk-in and "1 case" up front is 3 cases.
     const parts = new Map<string, number>()
-    for (const [countItemId, values] of Object.entries(b as Record<string, unknown>)) {
+    for (const [countItemId, values] of Object.entries(b as Record<string, number[] | null>)) {
       const layers = item.layersBy.get(countItemId)
-      if (!layers || !Array.isArray(values)) continue
+      if (!layers) continue
+      // Typed before the item's sizes changed: the numbers no longer say which size each was (#488).
+      if (!valuesFit(layers, values)) return null
       layers.forEach((l, i) => {
         const v = values[i]
         if (typeof v === "number" && Number.isFinite(v) && v > 0) parts.set(l.label, (parts.get(l.label) ?? 0) + v)

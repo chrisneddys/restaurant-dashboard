@@ -277,8 +277,11 @@ type WalkIO = {
   asOf?: Date
 }
 
-/** The `select` both fetch paths use, so neither can drift from the other. */
-const RECIPE_COST_SELECT = {
+/** Where a walk gets its recipes and prices when the caller has read them already. */
+export type RecipeCostIO = Pick<WalkIO, "loadRecipe" | "resolveCost">
+
+/** The `select` every fetch path uses, so none can drift from another. */
+export const RECIPE_COST_SELECT = {
   id: true,
   itemName: true,
   servingSize: true,
@@ -607,17 +610,17 @@ async function walk(
 export async function computeRecipeCost(
   recipeId: string,
   asOf?: Date,
-  options?: { storeId?: string }
+  options?: { storeId?: string; /** Recipes and prices already read for a whole run (`cogs-run-costs.ts`). */ io?: RecipeCostIO }
 ): Promise<RecipeCostResult> {
   const memo = new Map<string, RecipeCostResult>()
   const result = await walk(
     recipeId,
     {
       asOf,
-      loadRecipe: (id) =>
-        prisma.recipe.findUnique({ where: { id }, select: RECIPE_COST_SELECT }),
-      resolveCost: (id) =>
-        getCanonicalIngredientCost(id, asOf, options?.storeId ? { storeId: options.storeId } : undefined),
+      loadRecipe: options?.io?.loadRecipe ?? ((id) =>
+        prisma.recipe.findUnique({ where: { id }, select: RECIPE_COST_SELECT })),
+      resolveCost: options?.io?.resolveCost ?? ((id) =>
+        getCanonicalIngredientCost(id, asOf, options?.storeId ? { storeId: options.storeId } : undefined)),
     },
     [],
     memo,

@@ -119,6 +119,8 @@ interface HighBill {
 
 /** One item some stores pay more for than another store, bill after bill. */
 interface StorePriceGap {
+  /** Set against the low store's last bill, which is from weeks before the others'. */
+  old: boolean
   name: string
   unit: string
   vendor: string
@@ -199,6 +201,7 @@ export async function loadPrices(
     .filter((m) => !/produce/i.test(m.category ?? ""))
     .flatMap((m) =>
       storeGapsIn(m.readings, opts.asOf ?? counterToday()).map((g) => ({
+        old: g.old,
         name: m.name,
         unit: m.recipeUnit,
         vendor: normalizeVendorName(g.high[0].reading.vendor ?? ""),
@@ -460,7 +463,7 @@ function asksOf(d: PriceData): PriceAsks {
     })),
     stores: d.storeGaps.flatMap((g) => {
       const name = plainName(g.name)
-      const group = `${name}: ${listWords(g.high.map((h) => h.store))} ${g.high.length === 1 ? "pays" : "pay"} more than ${g.low.store}`
+      const group = `${name}: ${listWords(g.high.map((h) => h.store))} ${g.high.length === 1 ? "pays" : "pay"} more than ${g.low.store}${g.old ? ` paid on ${shortDay(g.low.at)}` : ""}`
       return [...g.high, g.low].map((b) => ({
         key: `${b.bill.id}:${b.bill.line}`,
         href: invoiceHref(b.bill.id),

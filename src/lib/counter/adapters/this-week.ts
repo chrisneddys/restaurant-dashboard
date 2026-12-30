@@ -120,7 +120,7 @@ export async function loadLive(accountId: string, storeId: string, weekKey: stri
       .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
       .flatMap((l) => {
         const item = byId.get(l.canonicalIngredientId)
-        return item ? [{ id: item.id, name: item.name, rawName: item.rawName, hasPhoto: item.hasPhoto, typed: asTyped(l, item) ?? (l.breakdown ? "None" : "Entered"), at: l.updatedAt.toISOString() }] : []
+        return item ? [{ id: item.id, name: item.name, rawName: item.rawName, hasPhoto: item.hasPhoto, typed: asTyped(l, item) ?? (noneTyped(l.breakdown) ? "None" : "Entered"), at: l.updatedAt.toISOString() }] : []
       })
       .slice(0, RECENT),
     until: dayLabel(addDays(week.endDay, 3)),
@@ -139,3 +139,7 @@ export function getThisWeekSectionPromises(opts: { accountId: string } & OpenAt)
     ),
   }
 }
+
+/** Every box was typed as zero. Numbers that no longer fit the item's sizes are not none. */
+const noneTyped = (breakdown: unknown) =>
+  !!breakdown && typeof breakdown === "object" && !Object.values(breakdown).flat().some((v) => typeof v === "number" && v > 0)

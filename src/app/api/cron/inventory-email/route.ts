@@ -91,8 +91,14 @@ async function handle(req: NextRequest, ctx: { fromCron: boolean; accountId: str
   const results = await Promise.all(
     due.map((accountId) => sendWeeklyInventoryEmail({ accountId, week, to, forced: false, triggeredBy: ctx.fromCron ? "github-actions" : "manual" })),
   )
-  for (const r of results) if (!r.sent) logger.warn("[inventory.weekly-email] not sent", { accountId: r.accountId, reason: r.reason })
-  return NextResponse.json({ week: week.startDay, results })
+  for (const r of results) {
+    if (r.sent) continue
+    if (r.failed) logger.error("[inventory.weekly-email] not sent", new Error(r.reason))
+    else logger.warn("[inventory.weekly-email] nothing to send", { accountId: r.accountId, reason: r.reason })
+  }
+  // A send that failed turns the GitHub job red (`--fail-with-body`), so a missed email is seen the same morning (#486).
+  const failed = results.some((r) => !r.sent && r.failed)
+  return NextResponse.json({ week: week.startDay, results }, { status: failed ? 500 : 200 })
 }
 
 const OWNER_ONLY = { ownerFallback: { forbiddenMessage: "Only an owner can send the inventory email" } }

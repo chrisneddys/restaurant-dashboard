@@ -593,7 +593,8 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
       if (empty.orderQty > 0) {
         outRows.push({
           vendor: vendorRaw ?? NO_VENDOR,
-          vendorKey: vendorRaw ? normalizeVendorName(vendorRaw) : "",
+          // The same key the no-vendor card is made with, so the two are one card (#488).
+          vendorKey: normalizeVendorName(vendorRaw ?? NO_VENDOR),
           lead, leadDays, leadSet: measured != null,
           row: rowOf(empty, oh.onHand, {
             when: "Order today",

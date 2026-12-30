@@ -135,7 +135,11 @@ describe("Invoices · This week", () => {
     expect(screen.getByText("Set aside")).toBeTruthy()
     expect(screen.getByText("$3.84 to $4.18 a lb")).toBeTruthy()
     expect(screen.getByText("Costs you $264 more a month")).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Every price that changed" }).getAttribute("href")).toBe("/dashboard/invoices/prices")
+    expect(screen.getByRole("link", { hidden: true, name: "Every price that changed" }).getAttribute("href")).toBe("/dashboard/invoices/prices")
+    // Three tabs under Needs you, opening on what came in (#556).
+    expect(within(screen.getByRole("group", { name: "Invoices views" })).getAllByRole("button").map((t) => [t.textContent, t.getAttribute("aria-pressed")])).toEqual([
+      ["What came in", "true"], ["Prices that changed", "false"], ["Who you paid", "false"],
+    ])
   })
 
   it("asks which store a bill with no store is for, with none picked for them (#450)", async () => {

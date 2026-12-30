@@ -38,6 +38,7 @@ import type { NextRequest } from "next/server"
 import { getServerSession } from "next-auth"
 import { prisma } from "@/lib/prisma"
 import { sendEmail } from "@/lib/checks/email"
+import { logger } from "@/lib/logger"
 import { withJobRun } from "@/lib/monitoring/job-run"
 import { loadLatestBoard } from "@/lib/counter/adapters/inventory-plain"
 import { GET, POST } from "@/app/api/cron/inventory-email/route"
@@ -188,8 +189,17 @@ describe("the scheduled send", () => {
 
   it("reports a refused send instead of claiming it went", async () => {
     vi.mocked(sendEmail).mockResolvedValueOnce({ ok: false, reason: "Email isn't set up for the dashboard yet" })
-    const body = await (await POST(req())).json()
-    expect(body.results).toEqual([{ accountId: "a1", sent: false, reason: "Email isn't set up for the dashboard yet" }])
+    const res = await POST(req())
+    // The GitHub job goes red on it, and it reaches the live-error list.
+    expect(res.status).toBe(500)
+    expect((await res.json()).results).toEqual([{ accountId: "a1", sent: false, failed: true, reason: "Email isn't set up for the dashboard yet" }])
+    expect(logger.error).toHaveBeenCalledWith("[inventory.weekly-email] not sent", expect.any(Error))
+  })
+
+  it("names the week's email so a second try is not a second email, and leaves a forced one unnamed", async () => {
+    await POST(req())
+    await POST(req("?force=1&to=owner@example.com"))
+    expect(vi.mocked(sendEmail).mock.calls.map(([m]) => m.once)).toEqual(["inventory.weekly-email/a1/2026-12-07", undefined])
   })
 })
 

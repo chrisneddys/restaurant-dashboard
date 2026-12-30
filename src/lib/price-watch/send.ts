@@ -89,7 +89,8 @@ export async function loadPriceWatchRuns(since: Date): Promise<EmailRun[]> {
 
 export type SendOutcome =
   | { accountId: string; sent: true; to: number }
-  | { accountId: string; sent: false; reason: string }
+  /** `failed`: it should have gone and did not. Without it there was nothing to send. */
+  | { accountId: string; sent: false; reason: string; failed?: true }
 
 /**
  * Build and send one account's email, recorded as a JobRun with
@@ -114,13 +115,13 @@ export async function sendPriceWatchEmail(opts: {
       async ({ addRows }) => {
         const email = await buildPriceWatchEmail(accountId, opts.now)
         if (!email) return { accountId, sent: false as const, reason: "no priced items" }
-        const r = await sendEmail({ to, ...email })
+        const r = await sendEmail({ to, ...email, ...(forced ? {} : { once: `${PRICE_WATCH_JOB}/${accountId}/${week}` }) })
         if (!r.ok) throw new Error(r.reason)
         addRows(1)
         return { accountId, sent: true as const, to: to.length }
       },
     )
   } catch (err) {
-    return { accountId, sent: false, reason: err instanceof Error ? err.message : String(err) }
+    return { accountId, sent: false, failed: true, reason: err instanceof Error ? err.message : String(err) }
   }
 }
