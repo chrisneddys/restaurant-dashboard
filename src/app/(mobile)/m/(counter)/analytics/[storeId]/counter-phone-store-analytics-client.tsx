@@ -1,7 +1,7 @@
 "use client"
 
 import { SALES } from "@/lib/counter/words"
-import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
+import { Capped, MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { AnalyticsPlainView } from "@/app/dashboard/(counter)/analytics/analytics-plain-ui"
 import { CashPanel } from "@/app/dashboard/(counter)/analytics/cash-ui"
@@ -41,11 +41,7 @@ import type { SectionSources } from "@/lib/counter/adapters/types"
  *
  * Same rule as every other Counter island's own note: every figure, caption
  * and row below is a field of the adapter's payload, already formatted. The
- * day book's rows come off `DayBook.phoneRows` — the adapter's own slice to
- * four, newest first — not `rows.slice(0, 4)` written here, for the same
- * reason the adapter's own comment gives: a page deciding how much of a table
- * is the whole story is a decision every surface that made it would have to
- * agree on.
+ * day book stops at eight days with "Show all", the same as the desk.
  *
  * ## Deliberately much smaller than the desk sibling
  *
@@ -63,7 +59,7 @@ import type { SectionSources } from "@/lib/counter/adapters/types"
  * the adapter, never inside this file — `Section` is the sole state renderer
  * and this page never inspects `SectionData.status`. A `pre_open` store's
  * `dayBook` therefore never draws a heading over zero rows: `scopeEmptyReason`
- * marks the whole section `empty("pre_open")` before `DayBook.phoneRows` is
+ * marks the whole section `empty("pre_open")` before the day book is
  * ever built, and `Section` swaps in `Empty`'s own reason instead of the
  * `mlist`.
  */
@@ -168,9 +164,6 @@ export function CounterPhoneStoreAnalyticsClient({
                 <Section title={SALES} data={sections.sales} pending={pending}>
                   {(s) => <Chart {...s.phoneChart} />}
                 </Section>
-
-                {/* Four days, newest first — `DayBook.phoneRows`, the adapter's own
-                    slice. See the file note above on why this page does not slice it. */}
               </>
             ),
           },
@@ -180,7 +173,11 @@ export function CounterPhoneStoreAnalyticsClient({
             content: (
               <>
                 <Section title="Day by day" meta="newest first" data={sections.dayBook} pending={pending}>
-                  {(b) => <MList rows={b.phoneRows.map(toDayRow)} />}
+                  {(b) => (
+                    <Capped rows={b.rows} noun="days">
+                      {(shown) => <MList rows={shown.map(toDayRow)} />}
+                    </Capped>
+                  )}
                 </Section>
               </>
             ),

@@ -18,7 +18,8 @@ export function StoreFileTop({ data }: { data: StoreFileHead }) {
   return (
     <div className="st-top">
       <Answer>
-        {data.title} costs <b>{fixed.value} a month</b> in rent, fixed pay, cleaning and linen.
+        {data.title} costs <b>{fixed.value} a month</b> in rent, fixed pay, cleaning and linen
+        {data.otherCosts ? <>, plus <b>{data.otherCosts}</b> in other costs</> : null}.
         {complete ? " The file is complete." : ` Still missing: ${gaps.delta}.`}
       </Answer>
       <BigNumbers>

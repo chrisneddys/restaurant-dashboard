@@ -133,7 +133,7 @@
 .mny .headline .say { padding-left: 40px }
 .mny .headline .fig { gap: 6px }
 
-.mny .moving { border: 0; border-radius: 0; background: none }
+.mny .moving { column-gap: 32px; border: 0; border-radius: 0; background: none }
 .mny .moving > div { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; padding: 13px 0; border: 0; border-block: 1px solid var(--line) }
 .mny .moving .k { font-size: 16px; font-weight: 600; color: var(--ink) }
 .mny .moving .v { grid-column: 2; grid-row: 1; font-size: 21px }

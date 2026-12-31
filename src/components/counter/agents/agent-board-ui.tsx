@@ -6,7 +6,7 @@ import { ModalDialog } from "@/components/counter/modal-dialog"
 import { Button, useAct } from "@/components/counter/ui"
 import { approveTicket, loadTicketActivity, releaseBatch, type TicketLive } from "@/lib/counter/actions/agent-board"
 import { activityFromBoard, type BodyBlock, type Batch, type MockLink, type Robot, type Ticket } from "@/lib/counter/agent-board"
-import { whenPacific } from "@/lib/counter/agent-team"
+import { AGENTS, whenPacific } from "@/lib/counter/agent-team"
 import type { AgentsBoard } from "@/lib/counter/adapters/agents"
 
 /**
@@ -17,6 +17,7 @@ import type { AgentsBoard } from "@/lib/counter/adapters/agents"
 
 const SEV_WORD = { high: "High", medium: "Medium", low: "Low", idea: "Idea" } as const
 const CAP = 8
+const FIXER_WHEN = AGENTS.find((a) => a.id === "fixer")?.when
 const day = (t: string) => new Date(t).toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric" })
 const SHIP_LINE = "Nothing needed from you. The fixer ships it on its next run and emails you what changed."
 
@@ -98,7 +99,7 @@ export function AgentBoard({ data }: { data: AgentsBoard }) {
       {openBatches.length ? (
         openBatches.map((b) => <BatchStrip key={b.n} batch={b} repo={data.repo} lit={lit === b.n} onLight={() => setLit((v) => (v === b.n ? null : b.n))} />)
       ) : (
-        <p className="agb-nobatch">No fix batch is open. The Fixer starts one on its next run (Tue and Fri, 4:41 AM).</p>
+        <p className="agb-nobatch">No fix batch is open. The Fixer starts one on its next run{FIXER_WHEN ? ` (${FIXER_WHEN})` : ""}.</p>
       )}
 
       <Tabs

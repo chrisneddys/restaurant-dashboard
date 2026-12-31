@@ -544,6 +544,8 @@ export interface StoreFileHead {
   sub: string
   cells: FigureProps[]
   phoneCells: FigureProps[]
+  /** The store's own added costs a month, which `cells[0]` leaves out. Null when it has none. */
+  otherCosts: string | null
 }
 
 export interface StoreFileInputs {
@@ -841,6 +843,7 @@ export function getStoreFileSectionPromises(
           gapsCell,
         ],
         phoneCells: [fixedCell, gapsCell],
+        otherCosts: expensesMonthly(store) > 0 ? money(expensesMonthly(store)) : null,
       }
     }),
     inputs: s((store) => ({

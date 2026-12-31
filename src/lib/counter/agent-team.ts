@@ -41,7 +41,7 @@ export interface AgentDef {
 export const AGENTS: AgentDef[] = [
   { id: "checker", name: "Night checker", img: "/agents/checker.webp", when: "Every night, 3:47 AM", usual: ["jobs", "backend", "live-data", "queries", "code"], sched: { days: [0, 1, 2, 3, 4, 5, 6], h: 3, m: 47 } },
   { id: "page-checker", name: "Page checker", img: "/agents/page.webp", when: "Mon and Thu, 2:17 AM", usual: ["frontend"], sched: { days: [1, 4], h: 2, m: 17 } },
-  { id: "fixer", name: "Fixer", img: "/agents/fixer.webp", when: "Tue and Fri, 4:41 AM", usual: ["frontend", "backend", "queries", "jobs", "code"], sched: { days: [2, 5], h: 4, m: 41 } },
+  { id: "fixer", name: "Fixer", img: "/agents/fixer.webp", when: "Every day, 4:41 AM", usual: ["frontend", "backend", "queries", "jobs", "code"], sched: { days: [0, 1, 2, 3, 4, 5, 6], h: 4, m: 41 } },
   { id: "weekly-review", name: "Weekly review", img: "/agents/review.webp", when: "Sunday, 9:23 PM", usual: ["code"], sched: { days: [0], h: 21, m: 23 } },
 ]
 
