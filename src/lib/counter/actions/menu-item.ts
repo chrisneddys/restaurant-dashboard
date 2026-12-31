@@ -57,7 +57,8 @@ export async function mapItemToRecipe(input: {
  * - `posName` set: the dish is already selling under that POS name. The
  *   recipe is created and the name mapped for every store, so the next COGS
  *   run stops counting it as $0.
- * - `copyFrom` set: the new recipe gets a copy of that dish's lines (the
+ * - `copyFrom` set: the new recipe gets a copy of that dish's lines, how
+ *   much it makes and its typed-in cost (the
  *   source is read inside the caller's account; a recipe id from another
  *   account copies nothing).
  * - neither: a blank recipe.
@@ -79,12 +80,16 @@ export async function startMenuItem(input: {
     // Resolve the dish to copy BEFORE creating anything, so a stale or
     // foreign id fails cleanly instead of leaving an empty recipe behind.
     let lines: SaveLine[] = []
+    let copied: { servingSize: number; yieldUnit: string | null; foodCostOverride: number | null } | undefined
     if (input.copyFrom) {
       const scope = await getAuthScope()
       const source = scope
         ? await prisma.recipe.findFirst({
             where: { id: input.copyFrom, accountId: scope.accountId },
             select: {
+              servingSize: true,
+              yieldUnit: true,
+              foodCostOverride: true,
               ingredients: {
                 select: { canonicalIngredientId: true, componentRecipeId: true, ingredientName: true, quantity: true, unit: true },
                 orderBy: { createdAt: "asc" },
@@ -94,9 +99,10 @@ export async function startMenuItem(input: {
         : null
       if (!source) return { ok: false, recipeId: null, error: "The dish to copy was not found. Nothing was created." }
       lines = source.ingredients
+      copied = { servingSize: source.servingSize, yieldUnit: source.yieldUnit, foodCostOverride: source.foodCostOverride }
     }
 
-    const created = await createRecipe({ itemName: input.itemName, category: input.category })
+    const created = await createRecipe({ itemName: input.itemName, category: input.category, copied })
     if (!created.ok || !created.recipeId) return created
     recipeId = created.recipeId
 

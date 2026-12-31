@@ -265,6 +265,8 @@ export async function markRecipeConfirmed(recipeId: string): Promise<SaveResult>
 export async function createRecipe(input: {
   itemName: string
   category: string
+  /** The dish being copied: how much a batch makes and the cost typed for it. */
+  copied?: { servingSize: number; yieldUnit: string | null; foodCostOverride: number | null }
 }): Promise<{ ok: boolean; recipeId: string | null; error: string | null }> {
   const itemName = input.itemName.trim()
   if (!itemName) return { ok: false, recipeId: null, error: "Give the recipe a name." }
@@ -276,11 +278,11 @@ export async function createRecipe(input: {
       category,
       // One portion, counted rather than measured: the ordinary plate. A
       // batch recipe says so in the editor, where the yield pair is.
-      servingSize: 1,
-      yieldUnit: null,
+      servingSize: input.copied?.servingSize ?? 1,
+      yieldUnit: input.copied?.yieldUnit ?? null,
       isSellable: true,
       notes: null,
-      foodCostOverride: null,
+      foodCostOverride: input.copied?.foodCostOverride ?? null,
       ingredients: [],
     })
     revalidateRecipe()

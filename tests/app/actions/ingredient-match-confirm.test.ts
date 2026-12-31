@@ -151,3 +151,16 @@ describe("confirmSkuMatch account boundary", () => {
     )
   })
 })
+
+describe("confirmSkuMatch on a bill with no store", () => {
+  it("creates no ingredient when the line has no code and the bill has no store", async () => {
+    vi.mocked(prisma.invoiceLineItem.findFirst).mockResolvedValue({
+      id: "li-1", sku: null, productName: "PAPER BAG", unit: "CS",
+      invoice: { vendorName: "KEVIDKO", storeId: null },
+    } as never)
+    await expect(
+      confirmSkuMatch({ lineItemId: "li-1", newCanonical: { name: "Paper bag", defaultUnit: "each" } }),
+    ).rejects.toThrow("no store assigned")
+    expect(prisma.canonicalIngredient.create).not.toHaveBeenCalled()
+  })
+})

@@ -26,7 +26,7 @@ beforeEach(() => {
   asMock(createRecipe).mockResolvedValue({ ok: true, recipeId: "r_new", error: null })
   asMock(saveRecipeLines).mockResolvedValue({ ok: true, error: null })
   asMock(getAuthScope).mockResolvedValue({ accountId: "acc_1", ownerId: "u_1" })
-  asMock(prisma.recipe.findFirst).mockResolvedValue({ ingredients: LINES })
+  asMock(prisma.recipe.findFirst).mockResolvedValue({ servingSize: 12, yieldUnit: null, foodCostOverride: 2.5, ingredients: LINES })
   asMock(mapOtterItemToRecipe).mockResolvedValue(undefined)
 })
 
@@ -43,6 +43,8 @@ describe("startMenuItem", () => {
     expect(r.ok).toBe(true)
     expect(asMock(prisma.recipe.findFirst).mock.calls[0][0].where).toEqual({ id: "r_double", accountId: "acc_1" })
     expect(saveRecipeLines).toHaveBeenCalledWith({ recipeId: "r_new", lines: LINES })
+    // A 12-serving batch copied as one serving would cost 12 times too much a plate.
+    expect(createRecipe).toHaveBeenCalledWith({ itemName: "Reverse Bun", category: "Sliders", copied: { servingSize: 12, yieldUnit: null, foodCostOverride: 2.5 } })
   })
 
   it("creates nothing when the dish to copy is not in the caller's account", async () => {
