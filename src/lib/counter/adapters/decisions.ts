@@ -720,12 +720,15 @@ function laborWord(view: DecisionsView): string {
 /** "Glendale has no schedule, not counted": the stores left out of the hours on days another store is in them. */
 function unpostedWords(days: ReadonlyArray<DecisionDay>): string | null {
   const counted = days.filter((d) => d.labor.scheduledHours > 0)
-  const missing = new Map<string, number>()
-  for (const d of counted) for (const name of d.labor.unposted ?? []) missing.set(name, (missing.get(name) ?? 0) + 1)
-  if (missing.size === 0) return null
-  const verb = missing.size > 1 ? "have" : "has"
-  const every = [...missing.values()].every((n) => n === counted.length)
-  return `${listWords([...missing.keys()])} ${verb} no schedule${every ? "" : " some days"}, not counted`
+  const said = (what: "schedule" | "forecast", names: (d: DecisionDay) => ReadonlyArray<string> | undefined) => {
+    const missing = new Map<string, number>()
+    for (const d of counted) for (const name of names(d) ?? []) missing.set(name, (missing.get(name) ?? 0) + 1)
+    if (missing.size === 0) return []
+    const every = [...missing.values()].every((n) => n === counted.length)
+    return [`${listWords([...missing.keys()])} ${missing.size > 1 ? "have" : "has"} no ${what}${every ? "" : " some days"}, not counted`]
+  }
+  const parts = [...said("schedule", (d) => d.labor.unposted), ...said("forecast", (d) => d.labor.unforecast)]
+  return parts.length > 0 ? parts.join(". ") : null
 }
 
 /**
@@ -1233,8 +1236,10 @@ function movesFor(day: DecisionDay): string {
     )
   }
   if (day.labor.status === "short" && day.labor.gapHours !== null) {
-    parts.push(`the schedule is ${Math.abs(day.labor.gapHours)} hours short for these sales`)
+    parts.push(`the schedule is ${Math.abs(day.labor.gapHours)} hours short ${day.labor.unposted?.length ? "at the stores that have one" : "for these sales"}`)
   }
+  const leftOut = unpostedWords([day])
+  if (leftOut) parts.push(`${leftOut} in the hours`)
   if (day.weatherPhrase) parts.push(day.weatherPhrase.toLowerCase())
   if (day.eventPhrase) parts.push(day.eventPhrase.toLowerCase())
   if (day.anomalyHint) parts.push(day.anomalyHint.toLowerCase())

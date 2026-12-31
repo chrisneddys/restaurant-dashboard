@@ -741,6 +741,9 @@ function isNameSizeReadAsPack(
 const SIZED_GOODS_RE =
   /\b(liner|bag|foil|film|wrap|wrapper|paper|sheet|label|napkin|towel|tray|container|cont|clamshell|box)(s|es)?\b/i
 
+/** No bag, box or sheet here is this wide: "TOWEL 12X100" is twelve hundreds. */
+const COUNT_NOT_INCHES = 100
+
 /**
  * The goods' own size stored as the count in the case: Sysco's 40 × 46 inch
  * can liner came back as 40 × 46 CT, 1,840 bags to a case (#577). The two
@@ -758,11 +761,18 @@ export function isNameSizeReadAsCount(line: {
   const uom = line.unitSizeUom?.trim() ?? ""
   if (convert(1, uom, "lb") != null || convert(1, uom, "fl oz") != null) return false
   const sizes = line.productName.matchAll(/(\d*\.?\d+)\s*["']?\s*x\s*(\d*\.?\d+)(?!\s*(?:ct|count|pk|pack|ea|rl|rolls?|sheets?)\b)(?![\d.])/gi)
-  return [...sizes].some((m) => Number(m[1]) === packSize && Number(m[2]) === unitSize)
+  return [...sizes].some((m) => Number(m[1]) === packSize && Number(m[2]) === unitSize && Math.max(packSize, unitSize) < COUNT_NOT_INCHES)
 }
 
 /** "1M/PK" is a thousand to the pack, the trade's M, and is read as a million (#577). */
-function isThousandReadAsMillion(line: InvoiceExtraction["lineItems"][number]): boolean {
+export function isThousandReadAsMillion(line: {
+  productName: string
+  description?: string | null
+  category: string | null
+  packSize: number | null
+  unitSize: number | null
+  unitSizeUom: string | null
+}): boolean {
   const { packSize, unitSize } = line
   if (packSize == null || unitSize == null || !isDisposable(line)) return false
   const uom = line.unitSizeUom?.trim() ?? ""

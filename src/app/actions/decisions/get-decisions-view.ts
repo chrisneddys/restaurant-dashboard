@@ -704,7 +704,7 @@ export async function getDecisionsView(input: {
         return mine ? [{ name: s.name, revenue: mine.predictedRevenue, lane: mine.labor, hourly: mine.hourly }] : []
       })
       d.labor = combineLanes(own)
-      d.hourly = combineHourlyCoverage(own.filter((s) => s.lane.scheduledHours > 0).map((s) => s.hourly))
+      d.hourly = combineHourlyCoverage(own.filter((s) => s.revenue > 0 && s.lane.scheduledHours > 0).map((s) => s.hourly))
     }
   }
   // The rolling seven the rest of this view (vitals, briefing, verdict) has

@@ -1226,8 +1226,9 @@ async function runSync(
       // Dated from the email, not the PDF: two copies of this bill would
       // carry different dates, so dedup must not compare them.
       dateFromEmail: datedInvoice !== invoiceDate,
-      // "NET 30" is terms, not a date: saved as one, it failed the whole bill.
-      dueDate: sanitizeInvoiceDate(inv.extraction.dueDate, null, ""),
+      // "NET 30" is terms, not a date: saved as one, it failed the whole bill,
+      // and "NET 7" parses, as July 2001.
+      dueDate: /^\d{4}-\d{2}-\d{2}/.test(inv.extraction.dueDate ?? "") ? sanitizeInvoiceDate(inv.extraction.dueDate, null, "") : null,
       deliveryAddress: inv.extraction.deliveryAddress,
       subtotal: inv.extraction.subtotal,
       taxAmount: inv.extraction.taxAmount,

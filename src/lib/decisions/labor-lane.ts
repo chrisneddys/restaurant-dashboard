@@ -59,6 +59,8 @@ export interface LaborLane {
   counted?: { hoursRevenue: number; neededRevenue: number }
   /** Several stores: the ones with sales forecast and no schedule posted, so not counted. */
   unposted?: string[]
+  /** Several stores: the ones with a schedule and no sales forecast to hold it against, so not counted. */
+  unforecast?: string[]
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10
@@ -143,6 +145,7 @@ export function combineLanes(stores: ReadonlyArray<{ name: string; revenue: numb
     exact,
     counted: { hoursRevenue: sum(posted, (s) => s.revenue), neededRevenue: sum(judged, (s) => s.revenue) },
     unposted: trading.filter((s) => s.lane.exact.scheduledHours <= 0).map((s) => s.name),
+    unforecast: stores.filter((s) => s.revenue <= 0 && s.lane.exact.scheduledHours > 0).map((s) => s.name),
     status:
       posted.length === 0
         ? trading.length > 0 ? "unscheduled" : "unknown"

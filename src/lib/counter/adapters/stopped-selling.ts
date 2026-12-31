@@ -56,6 +56,8 @@ async function readStopped(accountId: string, asked: ReadonlyArray<Asked>, today
   const days = Array.from({ length: STOPPED_LOOKBACK_DAYS }, (_, i) => i)
   return asked
     .filter(({ storeId, ingredientIds }) => {
+      // A recipe amount that won't convert is use we can't see, so a drop may not be one.
+      if (ingredientIds.some((id) => book.unconverted.has(id))) return false
       const store = days.map((i) => all.get(bucketKey(storeId, i)) ?? 0)
       const sellers = ingredientIds
         .map((id) => days.map((i) => use.get(bucketKey(storeId, i))?.get(id) ?? 0))

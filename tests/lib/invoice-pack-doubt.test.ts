@@ -67,6 +67,8 @@ describe("the goods' own size is not the case count", () => {
     expect(normal({ productName: liner, packSize: 1, unitSize: 100 })).toEqual({ packSize: 1, unitSize: 100, unitSizeUom: "CT" })
     expect(normal({})).toEqual({ packSize: 4, unitSize: 250, unitSizeUom: "CT" })
     expect(normal({ productName: "COCACOL SYRUP COKE CLASSIC 5X1 BIB", category: "Beverages", packSize: 5, unitSize: 1, unitSizeUom: "GAL" })).toEqual({ packSize: 5, unitSize: 1, unitSizeUom: "GAL" })
+    expect(normal({ productName: "NAPKIN DINNER 2PLY 8X375", packSize: 8, unitSize: 375 })).toEqual({ packSize: 8, unitSize: 375, unitSizeUom: "CT" })
+    expect(normal({ productName: "TOWEL ROLL 12X100", packSize: 12, unitSize: 100 })).toEqual({ packSize: 12, unitSize: 100, unitSizeUom: "CT" })
     expect(normal({ productName: "NAPKIN DISP 12X500CT", packSize: 12, unitSize: 500 })).toEqual({ packSize: 12, unitSize: 500, unitSizeUom: "CT" })
   })
   it("is not a history either", () => {
@@ -80,5 +82,9 @@ it("reads 1M to the pack as a thousand, on paper goods only", () => {
   const patty = { productName: '5.5x5.5" PATTY PAPER DRY WAX', unit: "PK" }
   expect(normal({ ...patty, packSize: 1_000_000, unitSize: 1, unitSizeUom: null })).toEqual({ packSize: 1, unitSize: 1000, unitSizeUom: "CT" })
   expect(normal({ ...patty, packSize: 1, unitSize: 1000 })).toEqual({ packSize: 1, unitSize: 1000, unitSizeUom: "CT" })
+  // A bill stored as a million before this must not outvote the correction.
+  const stored = bill({ ...patty, packSize: 1, unitSize: 1_000_000, approved: true })
+  expect(buildPackShapePriors([stored, stored]).size).toBe(0)
+  expect(doubt({ ...patty, packSize: 1, unitSize: 1000 }, [stored])).toBeNull()
   expect(normal({ productName: "Item", category: null, packSize: 1_000_000, unitSize: 1 }).packSize).toBe(1_000_000)
 })

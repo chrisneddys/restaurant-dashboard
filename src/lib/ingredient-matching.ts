@@ -162,6 +162,9 @@ export async function matchNewLineItems(
   return { matchedBySku, matchedByAlias, matchedByName, unmatched, costsUpdated }
 }
 
+/** How far back a newly learned code reaches: older bills price nothing any more. */
+const EARLIER_LINES_DAYS = 90
+
 /**
  * Lines left unlinked because their vendor code was not known when their bill
  * was read, linked once it is (#577). Teaching a code by hand already does
@@ -174,6 +177,7 @@ export async function matchNewLineItems(
  */
 export async function linkEarlierLines(accountId: string): Promise<number> {
   const invoice = { accountId, status: { in: [...PRICED_INVOICE_STATUSES] } }
+  const since = new Date(Date.now() - EARLIER_LINES_DAYS * 86_400_000)
   const select = {
     id: true,
     lineNumber: true,
@@ -187,7 +191,7 @@ export async function linkEarlierLines(accountId: string): Promise<number> {
     invoice: { select: { vendorName: true, status: true, reviewReasons: true } },
   } as const
   const waiting = (
-    await prisma.invoiceLineItem.findMany({ where: { canonicalIngredientId: null, sku: { not: null }, invoice }, select })
+    await prisma.invoiceLineItem.findMany({ where: { canonicalIngredientId: null, sku: { not: null }, invoice: { ...invoice, createdAt: { gte: since } } }, select })
   ).filter((li) => li.sku && !isDepositRow(li) && isLinePriceable(li.invoice, li.lineNumber))
   if (waiting.length === 0) return 0
 

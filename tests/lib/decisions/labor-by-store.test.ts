@@ -25,6 +25,7 @@ describe("hours added up store by store (#493)", () => {
   it("says no schedule when no store has one, and nothing about a closed store", () => {
     expect(combineLanes([store("A", 5000, 0), store("B", 3000, 0)])).toMatchObject({ status: "unscheduled", gapHours: null })
     expect(combineLanes([store("A", 5000, 50), store("B", 0, 0)]).unposted).toEqual([])
+    expect(combineLanes([store("A", 5000, 50), store("New", 0, 40)])).toMatchObject({ scheduledHours: 50, unposted: [], unforecast: ["New"] })
     expect(combineLanes([])).toMatchObject({ status: "unknown", scheduledHours: 0 })
   })
 

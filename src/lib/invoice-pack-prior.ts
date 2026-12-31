@@ -15,7 +15,7 @@
 
 import type { InvoiceExtraction, InvoiceExtractionLineItem } from "@/types/invoice"
 import { canonicalizeUnit, convert } from "@/lib/unit-conversion"
-import { isNameSizeReadAsCount, looksLikePaperCountPack } from "@/lib/invoice-sanity"
+import { isNameSizeReadAsCount, isThousandReadAsMillion, looksLikePaperCountPack } from "@/lib/invoice-sanity"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 
 /** Minimum agreeing prior lines before a shape is trusted as a prior. */
@@ -109,6 +109,9 @@ function isNameLeakProneShape(row: PriorShapeRow): boolean {
   )
 }
 
+/** Stored before the reader knew better: a bag's own size, or "1M" as a million (#577). Never evidence. */
+const isMisreadCount = (row: PriorShapeRow) => isNameSizeReadAsCount(row) || isThousandReadAsMillion(row)
+
 /**
  * Undo a pack and a size run together. Sysco prints "12  60 CT" in two narrow
  * columns, and most reads of cups 7064586 came back as 1 × 1260 instead of
@@ -186,7 +189,7 @@ export function derivePackShapePrior(rows: PriorShapeRow[]): PackShapePrior | nu
   let eligible = 0
 
   for (const row of splitRunTogether(rows)) {
-    if (row.disputed || isNameSizeReadAsCount(row)) continue
+    if (row.disputed || isMisreadCount(row)) continue
     const unit = row.unit?.trim().toUpperCase() ?? ""
     const packSize = row.packSize
     const unitSize = row.unitSize
@@ -353,7 +356,7 @@ export function packDoubt(
     (r) =>
       (r.unit?.trim().toUpperCase() ?? "") === unit &&
       Boolean(r.packSize && r.unitSize) &&
-      !isNameSizeReadAsCount(r) &&
+      !isMisreadCount(r) &&
       !isNameLeakProneShape(r),
   )
   if (same.some((r) => uomClass(r.unitSizeUom) === uomClass(line.unitSizeUom) && !amountsDiffer(line, r))) return null
