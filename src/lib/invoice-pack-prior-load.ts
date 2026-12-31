@@ -1,22 +1,28 @@
 import { prisma } from "@/lib/prisma"
-import { buildPackShapePriors, type PackShapePrior } from "@/lib/invoice-pack-prior"
-import { isLinePriceable, PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
+import { buildPackShapePriors, groupPackHistory, type PackShapePrior, type PriorShapeRow } from "@/lib/invoice-pack-prior"
+import { disputedLineNumbers, isLinePriceable, PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
+
+export interface PackHistory {
+  /** Packs sure enough to correct a line from. */
+  priors: Map<string, PackShapePrior>
+  /** The bills behind them, and the ones too few to be sure, for `packDoubt`. */
+  history: Map<string, PriorShapeRow[]>
+}
 
 /**
- * The pack-shape priors for these SKUs on this account, from verified lines
+ * The pack-shape history and priors for these SKUs on this account, from verified lines
  * only: lines on MATCHED or APPROVED invoices that the sync did not itself
  * mark as unverifiable. A shape the sync could not check must never become
  * the history the next delivery is checked against — three of them would
- * otherwise turn a misread into the "accepted" shape.
+ * otherwise turn a misread into the "accepted" shape. The one exception is a
+ * line held only because an earlier bill disagreed: it is kept, marked
+ * `disputed`, so a second bill reading the same can settle it.
  *
  * Shared by the sync route and `scripts/reverify-review-invoices.ts`, so the
  * two judge an invoice against the same history.
  */
-export async function loadPackShapePriors(
-  accountId: string,
-  skus: string[],
-): Promise<Map<string, PackShapePrior>> {
-  if (skus.length === 0) return new Map()
+export async function loadPackHistory(accountId: string, skus: string[]): Promise<PackHistory> {
+  if (skus.length === 0) return { priors: new Map(), history: new Map() }
   const rows = await prisma.invoiceLineItem.findMany({
     where: {
       sku: { in: skus },
@@ -35,10 +41,11 @@ export async function loadPackShapePriors(
       invoice: { select: { vendorName: true, status: true, reviewReasons: true } },
     },
   })
-  return buildPackShapePriors(
-    rows
-      .filter((r) => isLinePriceable(r.invoice, r.lineNumber))
-      .map((r) => ({
+  const history: PriorShapeRow[] = rows.flatMap((r) => {
+    const priceable = isLinePriceable(r.invoice, r.lineNumber)
+    if (!priceable && !disputedLineNumbers(r.invoice.reviewReasons).has(r.lineNumber)) return []
+    return [
+      {
         vendorName: r.invoice.vendorName,
         sku: r.sku,
         productName: r.productName,
@@ -49,6 +56,9 @@ export async function loadPackShapePriors(
         unitSizeUom: r.unitSizeUom,
         approved: r.invoice.status === "APPROVED",
         unitPrice: r.unitPrice,
-      })),
-  )
+        ...(priceable ? {} : { disputed: true }),
+      },
+    ]
+  })
+  return { priors: buildPackShapePriors(history), history: groupPackHistory(history) }
 }

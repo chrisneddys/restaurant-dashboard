@@ -4,6 +4,8 @@ import { isDepositRow } from "@/lib/invoice-charges"
 import { vendorMatchKey } from "@/lib/vendor-normalize"
 import { loadRefusals } from "@/lib/ingredient-refusals"
 import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
+import { samePackShape } from "@/lib/invoice-pack-prior"
+import { isLinePriceable, PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
 
 type MatchResult = {
   matchedBySku: number
@@ -158,6 +160,79 @@ export async function matchNewLineItems(
   }
 
   return { matchedBySku, matchedByAlias, matchedByName, unmatched, costsUpdated }
+}
+
+/**
+ * Lines left unlinked because their vendor code was not known when their bill
+ * was read, linked once it is (#577). Teaching a code by hand already does
+ * this; a code the matcher learned did not, so the bill that came first stayed
+ * unlinked for good.
+ *
+ * Only a line whose case holds what a linked line of the same code holds: the
+ * matcher leaves a misread pack unlinked on purpose, and linking it here would
+ * undo that. Returns how many lines were linked.
+ */
+export async function linkEarlierLines(accountId: string): Promise<number> {
+  const invoice = { accountId, status: { in: [...PRICED_INVOICE_STATUSES] } }
+  const select = {
+    id: true,
+    lineNumber: true,
+    sku: true,
+    productName: true,
+    unit: true,
+    packSize: true,
+    unitSize: true,
+    unitSizeUom: true,
+    canonicalIngredientId: true,
+    invoice: { select: { vendorName: true, status: true, reviewReasons: true } },
+  } as const
+  const waiting = (
+    await prisma.invoiceLineItem.findMany({ where: { canonicalIngredientId: null, sku: { not: null }, invoice }, select })
+  ).filter((li) => li.sku && !isDepositRow(li) && isLinePriceable(li.invoice, li.lineNumber))
+  if (waiting.length === 0) return 0
+
+  const learned = await prisma.ingredientSkuMatch.findMany({
+    where: { accountId, sku: { in: [...new Set(waiting.map((li) => li.sku!))] } },
+    select: { vendorKey: true, sku: true, canonicalIngredientId: true },
+  })
+  if (learned.length === 0) return 0
+  const itemOf = new Map(learned.map((m) => [`${m.vendorKey}::${m.sku}`, m.canonicalIngredientId]))
+  const codeOf = (li: { sku: string | null; invoice: { vendorName: string } }) => `${vendorMatchKey(li.invoice.vendorName)}::${li.sku}`
+
+  const linked = (
+    await prisma.invoiceLineItem.findMany({
+      where: {
+        sku: { in: [...new Set(learned.map((m) => m.sku))] },
+        canonicalIngredientId: { in: [...new Set(learned.map((m) => m.canonicalIngredientId))] },
+        invoice,
+      },
+      select,
+    })
+  ).filter((li) => isLinePriceable(li.invoice, li.lineNumber))
+
+  const links: LineLink[] = []
+  for (const li of waiting) {
+    const item = itemOf.get(codeOf(li))
+    if (!item) continue
+    const agrees = linked.some(
+      (known) =>
+        known.canonicalIngredientId === item &&
+        codeOf(known) === codeOf(li) &&
+        known.unit != null &&
+        known.packSize != null &&
+        known.unitSize != null &&
+        samePackShape(li, {
+          unit: known.unit.trim().toUpperCase(),
+          packSize: known.packSize,
+          unitSize: known.unitSize,
+          unitSizeUom: known.unitSizeUom ?? "",
+        }),
+    )
+    if (agrees) links.push({ id: li.id, canonicalIngredientId: item, matchSource: "sku" })
+  }
+  const written = await linkLineItems(links, new Date())
+  for (const item of new Set(links.map((l) => l.canonicalIngredientId))) await recomputeCanonicalCost(item)
+  return written
 }
 
 export type LineLink = { id: string; canonicalIngredientId: string; matchSource: string }

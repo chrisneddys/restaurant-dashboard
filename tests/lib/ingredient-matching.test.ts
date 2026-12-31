@@ -4,7 +4,7 @@ const db = vi.hoisted(() => ({
   invoice: { findMany: vi.fn() },
   ingredientSkuMatch: { findMany: vi.fn() },
   ingredientAlias: { findMany: vi.fn() },
-  invoiceLineItem: { groupBy: vi.fn(), update: vi.fn() },
+  invoiceLineItem: { groupBy: vi.fn(), update: vi.fn(), findMany: vi.fn() },
   ingredientMatchDecision: { findMany: vi.fn(async (): Promise<unknown[]> => []) },
   $executeRaw: vi.fn(),
 }))
@@ -14,7 +14,7 @@ vi.mock("@/lib/ingredient-cost", () => ({
 }))
 
 import { Prisma } from "@/generated/prisma/client"
-import { matchNewLineItems, productNameKey } from "@/lib/ingredient-matching"
+import { linkEarlierLines, matchNewLineItems, productNameKey } from "@/lib/ingredient-matching"
 import { vendorMatchKey } from "@/lib/vendor-normalize"
 
 /** The bound values of the n-th bulk UPDATE, flattened. */
@@ -193,5 +193,31 @@ describe("matchNewLineItems bulk write", () => {
 describe("productNameKey", () => {
   it("ignores case, punctuation and spacing", () => {
     expect(productNameKey("  Syrup Coca-Cola  Zero ")).toBe("syrup coca cola zero")
+  })
+})
+
+describe("linkEarlierLines (#577)", () => {
+  const li = (id: string, o: Record<string, unknown> = {}) => ({
+    id, lineNumber: 1, sku: "7790239", productName: "CUP PLAS PRTN TRANS 2OZ", unit: "CS", packSize: 12, unitSize: 200, unitSizeUom: "CT",
+    canonicalIngredientId: null, invoice: { vendorName: "Sysco", status: "MATCHED", reviewReasons: null }, ...o,
+  })
+  const run = async (waiting: unknown[], linked: unknown[]) => {
+    db.$executeRaw.mockReset().mockResolvedValue(1)
+    db.invoiceLineItem.findMany.mockReset().mockResolvedValueOnce(waiting).mockResolvedValueOnce(linked)
+    db.ingredientSkuMatch.findMany.mockReset().mockResolvedValue([{ vendorKey: vendorMatchKey("Sysco"), sku: "7790239", canonicalIngredientId: "ci_cup" }])
+    return linkEarlierLines("acc_1")
+  }
+  const known = li("known", { canonicalIngredientId: "ci_cup", packSize: 1, unitSize: 2400 })
+
+  it("links a line whose code was learned after its bill was read", async () => {
+    expect(await run([li("early")], [known])).toBe(1)
+    expect(rawValues().slice(1, 4)).toEqual(["early", "ci_cup", "sku"])
+    for (const [q] of db.invoiceLineItem.findMany.mock.calls) expect(q.where.invoice.accountId).toBe("acc_1")
+  })
+  it("leaves a misread pack, another vendor's code and a doubted line alone", async () => {
+    const doubted = { vendorName: "Sysco", status: "MATCHED", reviewReasons: [{ kind: "pack_shape", message: "", lineNumbers: [1] }] }
+    const waiting = [li("a", { packSize: 40, unitSize: 46 }), li("b", { invoice: { vendorName: "KEVIDKO", status: "MATCHED", reviewReasons: null } }), li("c", { invoice: doubted }), li("d", { packSize: null, unitSize: null })]
+    expect(await run(waiting, [known])).toBe(0)
+    expect(db.$executeRaw).not.toHaveBeenCalled()
   })
 })

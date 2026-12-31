@@ -343,6 +343,8 @@ export interface ReviewReason {
   otherBillId?: string
   /** `corrected_bill`: the owner chose to keep the first copy, so it stops asking. */
   settled?: boolean
+  /** `pack_shape`: held only because an earlier bill at the same price reads another pack (`packDoubt`). */
+  disputed?: boolean
 }
 
 const fmt = (n: number) =>
@@ -412,6 +414,7 @@ export function composeReviewReasons(input: {
       kind: "pack_shape",
       message: `Line ${a.lineNumber} "${a.productName}": pack shape looks wrong (${a.reasons.join("; ")}) — this distorts the ingredient's $/unit if approved as-is.`,
       lineNumbers: [a.lineNumber],
+      ...(a.disputed ? { disputed: true } : {}),
     })
   }
 
@@ -734,6 +737,40 @@ function isNameSizeReadAsPack(
   return numbersInName(text).some((n) => Math.abs(n - unitSize) < 1e-9)
 }
 
+/** Goods named by their own width and length: "LINER 40X46", "PATTY PAPER 6X6", "BOX 9X6". */
+const SIZED_GOODS_RE =
+  /\b(liner|bag|foil|film|wrap|wrapper|paper|sheet|label|napkin|towel|tray|container|cont|clamshell|box)(s|es)?\b/i
+
+/**
+ * The goods' own size stored as the count in the case: Sysco's 40 × 46 inch
+ * can liner came back as 40 × 46 CT, 1,840 bags to a case (#577). The two
+ * numbers are the ones the name joins with an "x", so how many are in the case
+ * was never read. "SYRUP 5X1" is a pack, and is not goods with a size.
+ */
+export function isNameSizeReadAsCount(line: {
+  productName: string
+  packSize: number | null
+  unitSize: number | null
+  unitSizeUom: string | null
+}): boolean {
+  const { packSize, unitSize } = line
+  if (packSize == null || unitSize == null || !SIZED_GOODS_RE.test(line.productName)) return false
+  const uom = line.unitSizeUom?.trim() ?? ""
+  if (convert(1, uom, "lb") != null || convert(1, uom, "fl oz") != null) return false
+  const sizes = line.productName.matchAll(/(\d*\.?\d+)\s*["']?\s*x\s*(\d*\.?\d+)(?!\s*(?:ct|count|pk|pack|ea|rl|rolls?|sheets?)\b)(?![\d.])/gi)
+  return [...sizes].some((m) => Number(m[1]) === packSize && Number(m[2]) === unitSize)
+}
+
+/** "1M/PK" is a thousand to the pack, the trade's M, and is read as a million (#577). */
+function isThousandReadAsMillion(line: InvoiceExtraction["lineItems"][number]): boolean {
+  const { packSize, unitSize } = line
+  if (packSize == null || unitSize == null || !isDisposable(line)) return false
+  const uom = line.unitSizeUom?.trim() ?? ""
+  if (convert(1, uom, "lb") != null || convert(1, uom, "fl oz") != null) return false
+  const total = packSize * unitSize
+  return total >= 1_000_000 && total % 1_000_000 === 0
+}
+
 /**
  * Fix count-pack lines where the model read a single visible count as
  * `packSize=N, unitSize=1` instead of one case containing N counted items.
@@ -743,6 +780,14 @@ export function normalizeCountPackLines(extraction: InvoiceExtraction): InvoiceE
   const lineItems = extraction.lineItems.map((line) => {
     const unit = line.unit?.trim().toUpperCase() ?? ""
     const uom = line.unitSizeUom?.trim().toUpperCase() ?? ""
+    if (isNameSizeReadAsCount(line)) {
+      changed = true
+      return { ...line, packSize: null, unitSize: null, unitSizeUom: null }
+    }
+    if (isThousandReadAsMillion(line)) {
+      changed = true
+      return { ...line, packSize: 1, unitSize: (line.packSize! * line.unitSize!) / 1_000, unitSizeUom: "CT" }
+    }
     if (isNameSizeReadAsPack(line, unit, uom)) {
       changed = true
       return { ...line, packSize: 1, unitSize: line.packSize, unitSizeUom: "CT" }
@@ -780,6 +825,8 @@ interface PackShapeAnomaly {
   unitSize: number | null
   unitSizeUom: string | null
   reasons: string[]
+  /** Nothing is wrong with the pack itself; an earlier bill disagrees (`packDoubt`). */
+  disputed?: boolean
 }
 
 /** A case of more than this many units is a misread whatever the goods. */
@@ -833,7 +880,11 @@ function caseTotalInBase(
  */
 export function findPackShapeAnomalies(
   lineItems: InvoiceExtraction["lineItems"],
-  options?: { isConfirmed?: (line: InvoiceExtraction["lineItems"][number]) => boolean }
+  options?: {
+    isConfirmed?: (line: InvoiceExtraction["lineItems"][number]) => boolean
+    /** Why this account's own bills doubt the pack (`packDoubt`), or null. */
+    doubt?: (line: InvoiceExtraction["lineItems"][number]) => string | null
+  }
 ): PackShapeAnomaly[] {
   const anomalies: PackShapeAnomaly[] = []
   for (const li of lineItems) {
@@ -924,8 +975,12 @@ export function findPackShapeAnomalies(
       )
     }
 
+    const doubt = reasons.length === 0 ? (options?.doubt?.(li) ?? null) : null
+    if (doubt) reasons.push(doubt)
+
     if (reasons.length > 0) {
       anomalies.push({
+        ...(doubt ? { disputed: true } : {}),
         lineNumber: li.lineNumber,
         productName: li.productName,
         unit: li.unit,

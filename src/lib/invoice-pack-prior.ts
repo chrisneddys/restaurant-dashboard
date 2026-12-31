@@ -14,8 +14,8 @@
 // them in, so tests exercise the voting and application logic directly.
 
 import type { InvoiceExtraction, InvoiceExtractionLineItem } from "@/types/invoice"
-import { canonicalizeUnit } from "@/lib/unit-conversion"
-import { looksLikePaperCountPack } from "@/lib/invoice-sanity"
+import { canonicalizeUnit, convert } from "@/lib/unit-conversion"
+import { isNameSizeReadAsCount, looksLikePaperCountPack } from "@/lib/invoice-sanity"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 
 /** Minimum agreeing prior lines before a shape is trusted as a prior. */
@@ -47,6 +47,8 @@ export interface PriorShapeRow {
   approved?: boolean
   /** What one order unit cost on that bill. */
   unitPrice?: number | null
+  /** Held on its own bill because an earlier one reads another pack: never votes, but a second such read settles the doubt (`packDoubt`). */
+  disputed?: boolean
 }
 
 export interface PackShapePrior {
@@ -184,6 +186,7 @@ export function derivePackShapePrior(rows: PriorShapeRow[]): PackShapePrior | nu
   let eligible = 0
 
   for (const row of splitRunTogether(rows)) {
+    if (row.disputed || isNameSizeReadAsCount(row)) continue
     const unit = row.unit?.trim().toUpperCase() ?? ""
     const packSize = row.packSize
     const unitSize = row.unitSize
@@ -289,6 +292,16 @@ export function priorKey(vendorName: string | null, sku: string | null): string 
  * Groups whose history is too thin or contested simply don't appear.
  */
 export function buildPackShapePriors(rows: PriorShapeRow[]): Map<string, PackShapePrior> {
+  const priors = new Map<string, PackShapePrior>()
+  for (const [key, bucket] of groupPackHistory(rows)) {
+    const prior = derivePackShapePrior(bucket)
+    if (prior) priors.set(key, prior)
+  }
+  return priors
+}
+
+/** Prior rows by `priorKey`. */
+export function groupPackHistory(rows: PriorShapeRow[]): Map<string, PriorShapeRow[]> {
   const grouped = new Map<string, PriorShapeRow[]>()
   for (const row of rows) {
     const key = priorKey(row.vendorName, row.sku)
@@ -297,13 +310,63 @@ export function buildPackShapePriors(rows: PriorShapeRow[]): Map<string, PackSha
     if (bucket) bucket.push(row)
     else grouped.set(key, [row])
   }
+  return grouped
+}
 
-  const priors = new Map<string, PackShapePrior>()
-  for (const [key, bucket] of grouped) {
-    const prior = derivePackShapePrior(bucket)
-    if (prior) priors.set(key, prior)
-  }
-  return priors
+/**
+ * Two packs of the same goods hold different amounts. False when either is
+ * missing or the two can't be compared ("24 × 16.9 OZ" and "24 × 500 ML").
+ */
+function amountsDiffer(a: Pick<PriorShapeRow, "packSize" | "unitSize" | "unitSizeUom">, b: typeof a): boolean {
+  if (!a.packSize || !a.unitSize || !b.packSize || !b.unitSize) return false
+  const [from, to] = [uomClass(a.unitSizeUom), uomClass(b.unitSizeUom)]
+  const per = from === to ? 1 : convert(1, from, to)
+  if (per == null) return false
+  const [mine, theirs] = [a.packSize * a.unitSize * per, b.packSize * b.unitSize]
+  return Math.abs(mine - theirs) > theirs * SAME_PRICE
+}
+
+/**
+ * Why this account's own bills doubt a line's pack, or null.
+ *
+ * One earlier bill is too few to correct a pack from, but a case at the same
+ * price holding another amount means one of the two was misread: a tray case
+ * read 4 × 250 and then, at the same price, 1 × 425, and the second reading
+ * more than doubled the price of a tray (#577). The line then prices nothing.
+ *
+ * The first bill can be the wrong one, so the doubt ends once the same amount
+ * has been read on a second bill; from there the votes decide.
+ */
+export function packDoubt(
+  vendorName: string | null,
+  line: InvoiceExtractionLineItem,
+  history: Map<string, PriorShapeRow[]>,
+): string | null {
+  const key = priorKey(vendorName, line.sku)
+  const rows = key ? history.get(key) : undefined
+  if (!rows) return null
+  const unit = line.unit?.trim().toUpperCase() ?? ""
+  const order = canonicalizeUnit(line.unit)
+  // Sold by weight: the pack is that delivery's, and differs every time.
+  if (unit === "" || (order != null && order === uomClass(line.unitSizeUom))) return null
+  const same = rows.filter(
+    (r) =>
+      (r.unit?.trim().toUpperCase() ?? "") === unit &&
+      Boolean(r.packSize && r.unitSize) &&
+      !isNameSizeReadAsCount(r) &&
+      !isNameLeakProneShape(r),
+  )
+  if (same.some((r) => uomClass(r.unitSizeUom) === uomClass(line.unitSizeUom) && !amountsDiffer(line, r))) return null
+  const other = same.find(
+    (r) =>
+      !r.disputed &&
+      r.unitPrice != null &&
+      r.unitPrice > 0 &&
+      Math.abs(line.unitPrice - r.unitPrice) <= r.unitPrice * SAME_PRICE &&
+      amountsDiffer(line, r),
+  )
+  if (!other) return null
+  return `an earlier bill at the same price reads ${other.packSize} × ${other.unitSize} ${other.unitSizeUom ?? "CT"}, this one ${line.packSize} × ${line.unitSize} ${line.unitSizeUom ?? "CT"}`
 }
 
 function lineAgreesWithPrior(

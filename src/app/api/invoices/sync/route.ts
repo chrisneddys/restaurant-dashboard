@@ -9,7 +9,7 @@ import { matchInvoiceToStore } from "@/lib/address-matcher"
 import { checkVendorAccount, learnAccountStores, parseVendorAccount, type AccountStores } from "@/lib/invoice-vendor-account"
 import { emailInvoicesToCheck } from "@/lib/invoice-check-send"
 import { PRICED_INVOICE_STATUSES, verifyInvoice } from "@/lib/invoice-verify"
-import { loadPackShapePriors } from "@/lib/invoice-pack-prior-load"
+import { loadPackHistory, type PackHistory } from "@/lib/invoice-pack-prior-load"
 import { storedPdfPositions } from "@/lib/invoice-moved-email"
 import type { InvoiceSyncProgressEvent } from "@/types/invoice"
 import { isCronRequest, rateLimit, RATE_LIMIT_TIERS } from "@/lib/rate-limit"
@@ -17,14 +17,14 @@ import { sanitizeInvoiceDate, findLineMathMismatches, findPackShapeAnomalies, fi
 import {
   applyPackShapePriors,
   lineMatchesPrior,
-  type PackShapePrior,
+  packDoubt,
 } from "@/lib/invoice-pack-prior"
 import { putInvoicePdf, type InvoicePdfUpload } from "@/lib/blob"
 import { sendGraphMail } from "@/lib/graph-mail"
 import { buildPriceAlertEmail, type PriceHike } from "@/lib/price-alert-email"
 import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
 import { anyVendorIdentityKey, correctedOriginal, invoiceIdentityKey, loadBillsByNumber, loadInvoiceIdentities } from "@/lib/invoice-identity"
-import { matchNewLineItems } from "@/lib/ingredient-matching"
+import { linkEarlierLines, matchNewLineItems } from "@/lib/ingredient-matching"
 import { autoResolveUnmatchedLines } from "@/lib/ingredient-auto-match"
 import { runMatcherAgent } from "@/lib/matcher-run"
 import { resolveAutoMatchMode } from "@/lib/ingredient-auto-match-core"
@@ -531,6 +531,14 @@ async function runIngredientMatching(
     }
   }
 
+  // A code learned after a bill was read links that bill's lines too (#577).
+  try {
+    const caughtUp = await linkEarlierLines(accountId)
+    if (caughtUp > 0) logger.info(`[invoice-sync] linked ${caughtUp} earlier line(s) whose code has been learned since`)
+  } catch (err) {
+    logger.error("[invoice-sync] linking earlier lines failed:", err)
+  }
+
   if (finished) {
     try {
       await prisma.invoice.updateMany({
@@ -949,10 +957,11 @@ async function runSync(
       )
     ),
   ]
-  let packPriors = new Map<string, PackShapePrior>()
+  let packPriors: PackHistory["priors"] = new Map()
+  let packHistory: PackHistory["history"] = new Map()
   if (priorSkus.length > 0) {
     try {
-      packPriors = await loadPackShapePriors(accountId, priorSkus)
+      ;({ priors: packPriors, history: packHistory } = await loadPackHistory(accountId, priorSkus))
     } catch (err) {
       logger.error("[invoice-sync] pack-shape prior lookup failed — continuing without priors:", err)
     }
@@ -1096,6 +1105,7 @@ async function runSync(
 
     const packAnomalies = findPackShapeAnomalies(inv.extraction.lineItems, {
       isConfirmed: (li) => lineMatchesPrior(inv.extraction.vendorName, li, packPriors),
+      doubt: (li) => packDoubt(inv.extraction.vendorName, li, packHistory),
     })
     for (const a of packAnomalies) {
       logger.warn(
@@ -1158,6 +1168,7 @@ async function runSync(
       dateSuspect,
       match,
       isPackConfirmed: (li) => lineMatchesPrior(inv.extraction.vendorName, li, packPriors),
+      packDoubt: (li) => packDoubt(inv.extraction.vendorName, li, packHistory),
     })
     // The vendor account and the address disagree about the store (#411):
     // held with the one "which store?" question, money otherwise verified.
