@@ -142,6 +142,13 @@ describe("week plan", () => {
     expect(w.sentence.map((s) => s.text).join("")).toContain("This week is on track for about $71,200")
   })
 
+  it("says have, not has, when two stores have no schedule", () => {
+    const b = base()
+    const gl = b.stores.find((s) => s.name === "Glendale")!
+    const w = buildWeekPlan({ ...b, stores: [...b.stores, { ...gl, id: "vn", name: "Van Nuys" }] }).weeks.next
+    expect(w.hours.missing).toMatch(/ and .* have no schedule, not counted$/)
+  })
+
   it("never counts a store with no schedule as hours short, and says so", () => {
     const w = buildWeekPlan(base()).weeks.next
     // Only Hollywood's hours: 7 days, 50 needed each, Friday 9 short.

@@ -238,9 +238,10 @@ describe("cashLine", () => {
 describe("stockoutLine", () => {
   it("names the item, the gap and the dollars lost", () => {
     const line = find(buildBriefing({ ...NOTHING, lostSales: lostSales(640) }), "stockout")
+    expect(text(line!)).toMatch(/ ran out for \d+ days?, about \$640 in lost sales\.$/)
     expect(line).toBeDefined()
     expect(text(line!)).toContain("Chicken Combo")
-    expect(text(line!)).toContain("3d")
+    expect(text(line!)).toContain("3 days")
     expect(text(line!)).toContain("$640")
   })
 
@@ -266,6 +267,7 @@ describe("menuLine", () => {
     )
     expect(text(line!)).toContain("Veggie Wrap")
     expect(text(line!)).not.toContain("Family Bundle")
+    expect(text(line!)).toBe("Veggie Wrap is under Think about on Menu profit: it sells little and keeps little.")
   })
 
   it("falls back to the star when there is no dog", () => {
@@ -278,7 +280,7 @@ describe("menuLine", () => {
       }),
       "menu",
     )
-    expect(text(line!)).toContain("Family Bundle")
+    expect(text(line!)).toBe("Family Bundle is under Keep selling on Menu profit: it kept $2,100.")
     expect(line!.severity).toBe(0)
   })
 
@@ -359,8 +361,7 @@ describe("buildBriefing", () => {
   it("compares the next 7 days with what last week sold, never with the week after", () => {
     const line = find(buildBriefing({ ...NOTHING, revenue: revenue(6000), lastWeekSales: 5000 * 7 }), "revenue")
     expect(text(line!)).toContain("+20.0%")
-    expect(text(line!)).toContain("vs the last 7")
-    expect(text(line!)).toContain("$42,000 projected")
+    expect(text(line!)).toBe("Sales should be $42,000 over the next 7 days, +20.0% against the last 7.")
   })
 
   it("says nothing about the trend when last week is not all on file", () => {
@@ -373,7 +374,7 @@ describe("buildBriefing", () => {
       buildBriefing({ ...NOTHING, revenue: revenue(6000), lastWeekSales: 5000 * 7, isAggregate: true }),
       "revenue",
     )
-    expect(text(solo!)).toContain("Revenue trends")
-    expect(text(all!)).toContain("Portfolio revenue trends")
+    expect(text(solo!)).toContain("Sales should be")
+    expect(text(all!)).toContain("Your stores' sales should be")
   })
 })
