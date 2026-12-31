@@ -10,6 +10,7 @@ import { checkVendorAccount, learnAccountStores, parseVendorAccount, type Accoun
 import { emailInvoicesToCheck } from "@/lib/invoice-check-send"
 import { PRICED_INVOICE_STATUSES, verifyInvoice } from "@/lib/invoice-verify"
 import { loadPackShapePriors } from "@/lib/invoice-pack-prior-load"
+import { storedPdfPositions } from "@/lib/invoice-moved-email"
 import type { InvoiceSyncProgressEvent } from "@/types/invoice"
 import { isCronRequest, rateLimit, RATE_LIMIT_TIERS } from "@/lib/rate-limit"
 import { sanitizeInvoiceDate, findLineMathMismatches, findPackShapeAnomalies, findTotalReconciliationMismatch, findEmptyExtraction, findUnsettledPaper, isAccountPaper, describeMoneyProblems, moneyProblemScore, type ReviewReason } from "@/lib/invoice-sanity"
@@ -638,15 +639,16 @@ async function runSync(
   // no second PDF the old sync never read.
   const messageIds = messages.map((m) => m.id)
   const existingInvoices = await prisma.invoice.findMany({
-    where: { emailMessageId: { in: messageIds } },
-    select: { emailMessageId: true, emailAttachmentIndex: true },
+    where: {
+      OR: [
+        { emailMessageId: { in: messageIds } },
+        // An email moved to another folder comes back under a new id (#485).
+        { accountId, emailReceivedAt: { in: messages.map((m) => new Date(m.receivedDateTime)) } },
+      ],
+    },
+    select: { emailMessageId: true, emailAttachmentIndex: true, emailSubject: true, emailReceivedAt: true, reviewReasons: true },
   })
-  const storedByMessage = new Map<string, Set<number>>()
-  for (const row of existingInvoices) {
-    const set = storedByMessage.get(row.emailMessageId) ?? new Set<number>()
-    set.add(row.emailAttachmentIndex)
-    storedByMessage.set(row.emailMessageId, set)
-  }
+  const storedByMessage = storedPdfPositions(messages, existingInvoices)
   const recheckSince = Date.now() - RECHECK_STORED_DAYS * 24 * 60 * 60 * 1000
   const toRecheck = messages
     .filter((m) => storedByMessage.has(m.id) && Date.parse(m.receivedDateTime) >= recheckSince)
@@ -1213,7 +1215,8 @@ async function runSync(
       // Dated from the email, not the PDF: two copies of this bill would
       // carry different dates, so dedup must not compare them.
       dateFromEmail: datedInvoice !== invoiceDate,
-      dueDate: inv.extraction.dueDate ? new Date(inv.extraction.dueDate) : null,
+      // "NET 30" is terms, not a date: saved as one, it failed the whole bill.
+      dueDate: sanitizeInvoiceDate(inv.extraction.dueDate, null, ""),
       deliveryAddress: inv.extraction.deliveryAddress,
       subtotal: inv.extraction.subtotal,
       taxAmount: inv.extraction.taxAmount,

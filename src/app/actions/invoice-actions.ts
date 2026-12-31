@@ -150,11 +150,11 @@ export async function getInvoiceSummary(options?: {
 /**
  * Toggle an invoice between regular-purchase and return/credit-memo.
  *
- * When `isReturn` flips, every monetary field (totalAmount, subtotal,
- * taxAmount, and per-line quantity / unitPrice / extendedPrice) is rewritten
- * with `Math.abs(...) * (isReturn ? -1 : 1)`. That makes the operation
- * idempotent — toggling twice converges on the original signs — and survives
- * accidental double-clicks. Canonical ingredient costs are re-derived for any
+ * When `isReturn` flips, the header's amounts are rewritten with
+ * `Math.abs(...) * (isReturn ? -1 : 1)` and the lines turn over together when
+ * they add up to the other sign. Toggling twice comes back to where it
+ * started, credit lines inside a bill included, and an accidental
+ * double-click changes nothing. Canonical ingredient costs are re-derived for any
  * affected ingredient so unit-price history stays consistent.
  *
  * Owner-only. Returns `{ ok: true }` on success, `{ ok: false, reason }` for
@@ -195,14 +195,18 @@ export async function setInvoiceIsReturn(
       },
     }),
     // Every line in one statement (it was one UPDATE per line). unitPrice
-    // stays positive — only quantity flips. extendedPrice mirrors the
-    // (signed) total so quantity * unitPrice = extendedPrice. Same
-    // abs-times-sign as the header, so toggling twice is still a no-op.
+    // stays positive — only quantity and extendedPrice flip. All of them turn
+    // over together, and only when they add up to the wrong side: a bill can
+    // carry its own credit line, which has to stay opposite the rest (#485),
+    // and a paper can be marked a return while its goods still read positive.
     prisma.$executeRaw`
       UPDATE "InvoiceLineItem" SET
-        "quantity" = ABS("quantity") * ${sign}::float8,
-        "extendedPrice" = ABS("extendedPrice") * ${sign}::float8
-      WHERE "invoiceId" = ${invoice.id}`,
+        "quantity" = -"quantity",
+        "extendedPrice" = -"extendedPrice"
+      WHERE "invoiceId" = ${invoice.id}
+        AND (
+          SELECT COALESCE(SUM("extendedPrice"), 0) FROM "InvoiceLineItem" WHERE "invoiceId" = ${invoice.id}
+        ) * ${sign}::float8 < 0`,
   ])
 
   // Re-derive canonical cost for any matched ingredient touched by this

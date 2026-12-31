@@ -1,6 +1,6 @@
 // Toggling an invoice between purchase and return rewrites every line's sign.
 // It was one UPDATE per line inside the transaction; now it is one statement
-// for all lines, with the same abs-times-sign rule as the header.
+// for all lines, which turns them over together when they add up to the wrong side.
 
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -43,8 +43,8 @@ describe("setInvoiceIsReturn", () => {
     expect(prisma.invoiceLineItem.update).not.toHaveBeenCalled()
     expect(prisma.$executeRaw).toHaveBeenCalledTimes(1)
     const [strings, ...values] = m(prisma.$executeRaw).mock.calls[0]
-    expect((strings as string[]).join("?")).toMatch(/ABS\("quantity"\).*ABS\("extendedPrice"\).*"invoiceId"/s)
-    expect(values).toEqual([-1, -1, "inv_1"])
+    expect((strings as string[]).join("?")).toMatch(/-"quantity".*-"extendedPrice".*"invoiceId".*SUM\("extendedPrice"\)/s)
+    expect(values).toEqual(["inv_1", "inv_1", -1])
     const ops = m(prisma.$transaction).mock.calls[0][0] as Array<{ op: string }>
     expect(ops.map((o) => o.op)).toEqual(["invoice.update", "raw"])
     expect(m(prisma.invoice.findFirst).mock.calls[0][0].where).toEqual({ id: "inv_1", accountId: "acct_A" })
