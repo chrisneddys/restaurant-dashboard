@@ -51,6 +51,14 @@ export interface LaborLane {
     neededHours: number | null
     gapHours: number | null
   }
+  /**
+   * Set when the lane covers several stores: the forecast sales its hours are
+   * for (stores with a schedule that day), and of those the ones `neededHours`
+   * was worked out from. A rate divides by these, never by the whole day.
+   */
+  counted?: { hoursRevenue: number; neededRevenue: number }
+  /** Several stores: the ones with sales forecast and no schedule posted, so not counted. */
+  unposted?: string[]
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10
@@ -103,5 +111,43 @@ export function computeLaborLane(input: {
     unfilledSlots,
     exact: { scheduledHours, neededHours: exactNeeded, gapHours: exactGap },
     status: gapHours < -slack ? "short" : gapHours > slack ? "heavy" : "level",
+  }
+}
+
+/**
+ * Several stores' day as one lane, added up from each store's own.
+ *
+ * A store that has not posted its schedule is left out of both sides and
+ * named: with its sales in and its hours missing, the day read as short of
+ * staff when nobody had said anything about that store's staff (#493).
+ */
+export function combineLanes(stores: ReadonlyArray<{ name: string; revenue: number; lane: LaborLane }>): LaborLane {
+  const trading = stores.filter((s) => s.revenue > 0)
+  const posted = trading.filter((s) => s.lane.exact.scheduledHours > 0)
+  const judged = posted.filter((s) => s.lane.exact.gapHours !== null)
+  const sum = (of: ReadonlyArray<{ revenue: number; lane: LaborLane }>, f: (s: { revenue: number; lane: LaborLane }) => number) =>
+    of.reduce((t, s) => t + f(s), 0)
+
+  const scheduledHours = sum(posted, (s) => s.lane.exact.scheduledHours)
+  const exact = {
+    scheduledHours,
+    neededHours: judged.length > 0 ? sum(judged, (s) => s.lane.exact.neededHours ?? 0) : null,
+    gapHours: judged.length > 0 ? sum(judged, (s) => s.lane.exact.gapHours ?? 0) : null,
+  }
+  const slack = (exact.neededHours ?? 0) * SPLH_TOLERANCE
+  return {
+    scheduledHours: round1(scheduledHours),
+    neededHours: exact.neededHours === null ? null : round1(exact.neededHours),
+    gapHours: exact.gapHours === null ? null : round1(exact.gapHours),
+    unfilledSlots: stores.reduce((n, s) => n + s.lane.unfilledSlots, 0),
+    exact,
+    counted: { hoursRevenue: sum(posted, (s) => s.revenue), neededRevenue: sum(judged, (s) => s.revenue) },
+    unposted: trading.filter((s) => s.lane.exact.scheduledHours <= 0).map((s) => s.name),
+    status:
+      posted.length === 0
+        ? trading.length > 0 ? "unscheduled" : "unknown"
+        : exact.gapHours === null
+          ? "unknown"
+          : exact.gapHours < -slack ? "short" : exact.gapHours > slack ? "heavy" : "level",
   }
 }

@@ -3,6 +3,10 @@
 // Browser saves go through `src/lib/counter/actions/`.
 import { readClosedAhead, withoutClosedDays } from "@/lib/counter/adapters/closed-ahead"
 import "server-only"
+import { cache } from "react"
+import { logger } from "@/lib/logger"
+import { shortStoreName } from "@/lib/checks/names"
+import { answeredBy } from "@/lib/decisions/decided"
 import { getSession } from "@/lib/auth-scope"
 import { ymdUTC as ymd } from "@/lib/date-utils"
 import { businessQueryDate } from "@/lib/counter/business-date"
@@ -44,12 +48,14 @@ import { buildVerdictFacts, verdictSources } from "@/lib/decisions/verdict-copy"
 import { getVerdictLine } from "@/app/actions/decisions/get-verdict"
 import { weekDayKeys } from "@/lib/counter/week-window"
 import {
+  combineLanes,
   computeLaborLane,
   type LaborLane,
 } from "@/lib/decisions/labor-lane"
 import {
   OPERATING_HOURS,
   buildHourlyCoverage,
+  combineHourlyCoverage,
   type HourlyCoverage,
 } from "@/lib/decisions/hourly-coverage"
 import {
@@ -307,6 +313,11 @@ export async function getDecisionsView(input: {
     : null
   const today = given !== null && !Number.isNaN(given.getTime()) ? given : businessQueryDate(new Date())
   const todayKey = ymd(today)
+
+  // Every store's own days, for the hours: a store with no schedule posted
+  // can only be told apart store by store. Started now, so its reads join this
+  // view's (`batchedStoreRows`).
+  const perStoreP = isAggregate && !lite ? loadStoresDays(storeIds, resolved.ctx.storeNameById, todayKey) : Promise.resolve(null)
 
   const [
     revenueResult,
@@ -685,6 +696,17 @@ export async function getDecisionsView(input: {
       foodCostNote,
     }
   })
+  const perStore = await perStoreP
+  if (perStore) {
+    for (const d of ahead) {
+      const own = perStore.flatMap((s) => {
+        const mine = s.days.find((x) => x.date === d.date)
+        return mine ? [{ name: s.name, revenue: mine.predictedRevenue, lane: mine.labor, hourly: mine.hourly }] : []
+      })
+      d.labor = combineLanes(own)
+      d.hourly = combineHourlyCoverage(own.filter((s) => s.lane.scheduledHours > 0).map((s) => s.hourly))
+    }
+  }
   // The rolling seven the rest of this view (vitals, briefing, verdict) has
   // always meant by "the week". `ahead` carries the fortnight for the plan.
   const days = ahead.slice(0, 7)
@@ -743,9 +765,7 @@ export async function getDecisionsView(input: {
 
   // An opportunity already decided leaves the open ledger; it lives on as a
   // record below rather than being offered again every morning.
-  const decided = new Set(
-    decisionRows.map((d) => `${d.storeId}|${d.opportunityType}|${d.opportunityTitle}`),
-  )
+  const decided = answeredBy(decisionRows, new Date())
 
   const actions: DecisionAction[] = buildActionCards(
     opportunitiesResult,
@@ -826,6 +846,33 @@ export async function getDecisionsView(input: {
         fromBriefing: topBriefing !== null,
       },
     },
+  }
+}
+
+/**
+ * One store's fortnight, days only. Read once per render: the all-stores view
+ * adds its hours up from these and the Week ahead plan draws its store cards
+ * from the same ones.
+ */
+export const getStoreDays = cache(async (storeId: string, asOf: string): Promise<DecisionDay[]> => {
+  const res = await getDecisionsView({ storeId, lite: true, asOf })
+  if (!res.ok) throw new Error(`store days: ${res.error}`)
+  return res.data.ahead
+})
+
+/** Every store's days, or null when one could not be read: a missing store would look like one that is fully staffed. */
+async function loadStoresDays(
+  storeIds: readonly string[],
+  names: ReadonlyMap<string, string>,
+  asOf: string,
+): Promise<Array<{ name: string; days: DecisionDay[] }> | null> {
+  try {
+    return await Promise.all(
+      storeIds.map(async (id) => ({ name: shortStoreName(names.get(id) ?? "Store"), days: await getStoreDays(id, asOf) })),
+    )
+  } catch (err) {
+    logger.error("[decisions] could not add the hours up store by store", err)
+    return null
   }
 }
 
@@ -1199,14 +1246,14 @@ export function impactBasis(o: Opportunity): string {
 function buildActionCards(
   result: OpportunitiesResult,
   todayKey: string,
-  decided: Set<string>,
+  decided: (o: GrowthOpportunity) => boolean,
   /** Names by store id when the view covers every store; null for one store. */
   storeNames: ReadonlyMap<string, string> | null,
 ): DecisionAction[] {
   if (!result || !result.ok || result.opportunities.length === 0) return []
 
   const ranked = result.opportunities
-    .filter((o) => !decided.has(`${o.storeId}|${o.opportunityType}|${o.title}`))
+    .filter((o) => !decided(o))
     .map((o) => {
       const weekly = weeklyFactor(o.horizonDays)
       // Rank on the measured downside where the generator produced one: a wide,

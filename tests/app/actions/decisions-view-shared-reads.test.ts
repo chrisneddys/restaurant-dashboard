@@ -181,8 +181,10 @@ describe("getDecisionsView, every store's view in one render", () => {
     it(`builds the same views as alone, with one read per shared table (${storeId ?? "all stores"})`, async () => {
       const alone = await views(storeId)
       const aloneOps = ops()
-      expect(aloneOps["HarriPositionDaily.findMany"]).toBe(4)
-      expect(aloneOps["ForecastHourlyOrders.findMany"]).toBe(4)
+      // Every store at once also adds its hours up store by store (#493).
+      const reads = storeId ? 4 : 7
+      expect(aloneOps["HarriPositionDaily.findMany"]).toBe(reads)
+      expect(aloneOps["ForecastHourlyOrders.findMany"]).toBe(reads)
 
       calls.length = 0
       render.reset()

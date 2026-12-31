@@ -40,6 +40,8 @@ export interface VitalsDay {
       neededHours: number | null
       gapHours: number | null
     }
+    /** `LaborLane.counted`: the sales the hours are for, when stores were added up. */
+    counted?: { hoursRevenue: number; neededRevenue: number }
   }
 }
 
@@ -73,7 +75,7 @@ export interface Vitals {
     unfilledSlots: number
   }
   splh: {
-    /** Week forecast per scheduled hour. */
+    /** Forecast sales per scheduled hour, over the days and stores with a schedule. */
     actual: number | null
     /** The rate the lane judged against, recovered from its own arithmetic. */
     target: number | null
@@ -126,17 +128,16 @@ export function computeVitals(input: {
       ? round1(judged.reduce((s, d) => s + (d.labor.exact?.gapHours ?? d.labor.gapHours ?? 0), 0))
       : null
 
-  // `neededHours` is null on a day `computeLaborLane` has no weekday SPLH
-  // target for — independent of whether that day has forecast revenue. So the
-  // days with a needed figure are the only ones that can appear on BOTH sides
-  // of a revenue-over-hours rate; the rest have revenue and no denominator.
-  const needed = days.filter((d) => d.labor.neededHours != null)
-  const neededTotal = needed.reduce(
+  // Every rate below is over days with a posted schedule only: the sales of a
+  // day nobody has scheduled yet have no hours to divide by (#493).
+  const scheduledOf = (d: VitalsDay) => d.labor.exact?.scheduledHours ?? d.labor.scheduledHours
+  const posted = days.filter((d) => scheduledOf(d) > 0)
+  const scheduledTotal = posted.reduce((s, d) => s + scheduledOf(d), 0)
+  const scheduledRevenue = posted.reduce((s, d) => s + (d.labor.counted?.hoursRevenue ?? d.predictedRevenue), 0)
+  // A judged day has both a schedule and a needed figure, so it is the only
+  // kind that can appear on BOTH sides of a revenue-over-hours rate.
+  const neededTotal = judged.reduce(
     (s, d) => s + (d.labor.exact?.neededHours ?? d.labor.neededHours ?? 0),
-    0,
-  )
-  const scheduledTotal = days.reduce(
-    (s, d) => s + (d.labor.exact?.scheduledHours ?? d.labor.scheduledHours),
     0,
   )
 
@@ -156,13 +157,13 @@ export function computeVitals(input: {
   // needed = revenue / targetSplh, so targetSplh = revenue / needed. Recovering
   // it this way keeps the cell and the lane quoting the same target even if
   // weekdayTargets() changes underneath them.
-  const actual = total != null && scheduledTotal > 0 ? total / scheduledTotal : null
-  // Over the days that HAVE a needed figure, not the whole week. Dividing the
+  const actual = scheduledTotal > 0 && scheduledRevenue > 0 ? scheduledRevenue / scheduledTotal : null
+  // Over the days that HAVE both figures, not the whole week. Dividing the
   // week's whole revenue by a denominator missing those days put every
   // unscorable day's revenue into the numerator and nothing into the bottom,
   // which inflates the recovered target and tips `rateStatus` toward "below"
   // — the reading that says the week is understaffed.
-  const neededRevenue = needed.reduce((s, d) => s + d.predictedRevenue, 0)
+  const neededRevenue = judged.reduce((s, d) => s + (d.labor.counted?.neededRevenue ?? d.predictedRevenue), 0)
   const target = neededTotal > 0 ? neededRevenue / neededTotal : null
 
   const rateStatus: RateStatus =
