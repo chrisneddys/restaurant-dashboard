@@ -16,6 +16,10 @@ vi.mock("@/lib/prisma", () => ({
   prisma: { canonicalIngredient: { findMany: vi.fn(async (): Promise<unknown[]> => []) }, checkClosure: { findMany: vi.fn(async () => []) }, countItem: { findMany: vi.fn(async () => []) }, invoice: { findMany: vi.fn(), findFirst: vi.fn() } },
 }))
 vi.mock("@/lib/account-stores", () => ({ getScopedStores: vi.fn() }))
+vi.mock("@/lib/counter/adapters/bought-vs-sold", () => ({
+  loadSoldRows: vi.fn(async () => { throw new Error("no orders here") }),
+  loadUseInputs: vi.fn(async () => { throw new Error("no recipes here") }),
+}))
 vi.mock("@/lib/counter/actions/invoice", () => ({
   markInvoiceReturn: vi.fn(),
   resolveInvoiceReview: vi.fn(),
@@ -24,10 +28,12 @@ vi.mock("@/lib/counter/actions/invoice", () => ({
 
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
+import { loadSoldRows, loadUseInputs } from "@/lib/counter/adapters/bought-vs-sold"
 import { confirmInvoiceStore } from "@/lib/counter/actions/invoice"
 import { getInvoicesSectionPromises } from "@/lib/counter/adapters/invoices"
 import { getInvoiceSectionPromises } from "@/lib/counter/adapters/invoice"
 import { ready } from "@/lib/counter/section-data"
+import { buildUseBook } from "@/lib/counter/bought-vs-sold"
 import { CounterInvoicesClient } from "@/app/dashboard/(counter)/invoices/counter-invoices-client"
 import { AllInvoicesClient } from "@/app/dashboard/(counter)/invoices/all/all-invoices-client"
 import { CounterInvoiceClient } from "@/app/dashboard/(counter)/invoices/[id]/counter-invoice-client"
@@ -192,6 +198,29 @@ describe("Invoices · This week", () => {
     expect(screen.getByRole("link", { name: "Open Sysco" }).getAttribute("href")).toContain("/dashboard/operations/vendors/Sysco")
     expect(asMock(prisma.canonicalIngredient.findMany).mock.calls[0][0].where).toEqual({ accountId: "acct_ours" })
     expect(asMock(prisma.checkClosure.findMany).mock.calls[0][0].where.store).toEqual({ accountId: "acct_ours" })
+
+    // The store stopped selling it six days ago: not a bill to chase (#582).
+    const book = buildUseBook(
+      new Map([["r1", { name: "Burger", servingSize: 1, yieldUnit: null, lines: [{ quantity: 1, unit: "lb", canonicalIngredientId: "ing_1", componentRecipeId: null }] }]]),
+      [{ ingredientId: "ing_1", unit: "lb" }] as never,
+    )
+    asMock(loadUseInputs).mockResolvedValue({ items: [], packs: new Map(), book, itemRecipe: (_s: string, n: string) => (n === "Burger" ? "r1" : undefined), addOnRecipe: () => undefined })
+    const sells = (until: number) => ({
+      bounds: [], addOns: [],
+      items: Array.from({ length: 45 }, (_, seg) => [
+        { storeId: "store_a", seg, canceled: false, name: "Fries", qty: 300 },
+        ...(seg < until ? [{ storeId: "store_a", seg, canceled: false, name: "Burger", qty: 90 }] : []),
+      ]).flat(),
+    })
+    asMock(loadSoldRows).mockResolvedValue(sells(39))
+    const paused = (await load()).week
+    if (paused.status !== "ready") throw new Error(paused.status)
+    expect(paused.data.missing).toEqual([])
+    expect(asMock(loadSoldRows).mock.calls.at(-1)![0]).toMatchObject({ accountId: "acct_ours", storeIds: ["store_a"] })
+    asMock(loadSoldRows).mockResolvedValue(sells(45))
+    const selling = (await load()).week
+    if (selling.status !== "ready") throw new Error(selling.status)
+    expect(selling.data.missing).toHaveLength(1)
 
     // A newer bill from them with no store yet may be the very one.
     asMock(prisma.invoice.findMany).mockResolvedValue([{ ...inv("held", "REVIEW", [100], 100), storeId: null }, ...beef])
