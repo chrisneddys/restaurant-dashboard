@@ -1391,7 +1391,8 @@ export function buildDecisionQueue(
       tone: toneFor(a),
       lead: money(a.impactUsdPerWeek),
       unit: "/wk",
-      title: a.title,
+      // Every store at once: three stores can each be told the same thing.
+      title: a.storeName ? `${a.title} · ${shortStoreName(a.storeName)}` : a.title,
       // `basis` says what the figure in `lead` IS — an estimate and its
       // assumption, or a forecast — so "+$541/wk" is never read as booked money.
       body: `${a.why} ${a.basis} ${confidence} · ${note}`.trim(),
@@ -1472,7 +1473,7 @@ function buildPhoneRunOut(runOut: RunOut): PhoneRunOut {
     items: urgent.map((r) => ({
       key: r.key,
       title: r.name,
-      detail: `${outSay(r)}${r.qty ? ` · bring in ${r.qty}` : ""}`,
+      detail: `${r.store ? `${r.store} · ` : ""}${outSay(r)}${r.qty ? ` · bring in ${r.qty}` : ""}`,
       value:
         r.forecastCoverDays === null ? "—" : coverSay(r.forecastCoverDays, r.extrapolated),
       note: r.tag,

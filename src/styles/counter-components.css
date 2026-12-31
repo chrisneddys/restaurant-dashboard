@@ -4713,8 +4713,8 @@ html[data-theme-switching] .ct-root *::after {
 
 .ro { display: grid; }
 .rorow {
-  display: grid; grid-template-columns: 118px minmax(0, 1fr) 78px 78px;
-  gap: 10px; align-items: center;
+  display: grid; grid-template-columns: minmax(118px, 260px) minmax(0, 1fr) minmax(78px, 150px) minmax(78px, max-content);
+  gap: 10px 16px; align-items: center;
   padding: 11px 0; border-bottom: 1px solid var(--line);
 }
 .rorow:first-child { padding-top: 2px; }
@@ -4725,6 +4725,7 @@ html[data-theme-switching] .ct-root *::after {
   display: block;  font-size:var(--t-cap); color: var(--ink-3); margin-top: 1px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.rorow .nm .st { color: var(--ink-2); }
 .cover { display: grid; gap: 3px; }
 .cbar {
   position: relative; height: 11px; background: var(--sunk);

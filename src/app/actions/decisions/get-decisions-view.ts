@@ -149,6 +149,8 @@ export interface DecisionAction {
   /** Needed to record a decision; opportunities can span stores on the
    *  portfolio view. */
   storeId: string
+  /** Which store it is for, on the all-stores view only. */
+  storeName: string | null
   category: string // "Pricing", "Menu mix", ...
   type: OpportunityType
   title: string
@@ -749,6 +751,7 @@ export async function getDecisionsView(input: {
     opportunitiesResult,
     todayKey,
     decided,
+    isAggregate ? resolved.ctx.storeNameById : null,
   )
 
   const overallConfidence: DotCount = confidenceFromForecast(
@@ -1197,6 +1200,8 @@ function buildActionCards(
   result: OpportunitiesResult,
   todayKey: string,
   decided: Set<string>,
+  /** Names by store id when the view covers every store; null for one store. */
+  storeNames: ReadonlyMap<string, string> | null,
 ): DecisionAction[] {
   if (!result || !result.ok || result.opportunities.length === 0) return []
 
@@ -1229,6 +1234,7 @@ function buildActionCards(
   return ranked.map(({ o }) => ({
     id: o.id,
     storeId: o.storeId,
+    storeName: storeNames?.get(o.storeId) ?? null,
     category: translateOpportunityType(o.opportunityType),
     type: o.opportunityType,
     title: stripJargon(o.title),

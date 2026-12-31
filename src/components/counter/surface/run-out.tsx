@@ -60,7 +60,8 @@ export function RunOut({
           <div className="rorow" key={r.key}>
             <div className="nm">
               <b>{r.name}</b>
-              <span>{r.store ? `${r.meta} · ${r.store}` : r.meta}</span>
+              {r.store ? <span className="st">{r.store}</span> : null}
+              <span>{r.meta}</span>
             </div>
             <div className="cover">
               <div className={fill}>
