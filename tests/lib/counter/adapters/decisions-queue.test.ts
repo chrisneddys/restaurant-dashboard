@@ -46,6 +46,18 @@ describe("decision links", () => {
   })
 })
 
+describe("which store a decision is for", () => {
+  it("names it on the all-stores view and leaves the saved title alone", () => {
+    const [item] = buildDecisionQueue([action({ storeName: "Chris N Eddy's - Hollywood" })], "2026-11-19")
+    expect(item.title).toBe("Raise price on Bacon Eddy by $0.25 · Hollywood")
+    expect(item.ref.title).toBe("Raise price on Bacon Eddy by $0.25")
+  })
+  it("says no store when one is picked", () => {
+    const [item] = buildDecisionQueue([action({ storeName: null })], "2026-11-19")
+    expect(item.title).toBe("Raise price on Bacon Eddy by $0.25")
+  })
+})
+
 describe("decision cards say what the figure is", () => {
   it("body carries the basis and plain deadline words", () => {
     const [item] = buildDecisionQueue([action({})], "2026-11-19")

@@ -40,7 +40,7 @@ vi.mock("@/lib/rate-limit", () => ({
   rateLimit: vi.fn(async () => null),
   RATE_LIMIT_TIERS: { strict: {} },
 }))
-vi.mock("@/lib/invoice-pack-prior-load", () => ({ loadPackShapePriors: vi.fn(async () => new Map()) }))
+vi.mock("@/lib/invoice-pack-prior-load", () => ({ loadPackHistory: vi.fn(async () => ({ priors: new Map(), history: new Map() })) }))
 vi.mock("@/lib/invoice-identity", async (original) => ({
   correctedOriginal: (await original<typeof import("@/lib/invoice-identity")>()).correctedOriginal,
   loadBillsByNumber: vi.fn(async () => [...identities.bills]),
@@ -172,6 +172,27 @@ describe("POST /api/invoices/sync — every PDF", () => {
     expect(extract).toHaveBeenCalledTimes(1)
     expect(extract.mock.calls[0][1]).toBe("b.pdf")
     expect(db.invoice.create.mock.calls[0][0].data.emailAttachmentIndex).toBe(1)
+  })
+
+  it("does not read an email again after it is moved to another folder (#485)", async () => {
+    graph.fetchInvoiceEmails.mockResolvedValue([msg("moved")])
+    db.invoice.findMany.mockImplementation(async (args: { select?: Record<string, unknown> }) =>
+      args.select && "emailAttachmentIndex" in args.select
+        ? [{ emailMessageId: "before", emailAttachmentIndex: 0, emailSubject: "Invoice", emailReceivedAt: new Date(now) }]
+        : []
+    )
+    graph.countEmailPdfAttachments.mockResolvedValue(1)
+    await post()
+    expect(extract).not.toHaveBeenCalled()
+    expect(db.invoice.create).not.toHaveBeenCalled()
+  })
+
+  it("saves a bill whose due date is terms, not a date (#485)", async () => {
+    graph.fetchInvoiceEmails.mockResolvedValue([msg("m1")])
+    graph.getEmailAttachments.mockResolvedValue([pdf("a.pdf")])
+    extract.mockResolvedValue({ extraction: { ...bill("A-1"), dueDate: "NET 30" }, model: "gpt" })
+    await post()
+    expect(db.invoice.create.mock.calls[0][0].data.dueDate).toBeNull()
   })
 
   it("passes an abort signal and a budget to the read", async () => {

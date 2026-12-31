@@ -82,6 +82,33 @@ export function buildHourlyCoverage(
 }
 
 /**
+ * Several stores' hours as one, added up from each store's own. Give it only
+ * the stores with a schedule that day: orders with nobody posted against them
+ * read as a shortage (#493).
+ */
+export function combineHourlyCoverage(stores: ReadonlyArray<HourlyCoverage>): HourlyCoverage {
+  const hours = OPERATING_HOURS.map((hour): HourCoverage => {
+    const at = stores.flatMap((s) => s.hours.filter((h) => h.hour === hour))
+    const judged = at.filter((h) => h.neededHours !== null)
+    const row = {
+      hour,
+      predictedOrders: at.reduce((t, h) => t + h.predictedOrders, 0),
+      forecast: at.some((h) => h.forecast !== false),
+      staffedHours: at.reduce((t, h) => t + h.staffedHours, 0),
+    }
+    if (judged.length === 0) return { ...row, neededHours: null, gapHours: null, isShort: false }
+    const gapHours = round1(judged.reduce((t, h) => t + (h.gapHours ?? 0), 0))
+    return {
+      ...row,
+      neededHours: round1(judged.reduce((t, h) => t + (h.neededHours ?? 0), 0)),
+      gapHours,
+      isShort: gapHours < -SHORT_THRESHOLD_HOURS,
+    }
+  })
+  return { hours, peakOrders: hours.reduce((m, h) => Math.max(m, h.predictedOrders), 0), worstStretch: longestShortRun(hours) }
+}
+
+/**
  * The longest contiguous run of short hours, and the labor hours it is missing.
  * Longest rather than deepest: a manager fixes a three-hour hole by posting one
  * shift, and a single very short hour usually isn't worth a call.

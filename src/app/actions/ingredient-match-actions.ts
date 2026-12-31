@@ -41,6 +41,15 @@ export async function confirmSkuMatch(input: {
   })
   if (!li) throw new Error("Line item not found")
 
+  // No SKU — the link is a name learned for one store. Checked before anything
+  // is created: a new ingredient left behind with nothing linked makes the
+  // next try fail on its own name.
+  if (!li.sku && !li.invoice.storeId) {
+    throw new Error(
+      "This invoice has no store assigned yet. Assign it first so the alias can be scoped."
+    )
+  }
+
   const vendor = normalizeVendorName(li.invoice.vendorName)
 
   let canonicalId = input.canonicalIngredientId
@@ -149,19 +158,15 @@ export async function confirmSkuMatch(input: {
   }
 
   // No SKU — fall back to IngredientAlias so name matching kicks in.
-  if (!li.invoice.storeId) {
-    throw new Error(
-      "This invoice has no store assigned yet. Assign it first so the alias can be scoped."
-    )
-  }
+  const storeId = li.invoice.storeId as string // checked at the top
 
   await prisma.ingredientAlias.upsert({
     where: {
-      storeId_rawName: { storeId: li.invoice.storeId, rawName: li.productName },
+      storeId_rawName: { storeId, rawName: li.productName },
     },
     update: { canonicalIngredientId: targetCanonicalId },
     create: {
-      storeId: li.invoice.storeId,
+      storeId,
       canonicalIngredientId: targetCanonicalId,
       canonicalName: "",
       rawName: li.productName,
@@ -177,7 +182,7 @@ export async function confirmSkuMatch(input: {
       // As a new bill reads it: the name in any case.
       productName: { equals: li.productName, mode: "insensitive" },
       canonicalIngredientId: null,
-      invoice: { accountId, storeId: li.invoice.storeId },
+      invoice: { accountId, storeId },
     },
     data: {
       canonicalIngredientId: targetCanonicalId,

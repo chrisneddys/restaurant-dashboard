@@ -324,12 +324,6 @@ export interface DayBookRow {
 export interface DayBook {
   /** Every day in range, newest first. */
   rows: DayBookRow[]
-  /**
-   * The four the phone lists. A slice made HERE rather than by the page: the
-   * page taking `rows.slice(0, 4)` is a page deciding how much of a table is
-   * the whole story, and every surface that did it would have to agree.
-   */
-  phoneRows: DayBookRow[]
   meta: string
 }
 
@@ -395,9 +389,6 @@ const DASH = "—"
 const WEEKDAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 /** The phone's axis. Seven letters, and two of them repeat — that is the convention. */
 const WEEKDAY_LETTER = ["M", "T", "W", "T", "F", "S", "S"]
-
-/** How many of the day book the phone lists (`P.analyticsstore.phone()`). */
-const PHONE_DAYS = 4
 
 /** How many items the "Top items" table holds before it stops being a top. */
 const TOP_ITEMS = 8
@@ -1132,7 +1123,6 @@ export function buildDayBook(
 
   return {
     rows,
-    phoneRows: rows.slice(0, PHONE_DAYS),
     meta: `${plural(rows.length, "day")} · newest first`,
   }
 }

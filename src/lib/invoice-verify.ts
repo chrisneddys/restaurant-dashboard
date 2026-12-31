@@ -62,6 +62,8 @@ interface VerifyInput {
   match: { confidence: number } | null
   /** Lines whose pack shape matches this SKU's accepted history. */
   isPackConfirmed?: (line: Line) => boolean
+  /** Why this account's earlier bills doubt a line's pack (`packDoubt`). */
+  packDoubt?: (line: Line) => string | null
 }
 
 interface VerifyResult {
@@ -99,6 +101,7 @@ export function verifyInvoice(input: VerifyInput): VerifyResult {
   const mathMismatches = findLineMathMismatches(extraction.lineItems)
   const packAnomalies = findPackShapeAnomalies(extraction.lineItems, {
     isConfirmed: input.isPackConfirmed,
+    doubt: input.packDoubt,
   })
   const totalMismatch = findTotalReconciliationMismatch(extraction)
   const emptyExtraction = findEmptyExtraction(extraction)
@@ -177,6 +180,7 @@ export function verifyInvoice(input: VerifyInput): VerifyResult {
         `(${a.reasons.join("; ")}). The invoice ties to its printed total, so its spend is verified; ` +
         "this line's per-unit price is not used for any recipe cost.",
       lineNumbers: [a.lineNumber],
+      ...(a.disputed ? { disputed: true } : {}),
     })),
   ]
 
@@ -210,6 +214,12 @@ export function verifyInvoice(input: VerifyInput): VerifyResult {
   }
 
   return { status: "MATCHED", reviewReasons: lineNotes, unpricedLines }
+}
+
+/** Line numbers held only because an earlier bill reads another pack (`ReviewReason.disputed`). */
+export function disputedLineNumbers(reviewReasons: unknown): Set<number> {
+  if (!Array.isArray(reviewReasons)) return new Set()
+  return unpricedLineNumbers(reviewReasons.filter((r) => (r as { disputed?: unknown } | null)?.disputed === true))
 }
 
 /** Line numbers a stored `reviewReasons` value marks as not to be priced. */

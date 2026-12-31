@@ -5,6 +5,8 @@ import type { OpenAnomaliesData } from "@/app/actions/forecasts/anomaly-actions"
 import type { LostSalesData } from "@/app/actions/forecasts/lost-sales-actions"
 import type { MenuEngineeringData } from "@/app/actions/forecasts/menu-engineering-actions"
 import { shortStoreName } from "@/lib/checks/names"
+import { MENU_GROUP } from "@/lib/counter/page-words"
+import { SALES } from "@/lib/counter/words"
 
 export type BriefingKind =
   | "revenue"
@@ -66,12 +68,12 @@ function revenueLine(
   const sumNext = rev.days.slice(0, 7).reduce((s, d) => s + d.predictedRevenue, 0)
   const sumPrev = lastWeekSales
   const delta = (sumNext - sumPrev) / sumPrev
-  const subject = isAggregate ? "Portfolio revenue" : "Revenue"
+  const subject = isAggregate ? "Your stores' sales" : SALES
   if (Math.abs(delta) < 0.005) {
     return {
       kind: "revenue",
       severity: 0,
-      chunks: [t(`${subject} tracks flat over the next 7 days.`)],
+      chunks: [t(`${subject} should hold steady over the next 7 days.`)],
     }
   }
   const severity: 0 | 1 | 2 = delta < -0.05 ? 2 : delta < 0 ? 1 : 0
@@ -79,11 +81,11 @@ function revenueLine(
     kind: "revenue",
     severity,
     chunks: [
-      t(`${subject} trends `),
-      n(fmtSignedPct(delta)),
-      t(" next 7 days vs the last 7 ("),
+      t(`${subject} should be `),
       n(fmtUsd(sumNext)),
-      t(" projected)."),
+      t(" over the next 7 days, "),
+      n(fmtSignedPct(delta)),
+      t(" against the last 7."),
     ],
   }
 }
@@ -222,10 +224,10 @@ function stockoutLine(ls: LostSalesData | null): BriefingLine | null {
       t(storePrefix),
       n(top.itemName),
       t(" ran out for "),
-      n(`${top.gapDays}d`),
-      t(" — est. "),
+      n(top.gapDays === 1 ? "1 day" : `${top.gapDays} days`),
+      t(ls.events.length === 1 ? ", about " : ". With everything else that ran out, about "),
       n(fmtUsd(total)),
-      t(" lost."),
+      t(" in lost sales."),
     ],
   }
 }
@@ -246,9 +248,9 @@ function menuLine(me: MenuEngineeringData | null): BriefingLine | null {
       severity: 1,
       chunks: [
         n(dog.itemName),
-        t(" classified as "),
-        n("DOG"),
-        t(" — low margin, low volume."),
+        t(" is under "),
+        n(MENU_GROUP.DOG),
+        t(" on Menu profit: it sells little and keeps little."),
       ],
     }
   }
@@ -257,11 +259,11 @@ function menuLine(me: MenuEngineeringData | null): BriefingLine | null {
     severity: 0,
     chunks: [
       n(star.itemName),
-      t(" leads as a "),
-      n("STAR"),
-      t(" ("),
+      t(" is under "),
+      n(MENU_GROUP.STAR),
+      t(" on Menu profit: it kept "),
       n(fmtUsd(star.totalContribution)),
-      t(" contribution)."),
+      t("."),
     ],
   }
 }

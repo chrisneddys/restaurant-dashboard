@@ -90,8 +90,8 @@ async function main() {
   const { matchInvoiceToStore } = await import("@/lib/address-matcher")
   const { verifyInvoice } = await import("@/lib/invoice-verify")
   const { sanitizeInvoiceDate } = await import("@/lib/invoice-sanity")
-  const { lineMatchesPrior } = await import("@/lib/invoice-pack-prior")
-  const { loadPackShapePriors } = await import("@/lib/invoice-pack-prior-load")
+  const { lineMatchesPrior, packDoubt } = await import("@/lib/invoice-pack-prior")
+  const { loadPackHistory } = await import("@/lib/invoice-pack-prior-load")
   const { deriveCanonicalCost } = await import("@/lib/ingredient-cost")
   const { bustTags } = await import("@/lib/cache/cached")
 
@@ -151,7 +151,7 @@ async function main() {
         if (a.deliveryAddress && a.storeId) confirmed.set(addressKey(a.deliveryAddress), a.storeId)
       }
       const skus = [...new Set(held.flatMap((i) => i.lineItems.map((l) => l.sku)).filter((s): s is string => !!s))]
-      const priors = await loadPackShapePriors(accountId, skus)
+      const { priors, history } = await loadPackHistory(accountId, skus)
 
       console.log(`\nAccount ${accountId}: ${held.length} held invoice(s)`)
       for (const inv of held) {
@@ -183,6 +183,7 @@ async function main() {
           dateSuspect,
           match,
           isPackConfirmed: (li) => lineMatchesPrior(inv.vendorName, li, priors),
+          packDoubt: (li) => packDoubt(inv.vendorName, li, history),
         })
 
         const label =

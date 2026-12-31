@@ -805,7 +805,7 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
               ? { change: `${hrs(short)} h short`, tone: "down", against: "on the days that are short" }
               : { change: "covers the forecast", tone: "up", against: "" },
           sub: `The forecast needs about ${hrs(need)} h${key === "this" ? " for the rest of the week" : ""}`,
-          missing: unpostedStores.size > 0 ? `${listWords([...unpostedStores])} has no schedule, not counted` : undefined,
+          missing: unpostedStores.size > 0 ? `${listWords([...unpostedStores])} ${unpostedStores.size > 1 ? "have" : "has"} no schedule, not counted` : undefined,
         }
       : {
           value: null,

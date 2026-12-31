@@ -44,7 +44,7 @@
 .inv-r[aria-current] { background: var(--ct-sunk) }
 .inv-r:focus-visible { outline-offset: -2px !important }
 .inv-x { flex: 1; min-width: 0; line-height: 1.3 }
-.inv-x > b { display: block; font-size: 16px; font-weight: 600; overflow-wrap: anywhere }
+.inv-x > b { display: block; font-size: 16px; font-weight: 600; overflow-wrap: break-word }
 .inv-x > small { display: block; font-size: 14px; color: var(--ct-ink-2); text-wrap: pretty }
 .inv-e { flex: none; max-width: 44%; line-height: 1.25; text-align: right; font-variant-numeric: tabular-nums }
 .inv-e > b { display: block; font-size: 16px; font-weight: 600 }
@@ -125,6 +125,15 @@ button.inv-i { cursor: pointer }
 @keyframes inv-say { from { opacity: 0; transform: translate(-50%, 30px) } }
 
 /* ---- a phone ---- */
+/* A small phone has no room for the figure beside the name, so it goes under it. */
+@media (max-width: 380px) {
+  :is(.inv-i, .inv-r):has(> .inv-e) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 2px }
+  :is(.inv-i, .inv-r):has(> .inv-e) > * { grid-row: 1 / span 2 }
+  :is(.inv-i, .inv-r):has(> .inv-e) > .inv-x { grid-area: 1 / 2 }
+  :is(.inv-i, .inv-r) > .inv-e { grid-area: 2 / 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; max-width: none; text-align: left }
+  :is(.inv-i, .inv-r) > .inv-x:first-child { grid-column: 1 / 3 }
+  :is(.inv-i, .inv-r) > .inv-x:first-child + .inv-e { grid-column: 1 / 3 }
+}
 .inv[data-single] .inv-lead { display: block }
 .inv[data-single] .inv-big { display: block; margin-bottom: 4px; font-size: 46px }
 .inv[data-single] .cks-lead { font-size: 16.5px }

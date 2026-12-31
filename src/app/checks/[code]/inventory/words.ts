@@ -174,9 +174,9 @@ export function sayValues(item: CrewCountItem, values: ReadonlyArray<number>, t:
   return parts.length ? parts.join(", ") : t.noneBtn
 }
 
-/** "4:38 pm" on this phone's clock. */
+/** "4:38 pm", the stores' clock whatever the phone is set to. */
 export function clock(at: number): string {
-  return new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).toLowerCase()
+  return new Date(at).toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" }).toLowerCase()
 }
 
 /** The day after a "YYYY-MM-DD". */

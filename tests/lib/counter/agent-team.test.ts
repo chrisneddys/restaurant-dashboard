@@ -49,6 +49,12 @@ describe("agent team status", () => {
     expect(() => statusFromIssueBody("no block here")).toThrow()
   })
 
+  it("says the fixer runs every day, and works its next run out from that", () => {
+    const fixer = AGENTS.find((a) => a.id === "fixer")!
+    expect(fixer.when).toBe("Every day, 4:41 AM")
+    expect(nextRun(fixer.sched, NOW)!.getTime() - NOW.getTime()).toBeLessThanOrEqual(86_400_000)
+  })
+
   it("next run is the Pacific schedule", () => {
     const t = nextRun(AGENTS[0].sched, NOW)!
     expect(t.toISOString()).toBe("2026-12-12T11:47:00.000Z")

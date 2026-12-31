@@ -13,7 +13,7 @@ import { useKeepPlace } from "./use-keep-place"
 import type { SwitchableStore } from "./store-switcher"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import { askAddress, askHref, ASK_PHONE_ROUTE } from "@/lib/counter/ask-context"
-import { hasStorePick, hasWindow, ownsPhoneHead, phoneTrail, storeScopeHref } from "@/lib/counter/route-shape"
+import { hasStoreBar, hasStorePick, hasWindow, ownsPhoneHead, phoneTrail, storeScopeHref } from "@/lib/counter/route-shape"
 import type { ComparisonId, DateRange, PresetId } from "@/lib/counter/date-range"
 
 /**
@@ -219,7 +219,7 @@ export function PhoneShell({
       {/* `.mscroll` is the phone page's grid: 12px of padding, 11px between
           blocks, and the staggered entry `counter-components.css (repairs)` already repairs
           for `.mscroll > *`. */}
-      <div className={ownsPhoneHead(pathname) && !hasStorePick(pathname) ? "mscroll mscroll--nobar" : "mscroll"}>
+      <div className={ownsPhoneHead(pathname) && (hasStoreBar(pathname) || !hasStorePick(pathname)) ? "mscroll mscroll--nobar" : "mscroll"}>
         <CounterTransitionContext.Provider value={transition}>
           <PageChromeContext.Provider value={setPage}>
             <RevealOrder resetKey={revealKey}>{children}</RevealOrder>

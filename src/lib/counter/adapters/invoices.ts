@@ -25,6 +25,7 @@ import { businessQueryDate } from "@/lib/counter/business-date"
 import { vendorHref } from "@/lib/counter/links"
 import { MISSING_HISTORY_DAYS, isSupplyItem, missingBills, type UnsureBill } from "@/lib/counter/missing-bills"
 import { listWords } from "@/lib/counter/bought-vs-sold-words"
+import { loadStoppedSelling } from "@/lib/counter/adapters/stopped-selling"
 import { isOperational } from "@/lib/store-lifecycle"
 import { logger } from "@/lib/logger"
 import type { FigureProps, MListRow, MoneyLine, QueueItem, Row } from "@/components/counter"
@@ -561,7 +562,7 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
     today,
     packOf: await packsP,
     accountStores: everyStore.map((s) => ({ id: s.id, name: s.name ?? s.id })),
-    missing: missingOf(all, stores.filter((s) => isOperational(s)), await habitsP, today),
+    missing: await missingOf(accountId, all, stores.filter((s) => isOperational(s)), await habitsP, today),
   }
 }
 
@@ -615,8 +616,8 @@ async function loadHabits(accountId: string, today: Date, oneStore: boolean): Pr
 /** Items one row names before it says "and 3 more". */
 const MISSING_NAMES = 3
 
-/** `missingBills` over every bill on file. A bill held in Review has arrived, whether or not its store and items are settled; a rejected one or a credit has not. */
-function missingOf(all: LoadedInvoice[], stores: Array<{ id: string; name: string | null }>, habits: Habits | null, today: Date): MissingRow[] {
+/** `missingBills` over every bill on file. A bill held in Review has arrived, whether or not its store and items are settled; a rejected one or a credit has not. An item the store has stopped selling is not missing a bill (#582). */
+async function missingOf(accountId: string, all: LoadedInvoice[], stores: Array<{ id: string; name: string | null }>, habits: Habits | null, today: Date): Promise<MissingRow[]> {
   if (!habits) return []
   const names = new Map(stores.map((s) => [s.id, shortStoreName(s.name ?? s.id)]))
   const live = all.filter((i) => i.status !== "REJECTED" && !i.isReturn)
@@ -628,9 +629,26 @@ function missingOf(all: LoadedInvoice[], stores: Array<{ id: string; name: strin
       ? []
       : i.lines
           .filter((l) => l.canonicalId !== null && habits.food.has(l.canonicalId) && l.quantity > 0)
-          .map((l) => ({ storeId: i.storeId!, item: plainName(l.canonicalName ?? l.productName), vendor: i.vendor, day: utcDay(i.invoiceDate!), late: Math.max(0, Math.round((utcDay(i.createdAt) - utcDay(i.invoiceDate!)) / 86_400_000)) })),
+          .map((l) => ({ storeId: i.storeId!, ingredientId: l.canonicalId!, item: plainName(l.canonicalName ?? l.productName), vendor: i.vendor, day: utcDay(i.invoiceDate!), late: Math.max(0, Math.round((utcDay(i.createdAt) - utcDay(i.invoiceDate!)) / 86_400_000)) })),
   )
-  return missingBills({ billed, unsure: [...unsure, ...habits.storeless], closed: habits.closed, today: businessQueryDate(today).getTime() }).map((m) => {
+  const found = missingBills({ billed, unsure: [...unsure, ...habits.storeless], closed: habits.closed, today: businessQueryDate(today).getTime() })
+  if (found.length === 0) return []
+
+  // One name can be two items on file, one per vendor.
+  const itemKey = (storeId: string, name: string) => `${storeId}|${name.toLowerCase()}`
+  const idsOf = new Map<string, Set<string>>()
+  for (const b of billed) idsOf.set(itemKey(b.storeId, b.item), (idsOf.get(itemKey(b.storeId, b.item)) ?? new Set<string>()).add(b.ingredientId))
+  const asked = found.flatMap((m) =>
+    m.items.map((x) => {
+      const key = itemKey(m.storeId, x.name)
+      return { key, storeId: m.storeId, ingredientIds: [...(idsOf.get(key) ?? [])] }
+    }),
+  )
+  const stopped = await loadStoppedSelling({ accountId, asked, today })
+  const stillBuying = found
+    .map((m) => ({ ...m, items: m.items.filter((x) => !stopped.has(itemKey(m.storeId, x.name))) }))
+    .filter((m) => m.items.length > 0)
+  return stillBuying.map((m) => {
     const [first] = m.items
     const lower = m.items.map((x) => x.name.toLowerCase())
     const said = lower.length > MISSING_NAMES ? [...lower.slice(0, MISSING_NAMES - 1), `${count(lower.length - MISSING_NAMES + 1)} more items`] : lower

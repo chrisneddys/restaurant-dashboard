@@ -3,6 +3,7 @@ import { ymdUTC } from "@/lib/date-utils"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import {
   getDecisionsView,
+  getStoreDays,
   type DecisionAction,
   type DecisionDay,
   type DecisionRecord,
@@ -25,7 +26,8 @@ import {
   weekDayLabel,
   weekStartUTC,
 } from "@/lib/counter/week-window"
-import { count, hours as hoursWords, money, pct } from "@/lib/counter/format"
+import { count, hours as hoursWords, money, pct, plural } from "@/lib/counter/format"
+import { listWords } from "@/lib/counter/bought-vs-sold-words"
 import { clock, hourWord } from "@/lib/counter/when"
 import { coverSay } from "@/lib/counter/days-left"
 import {
@@ -703,16 +705,30 @@ function buildDecisionsStrip(view: DecisionsView, plan: WeekPlan): StripCell[] {
 function laborWord(view: DecisionsView): string {
   const gap = view.vitals.laborGap
   if (gap.status === "unknown") return "no schedule posted yet"
-  if (gap.unscheduledDays > 0) {
-    return `${gap.unscheduledDays} day${gap.unscheduledDays === 1 ? "" : "s"} with no schedule`
+  const left = unpostedWords(view.days)
+  const said =
+    gap.unscheduledDays > 0
+      ? `${plural(gap.unscheduledDays, "day")} with no schedule`
+      : gap.status === "short"
+        ? `${plural(gap.shortDays, "day")} short`
+        : gap.status === "heavy"
+          ? `${plural(gap.heavyDays, "day")} with hours to spare`
+          : "about right all week"
+  return left ? `${said}. ${left}` : said
+}
+
+/** "Glendale has no schedule, not counted": the stores left out of the hours on days another store is in them. */
+function unpostedWords(days: ReadonlyArray<DecisionDay>): string | null {
+  const counted = days.filter((d) => d.labor.scheduledHours > 0)
+  const said = (what: "schedule" | "forecast", names: (d: DecisionDay) => ReadonlyArray<string> | undefined) => {
+    const missing = new Map<string, number>()
+    for (const d of counted) for (const name of names(d) ?? []) missing.set(name, (missing.get(name) ?? 0) + 1)
+    if (missing.size === 0) return []
+    const every = [...missing.values()].every((n) => n === counted.length)
+    return [`${listWords([...missing.keys()])} ${missing.size > 1 ? "have" : "has"} no ${what}${every ? "" : " some days"}, not counted`]
   }
-  if (gap.status === "short") {
-    return `${gap.shortDays} day${gap.shortDays === 1 ? "" : "s"} short`
-  }
-  if (gap.status === "heavy") {
-    return `${gap.heavyDays} day${gap.heavyDays === 1 ? "" : "s"} with hours to spare`
-  }
-  return "about right all week"
+  const parts = [...said("schedule", (d) => d.labor.unposted), ...said("forecast", (d) => d.labor.unforecast)]
+  return parts.length > 0 ? parts.join(". ") : null
 }
 
 /**
@@ -1147,7 +1163,7 @@ function buildDayDetail(
 ): DayDetail {
   const settled = day.date < view.asOf
   const hours = day.labor.scheduledHours
-  const impliedSplh = hours > 0 ? day.predictedRevenue / hours : null
+  const impliedSplh = hours > 0 ? (day.labor.counted?.hoursRevenue ?? day.predictedRevenue) / hours : null
 
   const rows: MathRow[] = [
     { key: "forecast", label: "Forecast", value: money(day.predictedRevenue) },
@@ -1220,8 +1236,10 @@ function movesFor(day: DecisionDay): string {
     )
   }
   if (day.labor.status === "short" && day.labor.gapHours !== null) {
-    parts.push(`the schedule is ${Math.abs(day.labor.gapHours)} hours short for these sales`)
+    parts.push(`the schedule is ${Math.abs(day.labor.gapHours)} hours short ${day.labor.unposted?.length ? "at the stores that have one" : "for these sales"}`)
   }
+  const leftOut = unpostedWords([day])
+  if (leftOut) parts.push(`${leftOut} in the hours`)
   if (day.weatherPhrase) parts.push(day.weatherPhrase.toLowerCase())
   if (day.eventPhrase) parts.push(day.eventPhrase.toLowerCase())
   if (day.anomalyHint) parts.push(day.anomalyHint.toLowerCase())
@@ -1391,7 +1409,8 @@ export function buildDecisionQueue(
       tone: toneFor(a),
       lead: money(a.impactUsdPerWeek),
       unit: "/wk",
-      title: a.title,
+      // Every store at once: three stores can each be told the same thing.
+      title: a.storeName ? `${a.title} · ${shortStoreName(a.storeName)}` : a.title,
       // `basis` says what the figure in `lead` IS — an estimate and its
       // assumption, or a forecast — so "+$541/wk" is never read as booked money.
       body: `${a.why} ${a.basis} ${confidence} · ${note}`.trim(),
@@ -1472,7 +1491,7 @@ function buildPhoneRunOut(runOut: RunOut): PhoneRunOut {
     items: urgent.map((r) => ({
       key: r.key,
       title: r.name,
-      detail: `${outSay(r)}${r.qty ? ` · bring in ${r.qty}` : ""}`,
+      detail: `${r.store ? `${r.store} · ` : ""}${outSay(r)}${r.qty ? ` · bring in ${r.qty}` : ""}`,
       value:
         r.forecastCoverDays === null ? "—" : coverSay(r.forecastCoverDays, r.extrapolated),
       note: r.tag,
@@ -1551,8 +1570,8 @@ async function loadPlanStores(
       storeIds.map((id) =>
         // The page's business day, not a fresh read of the clock: past midnight
         // the two would disagree on which day is today.
-        getDecisionsView({ storeId: id, lite: true, asOf: asOfKey })
-          .then((r) => (r.ok ? { days: r.data.ahead, failed: false } : { days: [] as DecisionDay[], failed: true }))
+        getStoreDays(id, asOfKey)
+          .then((days) => ({ days, failed: false }))
           // One store's read failing costs that store its card, not the page,
           // and is said as "didn't load", never as "no forecast".
           .catch(() => ({ days: [] as DecisionDay[], failed: true })),
@@ -1835,7 +1854,7 @@ export function getDecisionsSectionPromises(
   const scope = `${input.accountId}:${input.storeId ?? "all"}`
   const viewP: Promise<SectionData<DecisionsView>> = lazy(() => classify(
     async () => {
-      const view = await savedDecisions(`view:v2:${businessDayKey}`, scope, async () => {
+      const view = await savedDecisions(`view:v3:${businessDayKey}`, scope, async () => {
         const res = await getDecisionsView({ storeId: input.storeId, asOf: businessDayKey })
         if (!res.ok) throw new Error(loadError(res.error))
         return res.data

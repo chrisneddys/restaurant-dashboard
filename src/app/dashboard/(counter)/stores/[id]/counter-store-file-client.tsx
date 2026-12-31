@@ -67,10 +67,7 @@ function numberOf(raw: string): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-/** A stored fraction as the percent the form edits; blank for "not known". */
-const pctField = (v: number | null): string => (v === null ? "" : String(Math.round(v * 1000) / 10))
-
-/** The payroll tax rate to the hundredth of a percent — 7.65, not 7.7. */
+/** A stored fraction as the percent the form edits, to the hundredth (7.65, not 7.7); blank for "not known". */
 const pct2Field = (v: number | null): string => (v === null ? "" : String(Math.round(v * 10000) / 100))
 
 /**
@@ -138,11 +135,11 @@ function StoreFileForm({
     labor: fieldOf(d.labor),
     cleaning: fieldOf(d.cleaning),
     towels: fieldOf(d.towels),
-    uber: pctField(d.uber),
-    doordash: pctField(d.doordash),
-    uberPickup: pctField(d.uberPickup),
-    doordashPickup: pctField(d.doordashPickup),
-    grubhub: pctField(d.grubhub),
+    uber: pct2Field(d.uber),
+    doordash: pct2Field(d.doordash),
+    uberPickup: pct2Field(d.uberPickup),
+    doordashPickup: pct2Field(d.doordashPickup),
+    grubhub: pct2Field(d.grubhub),
     payrollTax: pct2Field(d.payrollTax),
     cashLimit: fieldOf(d.cashLimit),
     stage: d.stage,
