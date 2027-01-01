@@ -108,6 +108,23 @@ describe("asOfForTool from JobRun", () => {
     expect(settings[0]).toContain('\\"Store\\"')
   })
 
+  it("moves the key when an alert is answered or a price is typed, past the memo (#495)", async () => {
+    let edited = new Date("2026-11-20T01:00:00Z")
+    queryRaw.mockImplementation(async (sql: unknown) => {
+      const text = JSON.stringify(sql)
+      return [{ max: text.includes("acknowledgedAt") || text.includes("CanonicalIngredient") ? edited : new Date("2026-11-19T00:00:00Z") }]
+    })
+    const { maxAsOfForTools, asOfForTool } = await load()
+    for (const tool of ["getAlerts", "getIngredientPrice", "getIngredientPrices"]) {
+      edited = new Date("2026-11-20T01:00:00Z")
+      expect(await maxAsOfForTools([tool])).toBe("2026-11-20T01:00:00.000Z")
+      edited = new Date("2026-11-20T01:00:30Z")
+      expect(await maxAsOfForTools([tool])).toBe("2026-11-20T01:00:30.000Z")
+      // What is shown is still when the alerts or bills last came in.
+      expect(await asOfForTool(tool)).toBe("2026-11-19T00:00:00.000Z")
+    }
+  })
+
   it("getOperationalCosts is stamped by store settings, not the Otter rollup", async () => {
     queryRaw.mockResolvedValue([{ max: new Date("2026-11-19T12:00:00Z") }])
     const { asOfForTool } = await load()
