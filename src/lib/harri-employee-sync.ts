@@ -120,6 +120,7 @@ export async function refreshHarriEmployees(
       let lastError = ""
       const employees: UpsertRow[] = []
       const answered: number[] = []
+      let short = 0
       const back = new Set<number>()
       for (let i = 0; i < userIds.length; i += CHUNK_SIZE) {
         const chunk = userIds.slice(i, i + CHUNK_SIZE)
@@ -135,7 +136,9 @@ export async function refreshHarriEmployees(
         }
         const users = payload.data ?? []
         fetched += users.length
-        if (users.length > 0) answered.push(...chunk)
+        // A request answered for only a few says nothing about the rest of it.
+        if (users.length * 2 >= chunk.length) answered.push(...chunk)
+        else short++
 
         for (const u of users) {
           if (!u.id || !Number.isFinite(u.id)) continue
@@ -172,16 +175,13 @@ export async function refreshHarriEmployees(
       const changed = await upsertChangedRows(prisma, HARRI_EMPLOYEE_UPSERT, rows)
 
       // Asked about, answered, and not on the list: no longer on this store's
-      // team. When most are missing the list itself is short, so nobody changes.
+      // team.
       const was = new Set(active)
       const gone = answered.filter((id) => was.has(id) && !back.has(id))
       if (gone.length > 0) {
-        if (back.size * 2 < answered.length) {
-          markPartial(`Harri left out ${gone.length} of ${answered.length} people asked for; nobody was changed`)
-        } else {
-          await prisma.harriEmployee.updateMany({ where: { storeId, userId: { in: gone } }, data: { status: "INACTIVE" } })
-        }
+        await prisma.harriEmployee.updateMany({ where: { storeId, userId: { in: gone } }, data: { status: "INACTIVE" } })
       }
+      if (short > 0 && chunksFailed === 0) markPartial(`Harri left most people out of ${short} staff list requests; nobody in them was changed`)
 
       addRows(upserted)
       // Store checks: new people get a PIN, people who left lose theirs. The

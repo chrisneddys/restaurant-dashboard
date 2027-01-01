@@ -468,14 +468,16 @@ export function lineMatchesPrior(
  * historical prior for the same (vendor, sku). Only fires when the line's
  * order unit matches the prior's (overriding across unit semantics would
  * corrupt quantity math). Arithmetically equivalent splits (10×100 vs
- * 1×1000 CT) are left untouched.
+ * 1×1000 CT) are left untouched, and so is a line that agrees with the case
+ * size saved for the item.
  *
  * Returns the (possibly new) extraction plus a correction record per
  * rewritten line for logging.
  */
 export function applyPackShapePriors(
   extraction: InvoiceExtraction,
-  priors: Map<string, PackShapePrior>
+  priors: Map<string, PackShapePrior>,
+  saved?: ReadonlyMap<string, SavedCase>,
 ): { extraction: InvoiceExtraction; corrections: PackPriorCorrection[] } {
   if (priors.size === 0) return { extraction, corrections: [] }
 
@@ -490,6 +492,9 @@ export function applyPackShapePriors(
 
     if ((line.unit?.trim().toUpperCase() ?? "") !== prior.unit) return line
     if (lineAgreesWithPrior(line, prior)) return line
+    // The bill and the size the owner saved say the same: older bills don't overrule both.
+    const ratio = caseAgainstSaved(line, saved?.get(key))
+    if (ratio !== null && agrees(ratio)) return line
 
     corrections.push({
       lineNumber: line.lineNumber,

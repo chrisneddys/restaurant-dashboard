@@ -968,7 +968,7 @@ async function runSync(
     }
   }
   for (const inv of validExtractions) {
-    const { extraction: corrected, corrections } = applyPackShapePriors(inv.extraction, packPriors)
+    const { extraction: corrected, corrections } = applyPackShapePriors(inv.extraction, packPriors, savedCases)
     for (const c of corrections) {
       logger.warn(
         `[invoice-sync] pack prior override on ${inv.extraction.vendorName} line ${c.lineNumber} ` +

@@ -67,6 +67,7 @@ from ml.features.revenue import (
 )
 from ml.lifecycle import (
     READY_PROMOTION_MIN_SAMPLE,
+    READY_PROMOTION_MIN_SCORED_DAYS,
     flip_to_ready,
     should_promote_to_ready,
 )
@@ -741,8 +742,9 @@ def run_transfer_forecasts_for_store(
 def maybe_promote_to_ready(store_id: str, native_result: dict) -> dict:
     """Run the warming_up -> ready check after a successful native train.
 
-    Native WAPE comes from the most recent MlForecastEvaluation row for the
-    store (REVENUE target). Transfer WAPE comes from
+    Native WAPE comes from the store's most recent pooled MlForecastEvaluation
+    row (REVENUE target, `horizonDay` 0), once it covers at least
+    READY_PROMOTION_MIN_SCORED_DAYS days. Transfer WAPE comes from
     `transfer_forecast_wape`. The two thresholds (>=5% rel improvement,
     sample_size >= 60) are enforced by `should_promote_to_ready`.
     """
@@ -754,8 +756,9 @@ def maybe_promote_to_ready(store_id: str, native_result: dict) -> dict:
         with conn.cursor() as cur:
             cur.execute(
                 '''
-                SELECT wape FROM "MlForecastEvaluation"
+                SELECT wape, "sampleSize" FROM "MlForecastEvaluation"
                 WHERE "storeId" = %s AND target = 'REVENUE'::"MlTarget"
+                  AND "horizonDay" = 0
                 ORDER BY "computedAt" DESC
                 LIMIT 1
                 ''',
@@ -764,6 +767,8 @@ def maybe_promote_to_ready(store_id: str, native_result: dict) -> dict:
             row = cur.fetchone()
         if not row or row[0] is None:
             return {"store_id": store_id, "promoted": False, "reason": "no_native_wape_row"}
+        if row[1] < READY_PROMOTION_MIN_SCORED_DAYS:
+            return {"store_id": store_id, "promoted": False, "reason": f"scored_days={row[1]}"}
         native_wape = float(row[0])
         transfer_wape = transfer_forecast_wape(conn, store_id=store_id, lookback_days=60)
         if not should_promote_to_ready(

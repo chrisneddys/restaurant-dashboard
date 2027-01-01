@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest"
 import type { InvoiceExtraction, InvoiceExtractionLineItem } from "@/types/invoice"
 import { normalizeCountPackLines } from "@/lib/invoice-sanity"
-import { buildPackShapePriors, groupPackHistory, packDoubt, withoutMisreads, type PriorShapeRow } from "@/lib/invoice-pack-prior"
+import { applyPackShapePriors, buildPackShapePriors, groupPackHistory, packDoubt, withoutMisreads, type PriorShapeRow } from "@/lib/invoice-pack-prior"
 import { disputedLineNumbers, isLinePriceable, verifyInvoice } from "@/lib/invoice-verify"
 
 const line = (o: Partial<InvoiceExtractionLineItem>): InvoiceExtractionLineItem => ({
@@ -112,6 +112,13 @@ describe("the case size saved for the item", () => {
     expect(buildPackShapePriors(three).size).toBe(1)
     expect(withoutMisreads(three, saved)).toEqual([])
     expect(withoutMisreads([{ ...misread, approved: true }], saved)).toHaveLength(1)
+  })
+  it("keeps a line that agrees with the saved size, whatever three older bills read", () => {
+    const half = bill({ packSize: 1, unitSize: 500 })
+    const doc = { vendorName: "Sysco", lineItems: [line({})] } as unknown as InvoiceExtraction
+    const priors = buildPackShapePriors([half, half, half])
+    expect(applyPackShapePriors(doc, priors).corrections).toHaveLength(1)
+    expect(applyPackShapePriors(doc, priors, saved).corrections).toEqual([])
   })
   it("says nothing when the two can't be compared", () => {
     expect(ask({ packSize: 2, unitSize: 9, unitSizeUom: "IN" }, [])).toBeNull()

@@ -19,6 +19,8 @@ READY_PROMOTION_IMPROVEMENT_THRESHOLD = 0.05
 # Spec §1.4: also require sampleSize >= 60 (matches existing _MIN_DAILY_HISTORY
 # discipline for trustworthy WAPE).
 READY_PROMOTION_MIN_SAMPLE = 60
+# Two weeks of scored days, so one lucky day cannot promote a store.
+READY_PROMOTION_MIN_SCORED_DAYS = 14
 
 
 def should_promote_to_ready(

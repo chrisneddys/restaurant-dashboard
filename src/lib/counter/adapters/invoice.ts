@@ -499,7 +499,8 @@ async function loadInvoice(input: InvoiceInput): Promise<Loaded | null> {
     gap: tie.reconciles ? null : tie.gap,
     reasons,
     free,
-    freeAnswers,
+    // A return or a bill set aside is not stock, so there is nothing to change there.
+    freeAnswers: inv.status === "REJECTED" || inv.isReturn ? new Map() : freeAnswers,
     matchConfidence: inv.matchConfidence,
     storeName: inv.store?.name ? shortStoreName(inv.store.name) : null,
     email: {

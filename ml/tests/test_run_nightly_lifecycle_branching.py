@@ -248,3 +248,28 @@ def test_never_trained_reads_succeeded_runs_for_that_store_and_target():
 
         cur.fetchone.return_value = (1,)
         assert run_nightly._never_trained("store-hwd", "MENU_ITEM") is False
+
+
+def _promote(row):
+    from ml.run_nightly import maybe_promote_to_ready
+
+    with patch("ml.run_nightly.connect") as mock_connect, \
+         patch("ml.run_nightly.transfer_forecast_wape", return_value=0.30), \
+         patch("ml.run_nightly.flip_to_ready") as flip:
+        cur = MagicMock()
+        cur.fetchone.return_value = row
+        mock_connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cur
+        result = maybe_promote_to_ready("store-gln", {"sample_size": 90})
+        return result, flip.called, cur.execute.call_args.args[0]
+
+
+def test_promotion_reads_the_pooled_score_over_two_weeks():
+    result, flipped, sql = _promote((0.10, 14))
+    assert result["promoted"] and flipped
+    assert '"horizonDay" = 0' in sql
+
+
+def test_a_few_scored_days_do_not_promote():
+    result, flipped, _ = _promote((0.01, 3))
+    assert result == {"store_id": "store-gln", "promoted": False, "reason": "scored_days=3"}
+    assert not flipped

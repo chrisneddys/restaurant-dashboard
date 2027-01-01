@@ -9,13 +9,15 @@ vi.mock("next-auth", () => ({ getServerSession: vi.fn() }))
 vi.mock("@/lib/auth", () => ({ authOptions: {}, hasOwnerAccess: (r: string) => r === "OWNER" }))
 vi.mock("@/lib/cache/cached", () => ({ bustTags: vi.fn(), cached: (f: unknown) => f, stableKey: () => "" }))
 vi.mock("@/lib/ingredient-cost", () => ({ recomputeCanonicalCost: vi.fn() }))
-vi.mock("@/lib/prisma", () => ({
+const prismaMock = vi.hoisted(() => ({
   prisma: {
     invoice: { findFirst: vi.fn(), update: vi.fn((a) => a) },
     invoiceLineItem: { update: vi.fn((a) => a) },
-    $transaction: vi.fn(async () => []),
+    $queryRaw: vi.fn(async () => []),
+    $transaction: vi.fn(async (f: (tx: unknown) => unknown) => f(prismaMock.prisma)),
   },
 }))
+vi.mock("@/lib/prisma", () => prismaMock)
 
 import { getServerSession } from "next-auth"
 import { prisma } from "@/lib/prisma"
@@ -60,5 +62,5 @@ it("refuses a line that was charged for, another bill's line, and anyone but an 
   expect(await setNoChargeAnswer("i1", "other", false)).toEqual({ ok: false, reason: "not-found" })
   m(getServerSession).mockResolvedValue({ user: { accountId: "acct_ours", role: "MANAGER" } })
   expect(await setNoChargeAnswer("i1", "l1", false)).toEqual({ ok: false, reason: "forbidden" })
-  expect(prisma.$transaction).not.toHaveBeenCalled()
+  expect(prisma.invoiceLineItem.update).not.toHaveBeenCalled()
 })

@@ -539,40 +539,44 @@ export async function setNoChargeAnswer(
   if (arrived !== null && typeof arrived !== "boolean") return { ok: false, reason: "bad-answer" }
   const accountId = session.user.accountId
 
-  const invoice = await prisma.invoice.findFirst({
-    where: { id: invoiceId, accountId, isReturn: false, status: { not: "REJECTED" } },
-    select: {
-      id: true,
-      reviewReasons: true,
-      lineItems: {
-        where: { id: lineId },
-        select: { id: true, lineNumber: true, productName: true, sku: true, quantity: true, unitPrice: true, extendedPrice: true },
+  const refused = await prisma.$transaction(async (tx) => {
+    // Held for the read and the write: two people answering two lines of one bill must not lose an answer.
+    await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${invoiceId} AND "accountId" = ${accountId} FOR UPDATE`
+    const invoice = await tx.invoice.findFirst({
+      where: { id: invoiceId, accountId, isReturn: false, status: { not: "REJECTED" } },
+      select: {
+        id: true,
+        reviewReasons: true,
+        lineItems: {
+          where: { id: lineId },
+          select: { id: true, lineNumber: true, productName: true, sku: true, quantity: true, unitPrice: true, extendedPrice: true },
+        },
       },
-    },
-  })
-  const line = invoice?.lineItems[0]
-  if (!invoice || !line) return { ok: false, reason: "not-found" }
-  const before = noChargeAnswers(invoice.reviewReasons).get(line.id)
-  const printed = before?.quantity ?? line.quantity
-  if (!isFreeLine({ ...line, quantity: printed })) return { ok: false, reason: "not-free" }
+    })
+    const line = invoice?.lineItems[0]
+    if (!invoice || !line) return "not-found"
+    const before = noChargeAnswers(invoice.reviewReasons).get(line.id)
+    const printed = before?.quantity ?? line.quantity
+    if (!isFreeLine({ ...line, quantity: printed })) return "not-free"
 
-  const others = storedReasons(invoice.reviewReasons).filter((r) => r.kind !== NO_CHARGE || r.lineId !== line.id)
-  const answer: ReviewReason[] =
-    arrived === null
-      ? []
-      : [
-          {
-            kind: NO_CHARGE,
-            message: `Line ${line.lineNumber} at no charge: the owner said it ${arrived ? "arrived" : "did not arrive"}.`,
-            lineId: line.id,
-            arrived,
-            quantity: printed,
-          },
-        ]
-  await prisma.$transaction([
-    prisma.invoice.update({ where: { id: invoice.id }, data: { reviewReasons: [...others, ...answer] as unknown as Prisma.InputJsonValue } }),
-    prisma.invoiceLineItem.update({ where: { id: line.id }, data: { quantity: arrived === false ? 0 : printed } }),
-  ])
+    const others = storedReasons(invoice.reviewReasons).filter((r) => r.kind !== NO_CHARGE || r.lineId !== line.id)
+    const answer: ReviewReason[] =
+      arrived === null
+        ? []
+        : [
+            {
+              kind: NO_CHARGE,
+              message: `Line ${line.lineNumber} at no charge: the owner said it ${arrived ? "arrived" : "did not arrive"}.`,
+              lineId: line.id,
+              arrived,
+              quantity: printed,
+            },
+          ]
+    await tx.invoice.update({ where: { id: invoice.id }, data: { reviewReasons: [...others, ...answer] as unknown as Prisma.InputJsonValue } })
+    await tx.invoiceLineItem.update({ where: { id: line.id }, data: { quantity: arrived === false ? 0 : printed } })
+    return null
+  })
+  if (refused) return { ok: false, reason: refused }
   await bustTags(["invoices", `account:${accountId}`])
   refreshBriefsAfterSync({ accountId })
   return { ok: true }
