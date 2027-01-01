@@ -40,7 +40,7 @@ vi.mock("@/lib/rate-limit", () => ({
   rateLimit: vi.fn(async () => null),
   RATE_LIMIT_TIERS: { strict: {} },
 }))
-vi.mock("@/lib/invoice-pack-prior-load", () => ({ loadPackHistory: vi.fn(async () => ({ priors: new Map(), history: new Map() })) }))
+vi.mock("@/lib/invoice-pack-prior-load", () => ({ loadPackHistory: vi.fn(async () => ({ priors: new Map(), history: new Map(), saved: new Map() })) }))
 vi.mock("@/lib/invoice-identity", async (original) => ({
   correctedOriginal: (await original<typeof import("@/lib/invoice-identity")>()).correctedOriginal,
   loadBillsByNumber: vi.fn(async () => [...identities.bills]),

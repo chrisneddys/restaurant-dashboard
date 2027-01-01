@@ -42,6 +42,8 @@ export type AsOfSource =
   | "labor"
   | "ratings"
   | "alerts"
+  | "alertAnswers"
+  | "itemPrices"
   | "storeSettings"
 
 /**
@@ -67,6 +69,10 @@ const SOURCE_TABLES: Record<AsOfSource, SourceTable | readonly SourceTable[]> = 
   // `detectedAt`, not `occurredAt`: the question is when the inbox was last
   // written, and an alert about last Tuesday can be raised tonight.
   alerts: { table: "Alert", column: "detectedAt" },
+  // Dismissing, clearing or explaining an alert moves this and not `detectedAt`.
+  alertAnswers: { table: "Alert", column: "acknowledgedAt" },
+  // A price typed on an item moves no bill.
+  itemPrices: { table: "CanonicalIngredient", column: "updatedAt" },
   // What the owner typed into store settings: the `Store` row (rent, labor,
   // towels, cleaning, commission rates, payroll tax, COGS target) and its
   // fixed-expense lines. Edited by hand, so the newest `updatedAt` across the
@@ -78,6 +84,16 @@ const SOURCE_TABLES: Record<AsOfSource, SourceTable | readonly SourceTable[]> = 
     { table: "StoreFixedExpense", column: "updatedAt" },
   ],
 }
+
+/** Edited by people, so left out of the "as of" shown beside a synced figure (`asOfForTool`). */
+const EDITED_BY_HAND: ReadonlySet<AsOfSource> = new Set<AsOfSource>(["storeSettings", "alertAnswers", "itemPrices"])
+
+/**
+ * Read from the table each time for the cache key. The edit and the next
+ * question are seconds apart, well inside the memo. Not `storeSettings`: the
+ * brief peeks at its stamp in `STAMP_PEEK_MS`, which only a memoised read makes.
+ */
+const READ_FRESH: ReadonlySet<AsOfSource> = new Set<AsOfSource>(["alertAnswers", "itemPrices"])
 
 /**
  * Which table's freshness a tool's answer actually depends on.
@@ -118,8 +134,8 @@ export const TOOL_AS_OF: Partial<Record<ChatToolName, AsOfSource | readonly AsOf
   getInvoiceSpend: "invoices",
   getItemSpend: "invoices",
   getInvoiceById: "invoices",
-  getIngredientPrices: "invoices",
-  getIngredientPrice: "invoices",
+  getIngredientPrices: ["invoices", "itemPrices"],
+  getIngredientPrice: ["invoices", "itemPrices"],
   getIngredientPriceHistory: "invoices",
   compareVendorPrices: "invoices",
   // The COGS sweep's own output.
@@ -157,7 +173,7 @@ export const TOOL_AS_OF: Partial<Record<ChatToolName, AsOfSource | readonly AsOf
   // that read it -- so an unstamped new tool silently costs a model call on
   // every repeat of every question it touches.
   getRatings: "ratings",
-  getAlerts: "alerts",
+  getAlerts: ["alerts", "alertAnswers"],
 }
 
 /**
@@ -295,7 +311,7 @@ export async function maxAsOfForTools(
   const sources = new Set<AsOfSource>()
   for (const n of toolNames) for (const s of sourcesOf(n)) sources.add(s)
   if (sources.size === 0) return null
-  const reads = await Promise.all([...sources].map((s) => readSource(s, opts.fresh === true)))
+  const reads = await Promise.all([...sources].map((s) => readSource(s, opts.fresh === true || READ_FRESH.has(s))))
   const newest = reads.reduce<Date | null>(
     (acc, d) => (d && (!acc || d > acc) ? d : acc),
     null,
@@ -340,14 +356,14 @@ const READS_NO_FIGURES: ReadonlySet<ChatToolName> = new Set<ChatToolName>(["file
  *
  * Unlike the cache key, this is the OLDEST of the tool's synced sources: a P&L
  * built from Otter (today) and labor (two days old) is only as fresh as its
- * labor. `storeSettings` is left out of the reading when the tool has a synced
- * source too, because a rent edit is not when the figures were last synced; a
- * tool that reads settings alone reports the settings stamp.
+ * labor. What people edit by hand is left out of the reading when the tool has a
+ * synced source too, because a rent edit is not when the figures were last
+ * synced; a tool that reads settings alone reports the settings stamp.
  */
 export async function asOfForTool(toolName: string): Promise<string | null> {
   const all = sourcesOf(toolName)
   if (all.length === 0) return null
-  const synced = all.filter((s) => s !== "storeSettings")
+  const synced = all.filter((s) => !EDITED_BY_HAND.has(s))
   const sources = synced.length > 0 ? synced : all
   const reads = await Promise.all(sources.map((s) => readSource(s)))
   const known = reads.filter((d): d is Date => d != null)

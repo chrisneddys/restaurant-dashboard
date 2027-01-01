@@ -6,11 +6,12 @@ import { CounterCostsClient } from "./counter-costs-client"
 
 export const dynamic = "force-dynamic"
 
-/** See the adapter's docblock. Reads are account-scoped; the shell's
- *  note explains why there is still no developer-only gate. */
+/** See the adapter's docblock. Reads are account-scoped.
+ *  Developer only: the layout redirects, and the page checks the role too. */
 export default async function Page() {
   const session = await getServerSession(authOptions)
   if (!session) redirect("/login")
+  if (session.user.role !== "DEVELOPER") redirect("/dashboard/forbidden")
 
   const sections = getCostsSectionPromises({ accountId: session.user.accountId })
 

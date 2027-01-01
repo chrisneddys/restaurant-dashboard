@@ -17,6 +17,7 @@ import { BILL_ITEM_SELECT, billLineWords, billPrice, billQty, billReading, isBox
 import { loadPacks, type PackOf } from "@/lib/counter/adapters/shown-units"
 import { unitWord } from "@/lib/counter/bill-units"
 import { plainName } from "@/lib/counter/plain-names"
+import { askWords, chargedKeys, heldReasons, isAsked, noChargeAnswers } from "@/lib/counter/no-charge"
 import { boughtWords, priceWords } from "@/lib/counter/shown-unit"
 import { invoiceStanding } from "@/lib/counter/page-words"
 import { PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
@@ -284,6 +285,18 @@ export interface WeekRow {
   status: { tone: "good" | "warn" | "bad" | "off"; label: string }
 }
 
+/** Goods on a recent bill at no charge, until someone says whether they came. */
+export interface FreeRow {
+  key: string
+  invoiceId: string
+  /** "6 cases of ice cream mix at no charge. Did they arrive?" */
+  title: string
+  /** "Sysco #145640381, Hollywood, Dec 28." */
+  body: string
+  /** The bill. */
+  href: string
+}
+
 /** One vendor whose bills to one store look missing. */
 export interface MissingRow {
   key: string
@@ -317,6 +330,8 @@ export interface InvoiceWeek {
   needsTotal: string
   /** Food a store always buys that has had no bill for longer than usual (#554). */
   missing: MissingRow[]
+  /** Goods at no charge, newest bill first (#572). */
+  free: FreeRow[]
   stores: Array<{ id: string; name: string }>
 }
 
@@ -377,6 +392,8 @@ interface LoadedInvoice {
   status: InvoiceStatusId
   hasPdf: boolean
   reviewReasons: ReviewReason[]
+  /** Lines at no charge that someone has answered for. */
+  freeAnswered: ReadonlySet<string>
   lines: LoadedLine[]
   storeId: string | null
   storeName: string | null
@@ -420,9 +437,8 @@ function isStatus(v: string): v is InvoiceStatusId {
  * (measurement §7).
  */
 function reasonsOf(raw: unknown): ReviewReason[] {
-  if (!Array.isArray(raw)) return []
   const out: ReviewReason[] = []
-  for (const r of raw) {
+  for (const r of heldReasons(raw)) {
     if (r && typeof r === "object" && "message" in r && typeof r.message === "string") {
       const raw = "lineNumbers" in r ? r.lineNumbers : null
       out.push({
@@ -519,6 +535,7 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
     status: isStatus(r.status) ? r.status : "REVIEW",
     hasPdf: r.pdfBlobPathname !== null,
     reviewReasons: reasonsOf(r.reviewReasons),
+    freeAnswered: new Set(noChargeAnswers(r.reviewReasons).keys()),
     lines: r.lineItems.map((l) => ({
       id: l.id,
       lineNumber: l.lineNumber,
@@ -1337,6 +1354,28 @@ function deskOf(d: InvoiceData): InvoiceDesk {
   }
 }
 
+/** Goods at no charge on the trailing month's bills: an older one is past asking about. */
+function freeOf(d: InvoiceData): FreeRow[] {
+  const recent = d.received.filter((i) => i.status !== "REJECTED" && !i.isReturn)
+  if (!recent.some((i) => i.lines.some((l) => l.quantity > 0 && l.extendedPrice === 0))) return []
+  const charged = chargedKeys(
+    d.all.filter((i) => i.status !== "REJECTED").flatMap((i) => i.lines.map((l) => ({ vendorName: i.rawVendor, sku: l.sku, extendedPrice: l.extendedPrice }))),
+  )
+  return recent
+    .toSorted((a, b) => b.invoiceDate!.getTime() - a.invoiceDate!.getTime())
+    .flatMap((i) =>
+      i.lines
+        .filter((l) => !i.freeAnswered.has(l.id) && isAsked(i.rawVendor, l, charged))
+        .map((l) => ({
+          key: l.id,
+          invoiceId: i.id,
+          title: askWords(wordsOf(l, i, d.packOf).qty, plainName(l.canonicalName ?? l.productName)),
+          body: `${i.vendor} #${i.number}, ${i.storeName ?? "no store"}, ${D(i.invoiceDate!)}.`,
+          href: `/dashboard/invoices/${i.id}`,
+        })),
+    )
+}
+
 /** One line as a person says it, unless the sync doubted that line's figures. */
 function wordsOf(l: LoadedLine, i: LoadedInvoice, packOf: PackOf) {
   return billLineWords(l, readingOf(l, i), packFor(l, packOf))
@@ -1548,6 +1587,7 @@ function weekOf(d: InvoiceData): InvoiceWeek {
     vendorsTotal: money(vendorRows.reduce((t, [, v]) => t + v, 0), { cents: true }),
     needs: desk.items,
     missing: d.missing,
+    free: freeOf(d),
     needsTotal: money(needTotal, { cents: true }),
     stores: desk.stores,
   }

@@ -50,6 +50,8 @@ export async function requireOwnerStore(
   const session = await getSession()
   if (!session?.user) throw new Error("Unauthorized")
   if (!hasOwnerAccess(session.user.role)) throw new Error("Forbidden")
+  // A server action's argument is whatever was posted, whatever its type says.
+  if (typeof storeId !== "string" || storeId === "") throw new Error("Store not found")
   const store = await prisma.store.findFirst({
     where: { id: storeId, accountId: session.user.accountId },
     select: { id: true, name: true },

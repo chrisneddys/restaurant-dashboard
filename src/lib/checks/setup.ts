@@ -129,9 +129,9 @@ type CrewSyncResult = { added: number; reactivated: number; deactivated: number;
  *   - people Harri marks inactive (or no longer lists) are switched off and
  *     their PIN freed
  *   - someone who comes back gets a new PIN
- *   - names and email follow Harri; an owner's PIN is never touched
- *   - Harri's mobile number fills an empty Mobile field, and never replaces
- *     one already there (the owner's typing wins)
+ *   - names follow Harri; an owner's PIN is never touched
+ *   - Harri's email and mobile number fill an empty field, and never replace
+ *     what is already there (the owner's typing wins)
  *
  * Crew the owner added by hand are left alone.
  */
@@ -185,9 +185,9 @@ export async function syncCrewFromHarri(storeId: string): Promise<CrewSyncResult
       return
     }
 
-    // Harri with no email never erases one the owner typed in.
-    const keptEmail = email ?? existing.email
-    // A number already on the crew row (typed, or from an earlier sync) stays.
+    // An email or a number already on the crew row (typed, or from an earlier
+    // sync) stays: PINs are sent to it, so an old one in Harri must not come back.
+    const keptEmail = existing.email ?? email
     const keptPhone = existing.phone ?? phone
 
     if (active && !existing.active && existing.inactiveReason !== OWNER_OFF) {

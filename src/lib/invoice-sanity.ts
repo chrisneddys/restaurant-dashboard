@@ -334,6 +334,8 @@ export interface ReviewReason {
     /** It was in the mailbox's junk folder. Set aside, never counted by itself. */
     | "junk_mail"
     | "unreadable_pdf"
+    /** Not a reason: what the owner said about goods at no charge (`counter/no-charge.ts`). */
+    | "no_charge"
     | "unknown"
   /** Owner-facing sentence. Amounts pre-formatted; no jargon. */
   message: string
@@ -345,6 +347,10 @@ export interface ReviewReason {
   settled?: boolean
   /** `pack_shape`: held only because an earlier bill at the same price reads another pack (`packDoubt`). */
   disputed?: boolean
+  /** `no_charge`: the line, whether it came, and the quantity the bill prints. */
+  lineId?: string
+  arrived?: boolean
+  quantity?: number
 }
 
 const fmt = (n: number) =>

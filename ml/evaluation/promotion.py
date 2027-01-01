@@ -251,8 +251,8 @@ def transfer_forecast_wape(
     store_id: str,
     lookback_days: int = 60,
 ) -> Optional[float]:
-    """WAPE of this store's reconciled transfer forecasts over the trailing
-    `lookback_days`. Returns None if no reconciled transfer rows exist or
+    """WAPE of this store's transfer forecasts whose day has an actual, over the
+    trailing `lookback_days`. Returns None if there are none or
     Σ|actual| is zero.
 
     Used by the W5 lifecycle gate: native model must beat THIS value by >=5%
@@ -266,7 +266,6 @@ def transfer_forecast_wape(
             WHERE "storeId" = %s
               AND "forecastSource" = 'transfer'
               AND "actualRevenue" IS NOT NULL
-              AND "reconciledAt" IS NOT NULL
               AND "forecastDate" >= CURRENT_DATE - %s::INTEGER
             ''',
             (store_id, lookback_days),

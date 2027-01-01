@@ -8,6 +8,7 @@ import type { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
+import { heldReasons, isFreeLine, noChargeAnswers, NO_CHARGE } from "@/lib/counter/no-charge"
 import { bustTags, cached, stableKey } from "@/lib/cache/cached"
 import { matchNewLineItems } from "@/lib/ingredient-matching"
 import { recostInvoiceItems } from "@/lib/withdraw-auto-link"
@@ -479,7 +480,8 @@ export async function setInvoiceStore(
   // Only the store question is answered here. An invoice held for anything
   // else, or whose lines do not tie out, is approved on its own page, where
   // the Approve gate can say why it is locked.
-  const reasons = Array.isArray(invoice.reviewReasons) ? invoice.reviewReasons : []
+  const reasons = heldReasons(invoice.reviewReasons)
+  const answers = (Array.isArray(invoice.reviewReasons) ? invoice.reviewReasons : []).filter((r) => !reasons.includes(r))
   let next: { status: "APPROVED" | "MATCHED" | "REVIEW"; reviewReasons?: Prisma.InputJsonValue } = { status: "APPROVED" }
   if (invoice.storeId === null) {
     const kindOf = (r: unknown) => (r && typeof r === "object" && "kind" in r ? String(r.kind) : "unknown")
@@ -491,7 +493,7 @@ export async function setInvoiceStore(
         : left.length > 0
           ? "MATCHED"
           : "APPROVED"
-    next = { status, reviewReasons: left as Prisma.InputJsonValue }
+    next = { status, reviewReasons: [...left, ...answers] as Prisma.InputJsonValue }
   } else {
     const storeOnly =
       reasons.length > 0 &&
@@ -518,4 +520,64 @@ export async function setInvoiceStore(
   // The chat answers "latest invoice" from its brief: rebuild it now.
   refreshBriefsAfterSync({ accountId })
   return { ok: true, storeId: store.id, settled: next.status !== "REVIEW" }
+}
+
+/**
+ * Whether goods a bill lists at no charge came (#572). `null` takes the answer
+ * back. "No" sets the line's quantity to 0, so stock does not count it, and
+ * every other answer puts back the quantity the bill prints. The line stays at
+ * $0 throughout, so no spend or price moves.
+ */
+export async function setNoChargeAnswer(
+  invoiceId: string,
+  lineId: string,
+  arrived: boolean | null,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const session = await getSession()
+  if (!session?.user) return { ok: false, reason: "unauthenticated" }
+  if (!hasOwnerAccess(session.user.role)) return { ok: false, reason: "forbidden" }
+  if (arrived !== null && typeof arrived !== "boolean") return { ok: false, reason: "bad-answer" }
+  const accountId = session.user.accountId
+
+  const refused = await prisma.$transaction(async (tx) => {
+    // Held for the read and the write: two people answering two lines of one bill must not lose an answer.
+    await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${invoiceId} AND "accountId" = ${accountId} FOR UPDATE`
+    const invoice = await tx.invoice.findFirst({
+      where: { id: invoiceId, accountId, isReturn: false, status: { not: "REJECTED" } },
+      select: {
+        id: true,
+        reviewReasons: true,
+        lineItems: {
+          where: { id: lineId },
+          select: { id: true, lineNumber: true, productName: true, sku: true, quantity: true, unitPrice: true, extendedPrice: true },
+        },
+      },
+    })
+    const line = invoice?.lineItems[0]
+    if (!invoice || !line) return "not-found"
+    const before = noChargeAnswers(invoice.reviewReasons).get(line.id)
+    const printed = before?.quantity ?? line.quantity
+    if (!isFreeLine({ ...line, quantity: printed })) return "not-free"
+
+    const others = storedReasons(invoice.reviewReasons).filter((r) => r.kind !== NO_CHARGE || r.lineId !== line.id)
+    const answer: ReviewReason[] =
+      arrived === null
+        ? []
+        : [
+            {
+              kind: NO_CHARGE,
+              message: `Line ${line.lineNumber} at no charge: the owner said it ${arrived ? "arrived" : "did not arrive"}.`,
+              lineId: line.id,
+              arrived,
+              quantity: printed,
+            },
+          ]
+    await tx.invoice.update({ where: { id: invoice.id }, data: { reviewReasons: [...others, ...answer] as unknown as Prisma.InputJsonValue } })
+    await tx.invoiceLineItem.update({ where: { id: line.id }, data: { quantity: arrived === false ? 0 : printed } })
+    return null
+  })
+  if (refused) return { ok: false, reason: refused }
+  await bustTags(["invoices", `account:${accountId}`])
+  refreshBriefsAfterSync({ accountId })
+  return { ok: true }
 }

@@ -13,7 +13,7 @@
 import { prisma } from "@/lib/prisma"
 import { withJobRun } from "@/lib/monitoring/job-run"
 import { buildTeamUsersUrl, harriFetch, type HarriUser } from "@/lib/harri"
-import { syncCrewFromHarri } from "@/lib/checks/setup"
+import { harriIsActive, syncCrewFromHarri } from "@/lib/checks/setup"
 import { normalizeUsPhone } from "@/lib/checks/text"
 import {
   dedupeByKey,
@@ -92,8 +92,20 @@ export async function refreshHarriEmployees(
         distinct: ["userId"],
         select: { userId: true },
       })
+      // Plus everyone still active here. Someone off the schedule for months
+      // would otherwise never be asked about again.
+      const [known, crew] = await Promise.all([
+        prisma.harriEmployee.findMany({ where: { storeId }, select: { userId: true, status: true } }),
+        prisma.crewMember.findMany({
+          where: { storeId, source: "HARRI", active: true, harriUserId: { not: null } },
+          select: { harriUserId: true },
+        }),
+      ])
+      const active = known.filter((e) => harriIsActive(e.status)).map((e) => e.userId)
       const userIds = [
         ...new Set([
+          ...active,
+          ...crew.map((c) => c.harriUserId).filter((n): n is number => n !== null),
           ...seen.map((r) => r.userId),
           ...scheduled.map((r) => r.userId).filter((n): n is number => n !== null),
         ]),
@@ -107,6 +119,9 @@ export async function refreshHarriEmployees(
       let chunksFailed = 0
       let lastError = ""
       const employees: UpsertRow[] = []
+      const answered: number[] = []
+      let short = 0
+      const back = new Set<number>()
       for (let i = 0; i < userIds.length; i += CHUNK_SIZE) {
         const chunk = userIds.slice(i, i + CHUNK_SIZE)
         let payload: { data?: HarriUser[] }
@@ -121,9 +136,13 @@ export async function refreshHarriEmployees(
         }
         const users = payload.data ?? []
         fetched += users.length
+        // A request answered for only a few says nothing about the rest of it.
+        if (users.length * 2 >= chunk.length) answered.push(...chunk)
+        else short++
 
         for (const u of users) {
           if (!u.id || !Number.isFinite(u.id)) continue
+          back.add(u.id)
           const phone =
             typeof u.phone === "string" || typeof u.phone === "number" ? normalizeUsPhone(String(u.phone)) : null
           employees.push({
@@ -154,6 +173,15 @@ export async function refreshHarriEmployees(
       const rows = dedupeByKey(employees, (r) => String(r.userId))
       const upserted = rows.length
       const changed = await upsertChangedRows(prisma, HARRI_EMPLOYEE_UPSERT, rows)
+
+      // Asked about, answered, and not on the list: no longer on this store's
+      // team.
+      const was = new Set(active)
+      const gone = answered.filter((id) => was.has(id) && !back.has(id))
+      if (gone.length > 0) {
+        await prisma.harriEmployee.updateMany({ where: { storeId, userId: { in: gone } }, data: { status: "INACTIVE" } })
+      }
+      if (short > 0 && chunksFailed === 0) markPartial(`Harri left most people out of ${short} staff list requests; nobody in them was changed`)
 
       addRows(upserted)
       // Store checks: new people get a PIN, people who left lose theirs. The

@@ -92,6 +92,7 @@ async function main() {
   const { sanitizeInvoiceDate } = await import("@/lib/invoice-sanity")
   const { lineMatchesPrior, packDoubt } = await import("@/lib/invoice-pack-prior")
   const { loadPackHistory } = await import("@/lib/invoice-pack-prior-load")
+  const { heldReasons } = await import("@/lib/counter/no-charge")
   const { deriveCanonicalCost } = await import("@/lib/ingredient-cost")
   const { bustTags } = await import("@/lib/cache/cached")
 
@@ -151,7 +152,7 @@ async function main() {
         if (a.deliveryAddress && a.storeId) confirmed.set(addressKey(a.deliveryAddress), a.storeId)
       }
       const skus = [...new Set(held.flatMap((i) => i.lineItems.map((l) => l.sku)).filter((s): s is string => !!s))]
-      const { priors, history } = await loadPackHistory(accountId, skus)
+      const { priors, history, saved } = await loadPackHistory(accountId, skus)
 
       console.log(`\nAccount ${accountId}: ${held.length} held invoice(s)`)
       for (const inv of held) {
@@ -183,7 +184,7 @@ async function main() {
           dateSuspect,
           match,
           isPackConfirmed: (li) => lineMatchesPrior(inv.vendorName, li, priors),
-          packDoubt: (li) => packDoubt(inv.vendorName, li, history),
+          packDoubt: (li) => packDoubt(inv.vendorName, li, history, saved),
         })
 
         const label =
@@ -214,6 +215,10 @@ async function main() {
         else stillHeld++
 
         if (!APPLY) continue
+        // What the owner said about goods at no charge is not the sync's to re-decide.
+        const held = heldReasons(inv.reviewReasons)
+        const answers = (Array.isArray(inv.reviewReasons) ? inv.reviewReasons : []).filter((r) => !held.includes(r))
+        const kept = [...verdict.reviewReasons, ...answers]
         await prisma.invoice.update({
           where: { id: inv.id },
           data: {
@@ -222,8 +227,8 @@ async function main() {
             matchConfidence: match?.confidence ?? inv.matchConfidence,
             matchedAt: match && verdict.status === "MATCHED" ? new Date() : undefined,
             reviewReasons:
-              verdict.reviewReasons.length > 0
-                ? (verdict.reviewReasons as unknown as PrismaTypes.InputJsonValue)
+              kept.length > 0
+                ? (kept as unknown as PrismaTypes.InputJsonValue)
                 : Prisma.DbNull,
           },
         })

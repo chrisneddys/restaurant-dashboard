@@ -16,6 +16,7 @@
 import type { InvoiceExtraction, InvoiceExtractionLineItem } from "@/types/invoice"
 import { canonicalizeUnit, convert } from "@/lib/unit-conversion"
 import { isNameSizeReadAsCount, isThousandReadAsMillion, looksLikePaperCountPack } from "@/lib/invoice-sanity"
+import { COST_SPIKE_THRESHOLD } from "@/lib/invoice-line-shape"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 
 /** Minimum agreeing prior lines before a shape is trusted as a prior. */
@@ -316,6 +317,49 @@ export function groupPackHistory(rows: PriorShapeRow[]): Map<string, PriorShapeR
   return grouped
 }
 
+/** What one case of an item holds, as the owner saved it on Sizes & list. */
+export interface SavedCase {
+  amount: number
+  /** The item's recipe unit. */
+  unit: string
+}
+
+/**
+ * A line's case as a multiple of the saved one (1 = the same), or null when the
+ * two can't be compared: not sold by the case, no pack read, or a size in
+ * another kind of unit ("2 × 9 IN" of containers counted one by one).
+ */
+function caseAgainstSaved(
+  row: Pick<PriorShapeRow, "unit" | "packSize" | "unitSize" | "unitSizeUom">,
+  saved: SavedCase | undefined,
+): number | null {
+  if (!saved || !(saved.amount > 0) || row.unit?.trim().toUpperCase() !== "CS" || !row.packSize || !row.unitSize) return null
+  const [from, to] = [uomClass(row.unitSizeUom), uomClass(saved.unit)]
+  const per = from === to ? 1 : convert(1, from, to)
+  return per == null ? null : (row.packSize * row.unitSize * per) / saved.amount
+}
+
+const agrees = (ratio: number) => Math.abs(ratio - 1) <= SAME_PRICE
+/** Too far off to be another pack of the same item: that is a misread. */
+const farOff = (ratio: number) => ratio >= COST_SPIKE_THRESHOLD || ratio <= 1 / COST_SPIKE_THRESHOLD
+
+/**
+ * Earlier reads that cannot be right, taken out before they vote: ketchup
+ * packets were read as 10 × 9 GM on three bills where the case holds 1,000, and
+ * three votes would have turned the next right bill into the misread (#577). A
+ * read the owner approved stays.
+ */
+export function withoutMisreads(rows: PriorShapeRow[], saved: ReadonlyMap<string, SavedCase>): PriorShapeRow[] {
+  return rows.filter((r) => {
+    if (r.approved) return true
+    const ratio = caseAgainstSaved(r, saved.get(priorKey(r.vendorName, r.sku) ?? ""))
+    return ratio === null || !farOff(ratio)
+  })
+}
+
+/** Earlier bills that must read the same case before it stands against the saved size. */
+const SETTLES_SAVED = 2
+
 /**
  * Two packs of the same goods hold different amounts. False when either is
  * missing or the two can't be compared ("24 × 16.9 OZ" and "24 × 500 ML").
@@ -339,14 +383,32 @@ function amountsDiffer(a: Pick<PriorShapeRow, "packSize" | "unitSize" | "unitSiz
  *
  * The first bill can be the wrong one, so the doubt ends once the same amount
  * has been read on a second bill; from there the votes decide.
+ *
+ * The case size saved for the item is asked first. A line that agrees with it
+ * is not doubted. One that disagrees is, until two earlier bills (or one the
+ * owner approved) read the same: a vendor's case can really hold another
+ * amount. Five times off or more is never another case, however often read.
  */
 export function packDoubt(
   vendorName: string | null,
   line: InvoiceExtractionLineItem,
   history: Map<string, PriorShapeRow[]>,
+  saved?: ReadonlyMap<string, SavedCase>,
 ): string | null {
   const key = priorKey(vendorName, line.sku)
   const rows = key ? history.get(key) : undefined
+  const savedCase = key ? saved?.get(key) : undefined
+  const ratio = caseAgainstSaved(line, savedCase)
+  if (savedCase && ratio !== null) {
+    if (agrees(ratio)) return null
+    const alike = (rows ?? []).filter((r) => {
+      const other = caseAgainstSaved(r, savedCase)
+      return other !== null && agrees(other / ratio)
+    })
+    if (alike.some((r) => r.approved) || (!farOff(ratio) && alike.length >= SETTLES_SAVED)) return null
+    const size = `${Math.round(savedCase.amount * 100) / 100} ${savedCase.unit}`
+    return `the size saved for this item is ${size} a case, this bill reads ${line.packSize} × ${line.unitSize} ${line.unitSizeUom ?? "CT"}`
+  }
   if (!rows) return null
   const unit = line.unit?.trim().toUpperCase() ?? ""
   const order = canonicalizeUnit(line.unit)
@@ -406,14 +468,16 @@ export function lineMatchesPrior(
  * historical prior for the same (vendor, sku). Only fires when the line's
  * order unit matches the prior's (overriding across unit semantics would
  * corrupt quantity math). Arithmetically equivalent splits (10×100 vs
- * 1×1000 CT) are left untouched.
+ * 1×1000 CT) are left untouched, and so is a line that agrees with the case
+ * size saved for the item.
  *
  * Returns the (possibly new) extraction plus a correction record per
  * rewritten line for logging.
  */
 export function applyPackShapePriors(
   extraction: InvoiceExtraction,
-  priors: Map<string, PackShapePrior>
+  priors: Map<string, PackShapePrior>,
+  saved?: ReadonlyMap<string, SavedCase>,
 ): { extraction: InvoiceExtraction; corrections: PackPriorCorrection[] } {
   if (priors.size === 0) return { extraction, corrections: [] }
 
@@ -428,6 +492,9 @@ export function applyPackShapePriors(
 
     if ((line.unit?.trim().toUpperCase() ?? "") !== prior.unit) return line
     if (lineAgreesWithPrior(line, prior)) return line
+    // The bill and the size the owner saved say the same: older bills don't overrule both.
+    const ratio = caseAgainstSaved(line, saved?.get(key))
+    if (ratio !== null && agrees(ratio)) return line
 
     corrections.push({
       lineNumber: line.lineNumber,

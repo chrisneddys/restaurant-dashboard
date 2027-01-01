@@ -1897,7 +1897,7 @@ function weeksSection(sd: SectionData<LaborTrendWeek[]>, range: DateRange, today
       ? notComputed<LaborWeeksView>(
           `No sales or labor are on file for the last ${TREND_WEEKS} weeks, so there are no weeks to compare.`,
         )
-      : ready(buildLaborWeeks(weeks, isoDay(range.start), isoDay(range.end), isoDay(today))),
+      : ready(buildLaborWeeks(weeks, isoDay(range.start), isoDay(range.end), businessDay(today))),
   )
 }
 

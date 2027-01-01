@@ -7,7 +7,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("@/lib/checks/close", () => ({ reopenAfterHoursChange: vi.fn(async () => 0) }))
 vi.mock("next-auth", () => ({ getServerSession: vi.fn() }))
 vi.mock("@/lib/auth", () => ({ authOptions: {}, hasOwnerAccess: () => true }))
-vi.mock("@/lib/auth-scope", () => ({ requireOwnerStore: vi.fn() }))
+vi.mock("@/lib/auth-scope", () => ({ requireOwnerStore: vi.fn(async (id: string) => ({ id })) }))
 vi.mock("@/lib/checks/email", () => ({ sendPinEmail: vi.fn() }))
 vi.mock("@/lib/prisma", () => ({
   prisma: {

@@ -14,11 +14,12 @@ import {
 import type { SectionSources } from "@/lib/counter/adapters/types";
 import type {
   DeskItem,
+  FreeRow,
   InvoiceWeek,
   InvoicesSections,
 } from "@/lib/counter/adapters/invoices";
 import type { PriceSections } from "@/lib/counter/adapters/prices";
-import { confirmInvoiceStore, resolveInvoiceReview, undoInvoiceStore } from "@/lib/counter/actions/invoice";
+import { answerNoCharge, confirmInvoiceStore, resolveInvoiceReview, undoInvoiceStore } from "@/lib/counter/actions/invoice";
 import {
   Answer,
   type ActResult,
@@ -223,6 +224,7 @@ export function CounterInvoicesClient({
 function needsMeta(w: InvoiceWeek): string {
   const parts: string[] = []
   if (w.needs.length > 0) parts.push(`${plural(w.needs.length, "invoice")} · ${w.needsTotal}`)
+  if (w.free.length > 0) parts.push(`${plural(w.free.length, "free line")} to confirm`)
   if (w.missing.length > 0) parts.push(`${plural(w.missing.length, "bill")} may be missing`)
   if (w.unlinked) parts.push(`${plural(w.unlinked.lines, "line")} to link`)
   return parts.length > 0 ? parts.join(" · ") : "nothing waiting"
@@ -301,7 +303,7 @@ function Needs({ week, onNote }: { week: InvoiceWeek; onNote: (n: Note) => void 
   const leaving = useLeaving();
   const [allMissing, setAllMissing] = useState(false);
   const missing = allMissing ? week.missing : week.missing.slice(0, MISSING_ROWS);
-  if (week.needs.length === 0 && !week.unlinked && week.missing.length === 0) {
+  if (week.needs.length === 0 && !week.unlinked && week.missing.length === 0 && week.free.length === 0) {
     return (
       <p className="sh-empty">
         Nothing needs you. Every invoice is checked and every line is linked.
@@ -344,6 +346,9 @@ function Needs({ week, onNote }: { week: InvoiceWeek; onNote: (n: Note) => void 
             </ButtonRow>
           </NeedsYouItem>
         ) : null}
+        {week.free.map((f) => (
+          <Free key={f.key} row={f} onNote={onNote} leaving={leaving} />
+        ))}
         {missing.map((m) => (
           <NeedsYouItem key={m.key} what={m.title} why={`${m.body} Worth asking them to send it again.`}>
             <ButtonRow>
@@ -371,6 +376,44 @@ const SAVE_ERRORS: Record<string, string> = {
 };
 
 type Note = { tone: "good" | "bad"; text: string; undo?: () => void };
+
+/** Goods at no charge: did they come, or did the vendor run out? */
+function Free({ row, onNote, leaving }: { row: FreeRow; onNote: (note: Note) => void; leaving: ReturnType<typeof useLeaving> }) {
+  const surface = useSurfaceHref();
+  const { act, stateOf, doneOf, busy, error } = useAct();
+  const say = (arrived: boolean) =>
+    act<ActResult>(arrived ? "yes" : "no", () => answerNoCharge(row.invoiceId, row.key, arrived), {
+      done: "Saved",
+      onDone: () => {
+        leaving.keep(row.key);
+        onNote({
+          tone: "good",
+          text: arrived ? "Saved. It counts as stock that cost nothing." : "Saved. It is not counted as stock.",
+          undo: () =>
+            act<ActResult>("undo", () => answerNoCharge(row.invoiceId, row.key, null), {
+              onDone: () => leaving.restore(row.key),
+              onFailed: () => onNote({ tone: "bad", text: "That could not be changed back. Open the invoice to change it." }),
+            }),
+        });
+      },
+    });
+  return (
+    <NeedsYouItem leaving={leaving.isLeaving(row.key)} what={row.title} why={row.body}>
+      <ButtonRow>
+        <Button variant="primary" state={stateOf("yes")} doneLabel={doneOf("yes")} disabled={busy} onClick={() => say(true)}>
+          Yes, free
+        </Button>
+        <Button state={stateOf("no")} doneLabel={doneOf("no")} disabled={busy} onClick={() => say(false)}>
+          No, not delivered
+        </Button>
+        <ButtonLink variant="quiet" href={surface(row.href)}>
+          Open invoice
+        </ButtonLink>
+      </ButtonRow>
+      {error ? <Notice tone="bad">{"That didn't save. Try again, or open the invoice."}</Notice> : null}
+    </NeedsYouItem>
+  );
+}
 
 function Task({
   n,

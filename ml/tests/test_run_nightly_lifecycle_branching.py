@@ -73,6 +73,31 @@ def test_warming_up_stores_get_transfer_writes(
     assert mock_rev.call_args.args[0] == "store-gln"
 
 
+def test_warming_up_stores_are_scored_before_the_promotion_check():
+    """Without a scored past there is never anything to promote on (#496)."""
+    from ml.run_nightly import main
+    order: list[str] = []
+
+    def note(name, value=None):
+        return lambda *_a, **_k: (order.append(name), value)[1]
+
+    with patch("ml.run_nightly.connect") as mock_connect, \
+         patch("ml.run_nightly.list_stores_by_stage") as mock_list, \
+         patch("ml.run_nightly.resolve_hollywood_store_id", return_value="store-hwd"), \
+         patch("ml.run_nightly.run_transfer_forecasts_for_store", return_value={"ok": True}), \
+         patch("ml.run_nightly.run_revenue_for_store", return_value={"ok": True}), \
+         patch("ml.run_nightly.reconcile_past_forecasts", side_effect=note("reconcile", {"ok": True})), \
+         patch("ml.run_nightly.run_evaluation_pass", side_effect=note("evaluate", 1)), \
+         patch("ml.run_nightly.run_consistency_check"), \
+         patch("ml.run_nightly.maybe_promote_to_ready", side_effect=note("promote", {"promoted": False})):
+        mock_list.side_effect = _stage_dispatcher({
+            ("pre_open",): [], ("warming_up",): ["store-gln"], ("ready",): [],
+        })
+        mock_connect.return_value.__enter__.return_value = MagicMock()
+        assert main() == 0
+    assert order == ["reconcile", "evaluate", "promote"]
+
+
 @patch("ml.run_nightly.run_anomaly_detection_for_store", return_value={"ok": True})
 @patch("ml.run_nightly.run_elasticity_for_store", return_value={"ok": True})
 @patch("ml.run_nightly.reconcile_past_forecasts", return_value={"ok": True})
@@ -223,3 +248,28 @@ def test_never_trained_reads_succeeded_runs_for_that_store_and_target():
 
         cur.fetchone.return_value = (1,)
         assert run_nightly._never_trained("store-hwd", "MENU_ITEM") is False
+
+
+def _promote(row):
+    from ml.run_nightly import maybe_promote_to_ready
+
+    with patch("ml.run_nightly.connect") as mock_connect, \
+         patch("ml.run_nightly.transfer_forecast_wape", return_value=0.30), \
+         patch("ml.run_nightly.flip_to_ready") as flip:
+        cur = MagicMock()
+        cur.fetchone.return_value = row
+        mock_connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cur
+        result = maybe_promote_to_ready("store-gln", {"sample_size": 90})
+        return result, flip.called, cur.execute.call_args.args[0]
+
+
+def test_promotion_reads_the_pooled_score_over_two_weeks():
+    result, flipped, sql = _promote((0.10, 14))
+    assert result["promoted"] and flipped
+    assert '"horizonDay" = 0' in sql
+
+
+def test_a_few_scored_days_do_not_promote():
+    result, flipped, _ = _promote((0.01, 3))
+    assert result == {"store_id": "store-gln", "promoted": False, "reason": "scored_days=3"}
+    assert not flipped

@@ -9,7 +9,7 @@ import {
 } from "@/lib/counter/adapters/types"
 import { mapReady, type SectionData } from "@/lib/counter/section-data"
 import { reasonWords } from "@/lib/counter/invoice-reasons"
-import { BILL_ITEM_SELECT, billLineWords, billPrice, billReading } from "@/lib/counter/bill-line"
+import { BILL_ITEM_SELECT, billLineWords, billQty, billPrice, billReading } from "@/lib/counter/bill-line"
 import { usualPriceWords } from "@/lib/counter/shown-unit"
 import { AROUND_DAYS, overchargesIn, type Overcharge } from "@/lib/counter/overcharge"
 import { loadPriceMoves } from "@/lib/counter/price-move"
@@ -19,6 +19,7 @@ import { logger } from "@/lib/logger"
 import { loadPacks } from "@/lib/counter/adapters/shown-units"
 import { unitWord } from "@/lib/counter/bill-units"
 import { plainName } from "@/lib/counter/plain-names"
+import { askWords, chargedKeys, heldReasons, isAsked, isFreeLine, noChargeAnswers, type NoChargeAnswer } from "@/lib/counter/no-charge"
 import { invoiceStanding } from "@/lib/counter/page-words"
 import { clock, weekdayDay } from "@/lib/counter/when"
 import { shortStoreName } from "@/lib/checks/names"
@@ -122,6 +123,8 @@ export interface InvoiceCheck {
   tone: "good" | "bad" | "warn"
   title: string
   body: string
+  /** Goods at no charge: the line to answer for, and what was answered. Null until someone does. */
+  free?: { lineId: string; arrived: boolean | null }
 }
 
 export interface InvoiceReasons {
@@ -133,6 +136,7 @@ export interface InvoiceReasons {
    * arithmetic under the lines.
    */
   checks: InvoiceCheck[]
+  invoiceId: string
   meta: string
   note: string
 }
@@ -229,6 +233,9 @@ interface Loaded {
   referenceLabel: string
   gap: number | null
   reasons: Reason[]
+  /** Lines at no charge nobody has answered for. */
+  free: Set<string>
+  freeAnswers: Map<string, NoChargeAnswer>
   matchConfidence: number | null
   storeName: string | null
   email: { from: string | null; subject: string | null; at: Date | null; attachment: string | null }
@@ -366,6 +373,21 @@ function custodyOf(
   }
 }
 
+/** Of a bill's free lines, the ones this vendor charges for on other bills. */
+async function askedLines<L extends Parameters<typeof isAsked>[1] & { id: string }>(accountId: string, vendorName: string, lines: L[]): Promise<string[]> {
+  if (lines.length === 0) return []
+  const others = await prisma.invoiceLineItem.findMany({
+    where: {
+      sku: { in: lines.flatMap((l) => (l.sku ? [l.sku] : [])) },
+      extendedPrice: { gt: 0 },
+      invoice: { accountId, status: { not: "REJECTED" } },
+    },
+    select: { sku: true, extendedPrice: true, invoice: { select: { vendorName: true } } },
+  })
+  const charged = chargedKeys(others.map((o) => ({ vendorName: o.invoice.vendorName, sku: o.sku, extendedPrice: o.extendedPrice })))
+  return lines.filter((l) => isAsked(vendorName, l, charged)).map((l) => l.id)
+}
+
 async function loadInvoice(input: InvoiceInput): Promise<Loaded | null> {
   const { invoiceId, accountId } = input
 
@@ -424,10 +446,17 @@ async function loadInvoice(input: InvoiceInput): Promise<Loaded | null> {
   // for what that rules out and `custodyOf` for what it does prove.
   const custody = custodyOf(inv.rawExtractionJson, inv.lineItems)
 
-  const reasons = Array.isArray(inv.reviewReasons) ? (inv.reviewReasons as unknown as Reason[]) : []
+  const reasons = heldReasons(inv.reviewReasons) as Reason[]
   // A line the sync could not trust keeps the bill's own words: converting a
   // misread size would print a case price nobody was charged.
   const doubted = new Set(reasons.flatMap((r) => r.lineNumbers ?? []))
+
+  const freeAnswers = noChargeAnswers(inv.reviewReasons)
+  const free = new Set(
+    inv.status === "REJECTED" || inv.isReturn
+      ? []
+      : await askedLines(accountId, inv.vendorName, inv.lineItems.filter((l) => !freeAnswers.has(l.id) && isFreeLine(l))),
+  )
 
   return {
     id: inv.id,
@@ -469,6 +498,9 @@ async function loadInvoice(input: InvoiceInput): Promise<Loaded | null> {
     referenceLabel: tie.referenceKind === "subtotal" ? "subtotal" : "total before tax",
     gap: tie.reconciles ? null : tie.gap,
     reasons,
+    free,
+    // A return or a bill set aside is not stock, so there is nothing to change there.
+    freeAnswers: inv.status === "REJECTED" || inv.isReturn ? new Map() : freeAnswers,
     matchConfidence: inv.matchConfidence,
     storeName: inv.store?.name ? shortStoreName(inv.store.name) : null,
     email: {
@@ -838,6 +870,30 @@ function checksOf(d: Loaded, high: HighLines): InvoiceCheck[] {
   ]
 
   for (const l of d.lines) {
+    const answer = d.freeAnswers.get(l.id)
+    const name = l.matchedTo ?? plainName(l.productName)
+    if (d.free.has(l.id)) {
+      checks.push({
+        key: `free:${l.id}`,
+        tone: "warn",
+        title: askWords(l.words.qty, name),
+        body: "A vendor does this to make up for a short order, or when it ran out and sent none. Until you say, it counts as delivered.",
+        free: { lineId: l.id, arrived: null },
+      })
+    } else if (answer) {
+      checks.push({
+        key: `free:${l.id}`,
+        tone: "good",
+        title: answer.arrived ? `${name} arrived at no charge` : `${name} at no charge did not arrive`,
+        body: answer.arrived
+          ? "You said it came, so it counts as stock that cost nothing."
+          : `The bill lists ${billQty(answer.quantity, l.unit)}. You said none came, so none of it counts as stock.`,
+        free: { lineId: l.id, arrived: answer.arrived },
+      })
+    }
+  }
+
+  for (const l of d.lines) {
     const o = high.get(l.lineNumber)
     if (!o) continue
     checks.push({
@@ -870,12 +926,15 @@ const usualOnBill = (l: LineRow, o: Overcharge) => (l.unitPrice * o.usual) / o.r
 function reasonsOf(d: Loaded, high: HighLines): InvoiceReasons {
   return {
     checks: checksOf(d, high),
+    invoiceId: d.id,
     meta:
       d.reasons.length > 0
         ? `${count(d.reasons.length)} to check`
-        : high.size > 0
-          ? "a price is higher than usual"
-          : "nothing to check",
+        : d.free.size > 0
+          ? "a free line to confirm"
+          : high.size > 0
+            ? "a price is higher than usual"
+            : "nothing to check",
     note:
       d.reasons.length > 0
         ? "These are the things we were not sure of when we read the bill."

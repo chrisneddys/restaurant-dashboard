@@ -1,3 +1,4 @@
+import { heldReasons } from "@/lib/counter/no-charge"
 import { cache } from "react"
 import { getAccountStores } from "@/lib/account-stores"
 import { loadCheckGrid, shortName } from "@/lib/checks/data"
@@ -103,7 +104,7 @@ export function getStoreDaySectionPromises(input: { accountId: string; storeId: 
         total: r.totalAmount,
         day: r.invoiceDate ? dbToDay(r.invoiceDate) : day,
         review: r.status === "REVIEW",
-        reasons: Array.isArray(r.reviewReasons) ? r.reviewReasons.flatMap((x) => (x && typeof x === "object" && "kind" in x ? [String(x.kind)] : [])) : [],
+        reasons: heldReasons(r.reviewReasons).flatMap((x) => (x && typeof x === "object" && "kind" in x ? [String(x.kind)] : [])),
       })),
     )
   // One of these failing is that section's failure, said there. Left bare, a

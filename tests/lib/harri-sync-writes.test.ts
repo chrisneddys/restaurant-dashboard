@@ -23,7 +23,7 @@ vi.mock("@/lib/monitoring/job-run", () => ({
   ),
 }))
 
-vi.mock("@/lib/checks/setup", () => ({ syncCrewFromHarri: vi.fn(async () => {}) }))
+vi.mock("@/lib/checks/setup", () => ({ harriIsActive: (s: string | null) => s !== "INACTIVE", syncCrewFromHarri: vi.fn(async () => {}) }))
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -32,6 +32,8 @@ vi.mock("@/lib/prisma", () => ({
       update: vi.fn(async () => ({})),
     },
     harriTimekeepingAlert: { findMany: vi.fn(async () => [{ userId: 8 }, { userId: 9 }]) },
+    harriEmployee: { findMany: vi.fn(async (): Promise<unknown[]> => []), updateMany: vi.fn(async () => ({ count: 0 })) },
+    crewMember: { findMany: vi.fn(async (): Promise<unknown[]> => []) },
     harriShift: { findMany: vi.fn(async () => [{ userId: 9 }]) },
     jobRun: { update: vi.fn(async () => ({})) },
     $executeRaw: vi.fn(async (sql: RawSql) => {
@@ -200,5 +202,22 @@ describe("refreshHarriEmployees — change-only bulk write", () => {
     expect(writes[0].values).toEqual(expect.arrayContaining([STORE, 8, 9, "Ana", "Bo"]))
     expect(r).toEqual({ requested: 2, fetched: 2, upserted: 2, changed: 1 })
     expect(prisma.$executeRaw).toHaveBeenCalledTimes(1)
+  })
+
+  it("asks about everyone still active, and switches off only the ones left out of a full answer", async () => {
+    vi.mocked(prisma.harriEmployee.findMany).mockResolvedValue([{ userId: 8, status: "ACTIVE" }, { userId: 20, status: "ACTIVE" }, { userId: 21, status: "INACTIVE" }] as never)
+    vi.mocked(prisma.crewMember.findMany).mockResolvedValue([{ harriUserId: 22 }] as never)
+    vi.mocked(harriFetch).mockResolvedValue({ data: [8, 9, 22].map((id) => ({ id, first_name: "A", status: "ACTIVE" })) } as never)
+    const r = await refreshHarriEmployees({ storeId: STORE, brandId: 1, triggeredBy: "manual" })
+    expect(r.requested).toBe(4)
+    expect(prisma.harriEmployee.updateMany).toHaveBeenCalledWith({ where: { storeId: STORE, userId: { in: [20] } }, data: { status: "INACTIVE" } })
+    expect(markPartial).not.toHaveBeenCalled()
+
+    // Most of them missing is a short list, not a walkout.
+    vi.mocked(prisma.harriEmployee.updateMany).mockClear()
+    vi.mocked(harriFetch).mockResolvedValue({ data: [{ id: 9, first_name: "A", status: "ACTIVE" }] } as never)
+    await refreshHarriEmployees({ storeId: STORE, brandId: 1, triggeredBy: "manual" })
+    expect(prisma.harriEmployee.updateMany).not.toHaveBeenCalled()
+    expect(markPartial).toHaveBeenCalled()
   })
 })
