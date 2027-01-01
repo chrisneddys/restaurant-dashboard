@@ -41,6 +41,16 @@ describe("syncCrewFromHarri phone", () => {
     expect(prisma.crewMember.update).not.toHaveBeenCalled()
   })
 
+  it("fills an empty email, and never replaces one already on the crew row (#494)", async () => {
+    asMock(prisma.harriEmployee.findMany).mockResolvedValue([emp({ phone: null, email: "old@x.com" })])
+    asMock(prisma.crewMember.findMany).mockResolvedValue([crew({ email: "typed@x.com" })])
+    await syncCrewFromHarri("s1")
+    expect(prisma.crewMember.update).not.toHaveBeenCalled()
+    asMock(prisma.crewMember.findMany).mockResolvedValue([crew({})])
+    await syncCrewFromHarri("s1")
+    expect(prisma.crewMember.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ email: "old@x.com" }) }))
+  })
+
   it("gives a new crew member Harri's number", async () => {
     asMock(prisma.harriEmployee.findMany).mockResolvedValue([emp({ userId: 2 })])
     asMock(prisma.crewMember.findMany).mockResolvedValue([])
