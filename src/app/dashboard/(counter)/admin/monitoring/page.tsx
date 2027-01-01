@@ -27,6 +27,7 @@ export default async function MonitoringPage({
 }) {
   const session = await getServerSession(authOptions)
   if (!session) redirect("/login")
+  if (session.user.role !== "DEVELOPER") redirect("/dashboard/forbidden")
 
   const tab = monitoringTabOf((await searchParams).tab)
   const sections = chooseSections(getMonitoringPlainSectionPromises({ accountId: session.user.accountId }), ["head", tab])

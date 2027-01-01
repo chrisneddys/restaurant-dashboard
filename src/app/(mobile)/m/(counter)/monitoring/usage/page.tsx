@@ -15,13 +15,14 @@ export default async function Page({
 }) {
   const session = await getServerSession(authOptions)
   if (!session) redirect("/login")
+  if (session.user.role !== "DEVELOPER") redirect("/m/forbidden")
 
   const tab = usageTabOf((await searchParams).tab)
   const sections = getUsageSectionPromises()
 
   return (
     <>
-      <CounterPhoneUsageClient sections={sections} tab={tab} canEdit={session.user?.role === "DEVELOPER"} />
+      <CounterPhoneUsageClient sections={sections} tab={tab} canEdit />
       <span hidden data-perf-ready="/m/monitoring/usage" />
     </>
   )

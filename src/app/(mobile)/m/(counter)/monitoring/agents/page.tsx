@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic"
 export default async function Page() {
   const session = await getServerSession(authOptions)
   if (!session) redirect("/m/login")
+  if (session.user.role !== "DEVELOPER") redirect("/m/forbidden")
 
   const sections = getAgentsSectionPromises({ accountId: session.user.accountId })
 

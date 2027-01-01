@@ -959,9 +959,10 @@ async function runSync(
   ]
   let packPriors: PackHistory["priors"] = new Map()
   let packHistory: PackHistory["history"] = new Map()
+  let savedCases: PackHistory["saved"] = new Map()
   if (priorSkus.length > 0) {
     try {
-      ;({ priors: packPriors, history: packHistory } = await loadPackHistory(accountId, priorSkus))
+      ;({ priors: packPriors, history: packHistory, saved: savedCases } = await loadPackHistory(accountId, priorSkus))
     } catch (err) {
       logger.error("[invoice-sync] pack-shape prior lookup failed — continuing without priors:", err)
     }
@@ -1105,7 +1106,7 @@ async function runSync(
 
     const packAnomalies = findPackShapeAnomalies(inv.extraction.lineItems, {
       isConfirmed: (li) => lineMatchesPrior(inv.extraction.vendorName, li, packPriors),
-      doubt: (li) => packDoubt(inv.extraction.vendorName, li, packHistory),
+      doubt: (li) => packDoubt(inv.extraction.vendorName, li, packHistory, savedCases),
     })
     for (const a of packAnomalies) {
       logger.warn(
@@ -1168,7 +1169,7 @@ async function runSync(
       dateSuspect,
       match,
       isPackConfirmed: (li) => lineMatchesPrior(inv.extraction.vendorName, li, packPriors),
-      packDoubt: (li) => packDoubt(inv.extraction.vendorName, li, packHistory),
+      packDoubt: (li) => packDoubt(inv.extraction.vendorName, li, packHistory, savedCases),
     })
     // The vendor account and the address disagree about the store (#411):
     // held with the one "which store?" question, money otherwise verified.
