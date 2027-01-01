@@ -583,13 +583,13 @@ export async function setStoresClosed(input: {
       return { ok: false, error: "Bad date" }
     }
     if (input.day > addDays(todayLA(new Date()), MAX_DAYS_AHEAD)) return { ok: false, error: "Pick a day within the next year" }
-    const storeIds = [...new Set(input.storeIds)]
-    if (storeIds.length === 0 || storeIds.length > 50) return { ok: false, error: "Pick a store" }
+    const asked = [...new Set(input.storeIds)]
+    if (asked.length === 0 || asked.length > 50) return { ok: false, error: "Pick a store" }
     const { closesAtMin } = input
     if (closesAtMin !== undefined && !(closesAtMin % 60 === 0 && closesAtMin >= 6 * 60 && closesAtMin < 24 * 60)) {
       return { ok: false, error: "Pick a closing time" }
     }
-    await Promise.all(storeIds.map((id) => requireOwnerStore(id)))
+    const storeIds = (await Promise.all(asked.map((id) => requireOwnerStore(id)))).map((s) => s.id)
     const businessDate = dayToDb(input.day)
     const those = { where: { storeId: { in: storeIds }, businessDate } }
     if (input.closed && closesAtMin !== undefined) {
@@ -637,22 +637,22 @@ export async function setStoresClosed(input: {
  */
 export async function setChecksPaused(input: { storeId: string; paused: boolean }): Promise<ActionResult> {
   try {
-    await requireOwnerStore(input.storeId)
+    const { id: storeId } = await requireOwnerStore(input.storeId)
     const open = await prisma.checkPause.findFirst({
-      where: { storeId: input.storeId, resumedAt: null },
+      where: { storeId, resumedAt: null },
       select: { id: true, pausedAt: true },
       orderBy: { pausedAt: "asc" },
     })
     if (input.paused) {
-      if (!open) await prisma.checkPause.create({ data: { storeId: input.storeId } })
+      if (!open) await prisma.checkPause.create({ data: { storeId } })
     } else if (open) {
-      const practice = { storeId: input.storeId, at: { gte: open.pausedAt } }
+      const practice = { storeId, at: { gte: open.pausedAt } }
       const shots = await prisma.checkMark.findMany({ where: { ...practice, photoKey: { not: null } }, select: { photoKey: true } })
       await prisma.$transaction([
         // Every open pause, in case a double click opened two.
-        prisma.checkPause.updateMany({ where: { storeId: input.storeId, resumedAt: null }, data: { resumedAt: new Date() } }),
+        prisma.checkPause.updateMany({ where: { storeId, resumedAt: null }, data: { resumedAt: new Date() } }),
         prisma.checkMark.deleteMany({ where: practice }),
-        prisma.checkStart.deleteMany({ where: { storeId: input.storeId, startedAt: { gte: open.pausedAt } } }),
+        prisma.checkStart.deleteMany({ where: { storeId, startedAt: { gte: open.pausedAt } } }),
       ])
       // Practice photos go with their ticks: nothing would find them again.
       if (shots.length > 0) after(() => deleteCheckObjects(shots.flatMap((s) => [s.photoKey!, checkThumbKey(s.photoKey!)])))

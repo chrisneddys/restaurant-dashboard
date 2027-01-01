@@ -109,3 +109,11 @@ describe("requireOwnerStore", () => {
     )
   })
 })
+
+describe("requireOwnerStore takes one store id", () => {
+  it.each([undefined, null, "", { not: "x" }, ["s1"]])("refuses %j before reading anything", async (id) => {
+    mockedSession.mockResolvedValue({ user })
+    await expect(requireOwnerStore(id as never)).rejects.toThrow("Store not found")
+    expect(findFirst).not.toHaveBeenCalled()
+  })
+})
