@@ -24,12 +24,13 @@ vi.mock("@/lib/counter/actions/invoice", () => ({
   markInvoiceReturn: vi.fn(),
   resolveInvoiceReview: vi.fn(),
   confirmInvoiceStore: vi.fn(),
+  answerNoCharge: vi.fn(),
 }))
 
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
 import { loadSoldRows, loadUseInputs } from "@/lib/counter/adapters/bought-vs-sold"
-import { confirmInvoiceStore } from "@/lib/counter/actions/invoice"
+import { answerNoCharge, confirmInvoiceStore } from "@/lib/counter/actions/invoice"
 import { getInvoicesSectionPromises } from "@/lib/counter/adapters/invoices"
 import { getInvoiceSectionPromises } from "@/lib/counter/adapters/invoice"
 import { ready } from "@/lib/counter/section-data"
@@ -234,6 +235,38 @@ describe("Invoices · This week", () => {
     if (week.status !== "ready") throw new Error(week.status)
     expect(week.data.missing).toEqual([])
     asMock(prisma.canonicalIngredient.findMany).mockResolvedValue([])
+  })
+
+  it("asks whether goods at no charge came, until someone says (#572)", async () => {
+    const mix = (id: string, over: Record<string, unknown>) => ({ ...listLine(50), id, lineNumber: 1, sku: "7087727", productName: "ICE CREAM MIX", canonicalIngredient: { name: "ice cream mix" }, quantity: 6, ...over })
+    const paid = { ...inv("paid", "MATCHED", [], 300), invoiceDate: new Date("2026-08-01T00:00:00.000Z"), lineItems: [mix("l0", { extendedPrice: 300 })] }
+    const free = { ...inv("free", "MATCHED", [], 0), lineItems: [
+      mix("l1", { unitPrice: 0, extendedPrice: 0 }),
+      // Never charged for by this vendor, and a price read into the quantity: neither is asked about.
+      mix("l2", { sku: "999", unitPrice: 0, extendedPrice: 0 }),
+      mix("l3", { quantity: 3.19, unitPrice: 3.19, extendedPrice: 0 }),
+    ] }
+    asMock(getScopedStores).mockResolvedValue([{ id: "store_a", name: "Chris N Eddys - Van Nuys" }])
+    const load = async (bill: unknown) => {
+      asMock(prisma.invoice.findMany).mockResolvedValue([bill, paid])
+      return (await resolved(getInvoicesSectionPromises({
+        range: { start: new Date("2026-10-14T00:00:00.000Z"), end: new Date("2026-10-20T00:00:00.000Z") },
+        presetId: "d7", storeId: null, accountId: "acct_ours", today: TODAY,
+      }))).week
+    }
+    asMock(answerNoCharge).mockResolvedValue({ ok: true })
+    render(<CounterInvoicesClient sub="All stores" sections={{ week: await load(free) }} prices={{ movers }} />)
+    expect(screen.getByText("6 cases of soft serve mix at no charge. Did they arrive?")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "No, not delivered" }))
+    expect(answerNoCharge).toHaveBeenCalledWith("free", "l1", false)
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }))
+    expect(answerNoCharge).toHaveBeenLastCalledWith("free", "l1", null)
+
+    const answered = await load({ ...free, reviewReasons: [{ kind: "no_charge", message: "", lineId: "l1", arrived: true, quantity: 6 }] })
+    if (answered.status !== "ready") throw new Error(answered.status)
+    expect(answered.data.free).toEqual([])
+    // An answer is not something to check.
+    expect(answered.data.needs).toEqual([])
   })
 
   it("answers a store-only hold in one tap, and counts lines with no ingredient", async () => {

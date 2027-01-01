@@ -6,6 +6,7 @@ import {
   setInvoiceIsReturn,
   setInvoiceReviewDecision,
   setInvoiceStore,
+  setNoChargeAnswer,
 } from "@/app/actions/invoice-actions"
 
 /**
@@ -78,6 +79,18 @@ export async function confirmInvoiceStore(
 /** Undo of a store picked for a bill that had none. See `clearInvoiceStore`. */
 export async function undoInvoiceStore(invoiceId: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const result = await clearInvoiceStore(invoiceId)
+  if (!result.ok) return { ok: false, error: result.reason }
+  revalidateInvoices()
+  return { ok: true }
+}
+
+/** "Yes, free" / "No, not delivered" on goods at no charge; null is Undo. See `setNoChargeAnswer`. */
+export async function answerNoCharge(
+  invoiceId: string,
+  lineId: string,
+  arrived: boolean | null,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const result = await setNoChargeAnswer(invoiceId, lineId, arrived)
   if (!result.ok) return { ok: false, error: result.reason }
   revalidateInvoices()
   return { ok: true }

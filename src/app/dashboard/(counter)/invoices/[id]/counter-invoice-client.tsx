@@ -19,7 +19,7 @@ import {
 } from "@/components/counter"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { InvoiceCheck, InvoiceHead, InvoiceLines, InvoiceSections } from "@/lib/counter/adapters/invoice"
-import { markInvoiceReturn, resolveInvoiceReview } from "@/lib/counter/actions/invoice"
+import { answerNoCharge, markInvoiceReturn, resolveInvoiceReview } from "@/lib/counter/actions/invoice"
 import { Answer, BigNumber, BigNumbers, PageTabs, Button, ButtonLink, ButtonRow, Status, useAct } from "@/components/counter/ui"
 import { InvoiceGlyph, type InvoiceGlyphKind } from "../invoices-ui"
 import { itemHref, vendorHref } from "@/lib/counter/links"
@@ -115,6 +115,29 @@ const CHECK_GLYPH: Record<InvoiceCheck["tone"], InvoiceGlyphKind> = {
  * every status offers a way forward and a way back, and an owner who changes
  * their mind reaches for the control they used the first time.
  */
+/** Did the free goods come? Once answered, the one button left is the other answer. */
+function FreeAnswer({ invoiceId, lineId, arrived }: { invoiceId: string; lineId: string; arrived: boolean | null }) {
+  const { act, stateOf, doneOf, busy, error } = useAct()
+  const say = (key: string, yes: boolean) => act(key, () => answerNoCharge(invoiceId, lineId, yes), { done: "Saved" })
+  return (
+    <>
+      <ButtonRow>
+        {arrived !== true ? (
+          <Button state={stateOf("yes")} doneLabel={doneOf("yes")} disabled={busy} onClick={() => say("yes", true)}>
+            {arrived === null ? "Yes, free" : "It did arrive"}
+          </Button>
+        ) : null}
+        {arrived !== false ? (
+          <Button state={stateOf("no")} doneLabel={doneOf("no")} disabled={busy} onClick={() => say("no", false)}>
+            {arrived === null ? "No, not delivered" : "It did not arrive"}
+          </Button>
+        ) : null}
+      </ButtonRow>
+      {error ? <Note tight>{error === "forbidden" ? "This account can't change an invoice." : "That didn't save. Try again."}</Note> : null}
+    </>
+  )
+}
+
 /** What a decided button says for a moment after it saved. */
 const DONE_WORDS: Record<"APPROVED" | "REJECTED" | "REVIEW", string> = {
   APPROVED: "Checked",
@@ -298,6 +321,7 @@ export function CounterInvoiceClient({
                               <span>
                                 <b>{c.title}</b>
                                 <span className="ck-meta">{c.body}</span>
+                                {c.free ? <FreeAnswer invoiceId={r.invoiceId} {...c.free} /> : null}
                               </span>
                             </li>
                           ))}

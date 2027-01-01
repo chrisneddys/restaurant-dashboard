@@ -1,3 +1,4 @@
+import { heldReasons } from "@/lib/counter/no-charge"
 import { prisma } from "@/lib/prisma"
 import { sendEmail } from "@/lib/checks/email"
 import { shortStoreName } from "@/lib/checks/names"
@@ -50,6 +51,5 @@ export async function emailInvoicesToCheck(accountId: string, ids: string[]): Pr
 }
 
 function kindsOf(json: unknown): string[] {
-  if (!Array.isArray(json)) return []
-  return json.flatMap((r) => (typeof r === "object" && r !== null && typeof (r as { kind?: unknown }).kind === "string" ? [(r as { kind: string }).kind] : []))
+  return heldReasons(json).flatMap((r) => (typeof r === "object" && r !== null && typeof (r as { kind?: unknown }).kind === "string" ? [(r as { kind: string }).kind] : []))
 }
