@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma"
 import { typedCostError } from "@/lib/cost-input"
 import { assertIngredientUnitChangeSafe } from "@/lib/recipe-validation"
 import { syncCanonicalEmbedding } from "@/lib/ingredient-embedding-sync"
+import { moveNotBuying } from "@/lib/inventory/not-buying"
 import { moveTransfersToIngredient } from "@/lib/inventory/transfer-merge"
 
 /**
@@ -212,6 +213,7 @@ export async function mergeCanonicalIngredients(input: {
     // Moves between stores (`onDelete: Restrict`) and the "Did this move?"
     // No answers, target winning on the answer's unique key.
     await moveTransfersToIngredient(tx, input.sourceId, input.targetId)
+    await moveNotBuying(tx, input.sourceId, input.targetId)
 
     await tx.canonicalIngredient.delete({ where: { id: input.sourceId } })
 

@@ -4,7 +4,7 @@ import dynamic from "next/dynamic"
 import { LoadingBlock } from "@/components/counter"
 import { useAct } from "@/components/counter/ui"
 import { saveCountItemSetup } from "@/lib/counter/actions/count"
-import type { SetupItem } from "@/lib/counter/adapters/count"
+import type { SetupData, SetupItem } from "@/lib/counter/adapters/count"
 import { checkRows, isChanged, layersOf, needsSize, type SizeRow } from "@/lib/counter/item-sizes"
 import { Btn, useSay } from "../kit/bits"
 import { CardView } from "../kit/board"
@@ -23,8 +23,9 @@ const TABS = [
 ]
 
 /** One item: how much its boxes hold, what the crew are shown, and where and in what word it is said. */
-export function ItemCard({ item, twins, placeIds, rows, onRows, tab, onTab, onBack, onGone }: {
+export function ItemCard({ item, stores, twins, placeIds, rows, onRows, tab, onTab, onBack, onGone }: {
   item: SetupItem
+  stores: SetupData["stores"]
   /** The same item, kept in another place as well. */
   twins: SetupItem[]
   /** Its place's items in walk order, to put it back where it stood. */
@@ -86,7 +87,7 @@ export function ItemCard({ item, twins, placeIds, rows, onRows, tab, onTab, onBa
     >
       {at === "sizes" ? <Sizes item={item} rows={rows} onRows={onRows} />
         : at === "crew" ? <CrewSee item={item} />
-        : <NamesMore item={item} placeIds={placeIds} onGone={onGone} />}
+        : <NamesMore item={item} stores={stores} placeIds={placeIds} onGone={onGone} />}
     </CardView>
   )
 }

@@ -19,6 +19,7 @@ vi.mock("@/lib/prisma", () => ({
     stockCount: { findFirst: vi.fn(), findMany: vi.fn() },
     vendorLeadTime: { findMany: vi.fn() },
     countItem: { findMany: vi.fn() },
+    notBuying: { findMany: vi.fn(async (): Promise<unknown[]> => []) },
     stockCountLine: { findMany: vi.fn() },
     inventoryAdjustment: { findMany: vi.fn() },
     stockTransfer: { findMany: vi.fn() },
@@ -175,6 +176,16 @@ describe("To order · on hand from the item flow", () => {
     const row = (await stockOf("tomato"))!
     expect(row.status).not.toBe("unknown")
     expect(row.daysLeft).toBeCloseTo(withTomato / ((1180 * 0.039 + 10) / 0.77 / 7), 6)
+  })
+
+  it("drafts nothing for an item the store is not buying for now, and still reads what is left (#582)", async () => {
+    sold = [{ storeId: HW, seg: 0, canceled: false, name: "Side Salad", qty: 100 }]
+    expect(await stockOf("tomato")).toBeDefined()
+    vi.mocked(prisma.notBuying.findMany).mockResolvedValue([{ storeId: HW, canonicalIngredientId: "tomato", canonicalIngredient: { name: TOMATO.name } }] as never)
+    const d = await draft()
+    vi.mocked(prisma.notBuying.findMany).mockResolvedValue([])
+    expect(d.stock.some((r) => r.id === "tomato")).toBe(false)
+    expect(d.reads.get("tomato")?.onHand).not.toBeNull()
   })
 
   it("halal beef gets days left from halal sales", async () => {

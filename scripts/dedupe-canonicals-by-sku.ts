@@ -110,6 +110,7 @@ async function main() {
 
   const { prisma } = await import("../src/lib/prisma")
   const { normalizeVendorName, vendorMatchKey } = await import("../src/lib/vendor-normalize")
+  const { moveNotBuying } = await import("../src/lib/inventory/not-buying")
   const { moveTransfersToIngredient } = await import("../src/lib/inventory/transfer-merge")
 
   // 1. Load every line item with a SKU, the invoice vendor/store, and any
@@ -502,6 +503,7 @@ async function main() {
         // move?" No answers, winner keeping its own on a unique-key clash.
         // The same helper mergeCanonicalIngredients uses.
         await moveTransfersToIngredient(tx, loserId, winnerId!)
+        await moveNotBuying(tx, loserId, winnerId!)
 
         await tx.canonicalIngredient.delete({ where: { id: loserId } })
         mergedInto.set(loserId, winnerId!)

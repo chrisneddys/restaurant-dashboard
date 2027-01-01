@@ -23,7 +23,8 @@ import { putInvoicePdf, type InvoicePdfUpload } from "@/lib/blob"
 import { sendGraphMail } from "@/lib/graph-mail"
 import { buildPriceAlertEmail, type PriceHike } from "@/lib/price-alert-email"
 import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
-import { anyVendorIdentityKey, correctedOriginal, invoiceIdentityKey, loadBillsByNumber, loadInvoiceIdentities } from "@/lib/invoice-identity"
+import { isNewSender, loadSenderHistory, type SenderHistory } from "@/lib/invoice-sender"
+import { anyVendorIdentityKey, correctedOriginal, invoiceIdentityKey, loadBillsByNumber, loadHeldBySender, loadInvoiceIdentities } from "@/lib/invoice-identity"
 import { linkEarlierLines, matchNewLineItems } from "@/lib/ingredient-matching"
 import { autoResolveUnmatchedLines } from "@/lib/ingredient-auto-match"
 import { runMatcherAgent } from "@/lib/matcher-run"
@@ -361,6 +362,8 @@ async function detectAndAlertPriceHikes(invoiceIds: string[], userId: string, ac
   }
 }
 
+const senderOf = (msg: { from: { emailAddress: { address: string } } | null }) => msg.from?.emailAddress?.address?.trim().toLowerCase() || null
+
 /**
  * Store a PDF that failed to read `tries` times as an invoice held for review:
  * no lines, $0, the PDF attached, the email's sender as the vendor. Says
@@ -394,6 +397,7 @@ async function holdUnreadablePdf(
         emailAttachmentIndex: index,
         emailSubject: msg.subject,
         emailReceivedAt: msg.receivedDateTime ? new Date(msg.receivedDateTime) : null,
+        senderEmail: senderOf(msg),
         attachmentName: pdf.name,
         vendorName: sender,
         invoiceNumber: "",
@@ -743,6 +747,7 @@ async function runSync(
     attachmentIndex: number
     subject: string | null
     receivedAt: string
+    senderEmail: string | null
     attachmentName: string
     extraction: ExtractionPayload
     extractionModel: string
@@ -897,9 +902,8 @@ async function runSync(
         attachmentName: pdf.name,
         extraction,
         extractionModel: model,
-        // The sender rides along so a vendor's usual address can be known
-        // before anything is decided on it.
-        rawJson: JSON.stringify({ ...extraction, emailFrom: msg.from?.emailAddress?.address?.trim().toLowerCase() ?? null }),
+        senderEmail: senderOf(msg),
+        rawJson: JSON.stringify(extraction),
         isJunk: msg.isJunk === true,
         pdfUpload,
       } satisfies ExtractedInvoice
@@ -1052,6 +1056,13 @@ async function runSync(
     logger.error("[invoice-sync] known-vendor lookup failed — not screening senders this run:", err)
   }
 
+  let senders: SenderHistory | null = null
+  try {
+    senders = await loadSenderHistory(accountId, process.env.MICROSOFT_MAIL_USER_ID)
+  } catch (err) {
+    logger.error("[invoice-sync] sender lookup failed", err)
+  }
+
   const invoicesToCreate = validExtractions.map((inv) => {
     const fuzzy = inv.extraction.deliveryAddress
       ? matchInvoiceToStore(inv.extraction.deliveryAddress, stores)
@@ -1178,6 +1189,14 @@ async function runSync(
       verdict.reviewReasons.push({ kind: "low_match_confidence", message: accountCheck.message })
       if (verdict.status === "MATCHED") verdict.status = "REVIEW"
     }
+    if (senders && isNewSender(senders, inv.extraction.vendorName ?? "", inv.senderEmail)) {
+      logger.warn("[invoice-sync] holding a bill from a new sender")
+      verdict.reviewReasons.unshift({
+        kind: "new_sender",
+        message: `It came from ${inv.senderEmail ?? "an address we could not read"}, which has not sent this vendor's bills before. Check with the vendor before you approve or pay it.`,
+      })
+      verdict.status = "REVIEW"
+    }
     const status: "MATCHED" | "REVIEW" | "PENDING" | "REJECTED" =
       notAnInvoice || notASupplier || inv.isJunk ? "REJECTED" : verdict.status
 
@@ -1220,6 +1239,7 @@ async function runSync(
       emailAttachmentIndex: inv.attachmentIndex,
       emailSubject: inv.subject,
       emailReceivedAt,
+      senderEmail: inv.senderEmail,
       attachmentName: inv.attachmentName,
       vendorName: normalizeVendorName(inv.extraction.vendorName),
       invoiceNumber: inv.extraction.invoiceNumber ?? "",
@@ -1267,9 +1287,10 @@ async function runSync(
   // "duplicate_bill" reason) instead of not at all: with no row for that PDF
   // it was downloaded and re-read on every run while it stayed in view.
   const numbers = invoicesToCreate.map((inv) => inv.invoiceNumber)
-  const [seenIdentities, storedBills] = await Promise.all([
+  const [seenIdentities, storedBills, heldBySender] = await Promise.all([
     loadInvoiceIdentities(accountId, numbers),
     loadBillsByNumber(accountId, numbers),
+    loadHeldBySender(accountId, numbers),
   ])
   for (let i = 0; i < invoicesToCreate.length; i++) {
     const inv = invoicesToCreate[i]
@@ -1279,8 +1300,12 @@ async function runSync(
     const unitKey = pdfKey(inv.emailMessageId, inv.emailAttachmentIndex)
     // Only a date printed on the bill can prove it is the same one.
     const anyVendor = inv.dateFromEmail || inv.status === "REJECTED" ? null : anyVendorIdentityKey(inv)
+    const newSender = inv.reviewReasons.some((r) => r.kind === "new_sender")
+    // The same bill held from a new sender. One more like it is its copy; the real one takes its place.
+    const sameUndated = invoiceIdentityKey({ ...inv, invoiceDate: null })
+    const held = sameUndated ? heldBySender.filter((h) => invoiceIdentityKey({ ...h, invoiceDate: null }) === sameUndated) : []
     const duplicate = Boolean(
-      (identity && seenIdentities.has(identity)) || (anyVendor && seenIdentities.has(anyVendor))
+      (identity && seenIdentities.has(identity)) || (anyVendor && seenIdentities.has(anyVendor)) || (newSender && held.length > 0)
     )
     if (duplicate) {
       logger.warn(
@@ -1325,6 +1350,7 @@ async function runSync(
           emailAttachmentIndex: inv.emailAttachmentIndex,
           emailSubject: inv.emailSubject,
           emailReceivedAt: inv.emailReceivedAt,
+          senderEmail: inv.senderEmail,
           attachmentName: inv.attachmentName,
           vendorName: inv.vendorName,
           invoiceNumber: inv.invoiceNumber,
@@ -1376,6 +1402,20 @@ async function runSync(
         },
       })
       doneKeys.add(unitKey)
+      if (newSender && inv.status === "REVIEW") heldBySender.push({ ...inv, id: created.id })
+      else if (!duplicate && inv.status !== "REJECTED" && held.length > 0) {
+        // Both would count as spend. The reason it was held stays with it.
+        await prisma.invoice.updateMany({
+          where: { accountId, id: { in: held.map((h) => h.id) }, status: "REVIEW" },
+          data: {
+            status: "REJECTED",
+            reviewReasons: [
+              { kind: "duplicate_bill", message: "The same bill came from the vendor's usual address, and that one is counted instead." },
+              { kind: "new_sender", message: "" },
+            ] as unknown as Prisma.InputJsonValue,
+          },
+        })
+      }
       if (duplicate) {
         counts.skipped++
       } else {
@@ -1384,14 +1424,15 @@ async function runSync(
         if (inv.status !== "REJECTED") createdInvoiceIds.push(created.id)
         // The owner is told about a first bill from a new sender all the same.
         else if (inv.reviewReasons.some((r) => r.kind === "not_a_supplier" || r.kind === "junk_mail")) heldIds.push(created.id)
-        // Junk is no original for a real bill to be a copy of.
-        if (!inv.reviewReasons.some((r) => r.kind === "junk_mail")) {
+        // Junk, or a bill from a new sender, is no original for a real bill to be a copy of.
+        const unproven = inv.reviewReasons.some((r) => r.kind === "junk_mail" || r.kind === "new_sender")
+        if (!unproven) {
           if (identity) seenIdentities.add(identity)
           if (anyVendor) seenIdentities.add(anyVendor)
           const dateless = invoiceIdentityKey({ ...inv, invoiceDate: null })
           if (dateless) seenIdentities.add(dateless)
         }
-        if (inv.status !== "REJECTED") storedBills.push({ ...inv, id: created.id })
+        if (inv.status !== "REJECTED" && !unproven) storedBills.push({ ...inv, id: created.id })
         counts.created++
       }
     } catch (err) {

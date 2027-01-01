@@ -4,8 +4,10 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+const paused = vi.hoisted(() => ({ rows: [] as unknown[] }))
 const db = vi.hoisted(() => ({
   countItem: { findMany: vi.fn() },
+  notBuying: { findMany: async () => paused.rows },
   alert: { findMany: vi.fn(), createMany: vi.fn(), updateMany: vi.fn(), findUnique: vi.fn() },
 }))
 vi.mock("@/lib/prisma", () => ({ prisma: db }))
@@ -64,6 +66,13 @@ describe("the one-tap reasons on a task", () => {
 })
 
 describe("noteSupplyFromCrew", () => {
+  it("raises nothing for an item the store is not buying for now, and still does for the rest (#582)", async () => {
+    paused.rows = [{ storeId: "s_vn", canonicalIngredientId: "ing_let", canonicalIngredient: { name: "lettuce green leaf 24ct" } }]
+    read.mockResolvedValue([{ index: 0, name: "Lettuce", level: "out", quote: "no lettuce" }, { index: 1, name: "Gloves", level: "low", quote: "gloves" }])
+    await say("no lettuce, gloves low")
+    paused.rows = []
+    expect(db.alert.createMany.mock.calls.map(([a]) => a.data[0].targetId)).toEqual(["ing_glv"])
+  })
   it("opens one alert, named, dated by the store's day, and refreshes the count", async () => {
     read.mockResolvedValue([{ index: 0, name: "Lettuce", level: "out", quote: "no hay lechuga" }])
     await say("no hay lechuga")

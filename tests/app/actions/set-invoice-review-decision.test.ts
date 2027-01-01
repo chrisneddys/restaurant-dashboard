@@ -127,6 +127,12 @@ describe("copies of one bill (#555)", () => {
     expect(saved().map(([id]) => id)).toEqual(["new", "first"])
   })
 
+  it("swaps in a corrected copy from a new address though the first one is counted: the same save sets that one aside", async () => {
+    given({ id: "new", status: "REJECTED", reviewReasons: [fix, { kind: "new_sender", message: "" }] }, row("first", "MATCHED", []))
+    expect(await setInvoiceReviewDecision("new", "APPROVED")).toMatchObject({ ok: true })
+    expect(m(prisma.invoice.update).mock.calls.map(([a]) => [a.where.id, a.data.status])).toEqual(expect.arrayContaining([["new", "APPROVED"], ["first", "REJECTED"]]))
+  })
+
   it("refuses a bill from junk that is counted already from another email", async () => {
     const same = { invoiceNumber: "382546", vendorName: "KEVIDKO", totalAmount: 90, isReturn: false, storeId: "s1", invoiceDate: new Date("2026-12-10"), lineItems: [] }
     given({ id: "junk", status: "REJECTED", reviewReasons: [{ kind: "junk_mail", message: "" }] })

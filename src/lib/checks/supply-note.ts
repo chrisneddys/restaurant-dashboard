@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client"
 import { bustTags } from "@/lib/cache/cached"
 import { alertsCacheTag } from "@/lib/alerts/cache-tag"
 import { plainName } from "@/lib/counter/plain-names"
+import { loadNotBuying } from "@/lib/inventory/not-buying"
 import { logger } from "@/lib/logger"
 import type { CrewStore } from "./crew"
 import { shortStoreName } from "./names"
@@ -42,7 +43,7 @@ export async function noteSupplyFromCrew(w: CrewWords, now = new Date()): Promis
     const text = w.text.trim()
     if (text.length < 3) return
     const prefix = `CREW_SUPPLY:${w.store.id}:`
-    const [items, open] = await Promise.all([
+    const [items, open, notBuying] = await Promise.all([
       prisma.countItem.findMany({
         where: { accountId: w.store.accountId, active: true, canonicalIngredient: { accountId: w.store.accountId } },
         orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -52,6 +53,7 @@ export async function noteSupplyFromCrew(w: CrewWords, now = new Date()): Promis
         where: { storeId: w.store.id, store: { accountId: w.store.accountId }, status: "OPEN", dedupeKey: { startsWith: prefix } },
         select: { id: true, dedupeKey: true, metadata: true },
       }),
+      loadNotBuying({ accountId: w.store.accountId, storeIds: [w.store.id] }),
     ])
 
     // The list, then the things off it that are already flagged here, so
@@ -75,6 +77,8 @@ export async function noteSupplyFromCrew(w: CrewWords, now = new Date()): Promis
     const { day } = w
     let wrote = false
     for (const [key, { thing, f }] of byThing(found, things)) {
+      // The owner stopped buying it, so being out of it is not news (#582).
+      if (thing.ingredientId !== null && notBuying(w.store.id, thing.ingredientId)) continue
       const was = openBy.get(key)
       if (was?.meta?.sources.includes(w.sourceId)) continue
       await save({ w, thing, f, key: `${prefix}${key}:${day}`, day, now, was: was ?? null })

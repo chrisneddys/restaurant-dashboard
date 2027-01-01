@@ -12,7 +12,7 @@ import {
   type StreamedSections,
 } from "@/lib/counter/adapters/types"
 import { mapReady, type SectionData } from "@/lib/counter/section-data"
-import { reasonWords } from "@/lib/counter/invoice-reasons"
+import { reasonLabel, reasonWords } from "@/lib/counter/invoice-reasons"
 import { BILL_ITEM_SELECT, billLineWords, billPrice, billQty, billReading, isBoxUnit, type BillItem } from "@/lib/counter/bill-line"
 import { loadPacks, type PackOf } from "@/lib/counter/adapters/shown-units"
 import { unitWord } from "@/lib/counter/bill-units"
@@ -27,6 +27,7 @@ import { vendorHref } from "@/lib/counter/links"
 import { MISSING_HISTORY_DAYS, isSupplyItem, missingBills, type UnsureBill } from "@/lib/counter/missing-bills"
 import { listWords } from "@/lib/counter/bought-vs-sold-words"
 import { loadStoppedSelling } from "@/lib/counter/adapters/stopped-selling"
+import { loadNotBuying, type IsNotBuying } from "@/lib/inventory/not-buying"
 import { isOperational } from "@/lib/store-lifecycle"
 import { logger } from "@/lib/logger"
 import type { FigureProps, MListRow, MoneyLine, QueueItem, Row } from "@/components/counter"
@@ -592,13 +593,14 @@ interface Habits {
   closed: ReadonlySet<string>
   /** Bills no store has yet, when the page is on one store and did not load them. */
   storeless: UnsureBill[]
+  notBuying: IsNotBuying
 }
 
 /** What the bills cannot say: which items are food, and which days a store was shut. Null when it could not be read, which hides the reminder and nothing else. */
 async function loadHabits(accountId: string, today: Date, oneStore: boolean): Promise<Habits | null> {
   try {
     const since = new Date(businessQueryDate(today).getTime() - MISSING_HISTORY_DAYS * 86_400_000)
-    const [items, closures, storeless] = await Promise.all([
+    const [items, closures, storeless, notBuying] = await Promise.all([
       prisma.canonicalIngredient.findMany({
         where: { accountId },
         select: { id: true, category: true, _count: { select: { recipeIngredients: true } } },
@@ -613,8 +615,10 @@ async function loadHabits(accountId: string, today: Date, oneStore: boolean): Pr
             select: { vendorName: true, invoiceDate: true, createdAt: true },
           })
         : [],
+      loadNotBuying({ accountId }),
     ])
     return {
+      notBuying,
       // An item with no category says nothing about itself, so a recipe has to vouch for it.
       food: new Set(
         items
@@ -633,7 +637,7 @@ async function loadHabits(accountId: string, today: Date, oneStore: boolean): Pr
 /** Items one row names before it says "and 3 more". */
 const MISSING_NAMES = 3
 
-/** `missingBills` over every bill on file. A bill held in Review has arrived, whether or not its store and items are settled; a rejected one or a credit has not. An item the store has stopped selling is not missing a bill (#582). */
+/** `missingBills` over every bill on file. A bill held in Review has arrived, whether or not its store and items are settled; a rejected one or a credit has not. An item the store has stopped selling, or is not buying for now, is not missing a bill (#582). */
 async function missingOf(accountId: string, all: LoadedInvoice[], stores: Array<{ id: string; name: string | null }>, habits: Habits | null, today: Date): Promise<MissingRow[]> {
   if (!habits) return []
   const names = new Map(stores.map((s) => [s.id, shortStoreName(s.name ?? s.id)]))
@@ -646,7 +650,8 @@ async function missingOf(accountId: string, all: LoadedInvoice[], stores: Array<
       ? []
       : i.lines
           .filter((l) => l.canonicalId !== null && habits.food.has(l.canonicalId) && l.quantity > 0)
-          .map((l) => ({ storeId: i.storeId!, ingredientId: l.canonicalId!, item: plainName(l.canonicalName ?? l.productName), vendor: i.vendor, day: utcDay(i.invoiceDate!), late: Math.max(0, Math.round((utcDay(i.createdAt) - utcDay(i.invoiceDate!)) / 86_400_000)) })),
+          .map((l) => ({ storeId: i.storeId!, ingredientId: l.canonicalId!, item: plainName(l.canonicalName ?? l.productName), vendor: i.vendor, day: utcDay(i.invoiceDate!), late: Math.max(0, Math.round((utcDay(i.createdAt) - utcDay(i.invoiceDate!)) / 86_400_000)) }))
+          .filter((b) => !habits.notBuying(b.storeId, b.ingredientId)),
   )
   const found = missingBills({ billed, unsure: [...unsure, ...habits.storeless], closed: habits.closed, today: businessQueryDate(today).getTime() })
   if (found.length === 0) return []
@@ -1326,9 +1331,9 @@ function deskOf(d: InvoiceData): InvoiceDesk {
         number: i.number,
         where: where(i),
         reason: counted ? "A corrected copy of this bill came. The total changed." : "Two copies of this bill are here and neither is counted.",
-        detail: counted
+        detail: (i.reviewReasons.some((r) => r.kind === "new_sender") ? `${reasonLabel("new_sender")}. Check with the vendor first. ` : "") + (counted
           ? `The copy we count says ${says(counted)}. This one says ${says(i)} and is not counted.`
-          : `This one says ${says(i)}. The other says ${says(other)}.`,
+          : `This one says ${says(i)}. The other says ${says(other)}.`),
         total: money(i.totalAmount, { cents: true }),
         gap: null,
         act: "Open this one",

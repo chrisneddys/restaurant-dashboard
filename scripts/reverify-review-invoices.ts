@@ -193,6 +193,11 @@ async function main() {
         const before = Array.isArray(inv.reviewReasons)
           ? (inv.reviewReasons as Array<{ kind?: string }>).map((r) => r.kind).join(", ")
           : "none"
+        // Who sent it is a person's answer too.
+        if (before.includes("new_sender")) {
+          stillHeld++
+          continue
+        }
         const after = verdict.reviewReasons.map((r) => r.kind).join(", ") || "none"
         if (ONLY_BILLS) {
           // Which store a bill belongs to is a person's answer (#411), so this form never moves one.

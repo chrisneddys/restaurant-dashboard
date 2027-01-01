@@ -316,7 +316,9 @@ export async function setInvoiceReviewDecision(
   // Approving counts the bill, and a bill with no store counts nowhere.
   if (decision === "APPROVED" && invoice.storeId === null) return { ok: false, reason: "no-store" }
   // Moved out of junk, a message comes in again as a new one and is counted then.
-  if (invoice.status === "REJECTED" && (await junkAlreadyCounted(accountId, invoice))) return { ok: false, reason: "already-counted" }
+  // The same bill may also have come from the vendor while a new sender's copy was held.
+  // Picking one of two linked copies swaps them below, so that is not counting twice.
+  if (decision !== "REJECTED" && counted.length === 0 && (await alreadyCounted(accountId, invoice))) return { ok: false, reason: "already-counted" }
 
   const save = prisma.invoice.update({
     where: { id: invoice.id },
@@ -382,11 +384,11 @@ async function otherCopies(accountId: string, invoice: { id: string; invoiceNumb
 }
 
 /** Whether a bill set aside as junk is counted already, from the same bill sent another way. */
-async function junkAlreadyCounted(
+async function alreadyCounted(
   accountId: string,
   invoice: Parameters<typeof correctedOriginal>[0] & { id: string; reviewReasons: unknown },
 ): Promise<boolean> {
-  if (!storedReasons(invoice.reviewReasons).some((r) => r.kind === "junk_mail")) return false
+  if (!storedReasons(invoice.reviewReasons).some((r) => r.kind === "junk_mail" || r.kind === "new_sender")) return false
   const key = invoiceIdentityKey({ ...invoice, invoiceDate: null })
   if (!key) return false
   const bills = (await loadBillsByNumber(accountId, [invoice.invoiceNumber])).filter((b) => b.id !== invoice.id)

@@ -10,13 +10,17 @@ import type { ActionResult } from "@/lib/counter/actions/count"
 import { OWNER_SIGNED_OUT } from "@/lib/inventory/count-closed"
 import { REFUSALS } from "@/lib/inventory/count-refusals"
 import { savePack } from "@/lib/inventory/pack-save"
+import { bustTags } from "@/lib/cache/cached"
+import { alertsCacheTag } from "@/lib/alerts/cache-tag"
+import { bumpChecksGen } from "@/lib/checks/state-gate"
+import { sameItem } from "@/lib/inventory/not-buying"
 import { placedOrder } from "@/lib/inventory/walk-order"
 import { prisma } from "@/lib/prisma"
 
 /**
  * Items & sizes, everything but a size: the order of the walk, where an item
- * is kept, what the app says it in, whether part of a box can be entered, and
- * putting an item back on the list. None of these can change how much a box
+ * is kept, what the app says it in, whether part of a box can be entered,
+ * whether a store is buying it, and putting an item back on the list. None of these can change how much a box
  * holds; that is `saveCountItemSetup` alone. Owners only, and every row is
  * matched on `accountId`, the tenancy boundary.
  */
@@ -144,6 +148,53 @@ export async function setCountItemDetails(input: z.input<typeof Details>): Promi
     if (say !== undefined) await savePack(accountId, item.canonicalIngredientId, { recipeUnitsPerCase: null, innerPacksPerCase: null, factors: [] }, writes)
     else await prisma.$transaction(writes)
     revalidateCount()
+    return { ok: true }
+  } catch (err) {
+    return failed(err)
+  }
+}
+
+const Buying = z.object({ ingredientId: z.string().min(1), storeId: z.string().min(1), paused: z.boolean() })
+
+/** Turned back on within this, it was a slip: the alerts it closed open again. */
+const SLIP_MS = 60 * 60_000
+
+/**
+ * "Not buying for now", for one item at one store (#582). On: nothing asks for
+ * it (`loadNotBuying`), and the crew's open alerts about it close. Off: all of
+ * it comes back.
+ */
+export async function setNotBuying(input: z.input<typeof Buying>): Promise<ActionResult> {
+  try {
+    const accountId = await ownerAccount()
+    if (!accountId) return { ok: false, error: OWNER_SIGNED_OUT }
+    const { ingredientId, storeId, paused } = Buying.parse(input)
+    const [store, all] = await Promise.all([
+      prisma.store.findFirst({ where: { id: storeId, accountId }, select: { id: true } }),
+      prisma.canonicalIngredient.findMany({ where: { accountId }, select: { id: true, name: true, category: true, recipeUnit: true } }),
+    ])
+    const item = all.find((i) => i.id === ingredientId)
+    if (!store || !item) return { ok: false, error: GONE }
+    // Bought from two vendors it can be on file twice, and one tap is for both.
+    const ids = sameItem(item, all)
+    const these = { storeId, canonicalIngredientId: { in: ids } }
+    const alerts = { storeId, source: "STORE_CHECK", target: "INGREDIENT", targetId: { in: ids }, dedupeKey: { startsWith: "CREW_SUPPLY:" } } as const
+    await prisma.$transaction(async (tx) => {
+      const was = await tx.notBuying.findFirst({ where: these, orderBy: { since: "desc" }, select: { since: true } })
+      if (paused) {
+        const since = was?.since ?? new Date()
+        await tx.notBuying.createMany({ data: ids.map((canonicalIngredientId) => ({ storeId, canonicalIngredientId, since })), skipDuplicates: true })
+        await tx.alert.updateMany({ where: { ...alerts, status: "OPEN" }, data: { status: "ACKNOWLEDGED", acknowledgedAt: since } })
+      } else if (was) {
+        await tx.notBuying.deleteMany({ where: these })
+        if (Date.now() - was.since.getTime() < SLIP_MS) {
+          await tx.alert.updateMany({ where: { ...alerts, status: "ACKNOWLEDGED", acknowledgedAt: was.since }, data: { status: "OPEN", acknowledgedAt: null } })
+        }
+      }
+    })
+    await Promise.all([bustTags([alertsCacheTag(accountId)]), bumpChecksGen()])
+    revalidateCount()
+    for (const path of ["/dashboard/checks", "/m/checks", "/dashboard/invoices", "/m/invoices"]) revalidatePath(path, "layout")
     return { ok: true }
   } catch (err) {
     return failed(err)

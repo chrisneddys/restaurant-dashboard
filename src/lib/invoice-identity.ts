@@ -78,7 +78,8 @@ export async function loadInvoiceIdentities(
   for (const r of rows) {
     // Junk mail set aside is not a bill anything can be a copy of: a made-up
     // one that arrived first would push the real bill out.
-    if (r.status === "REJECTED" && isJunkMail(r.reviewReasons)) continue
+    // Nor is a bill still held because its sender is new.
+    if (isUnproven(r.status, r.reviewReasons)) continue
     const key = invoiceIdentityKey(r)
     if (key) out.add(key)
     const dateless = invoiceIdentityKey({ ...r, invoiceDate: null })
@@ -90,8 +91,20 @@ export async function loadInvoiceIdentities(
   return out
 }
 
-function isJunkMail(reasons: unknown): boolean {
-  return Array.isArray(reasons) && reasons.some((r) => typeof r === "object" && r !== null && "kind" in r && r.kind === "junk_mail")
+/** Set aside as junk, or not approved since a new sender sent it: nothing another bill can be a copy of. */
+function isUnproven(status: string, reasons: unknown): boolean {
+  const has = (kind: string) => Array.isArray(reasons) && reasons.some((r) => typeof r === "object" && r !== null && "kind" in r && r.kind === kind)
+  return (status === "REJECTED" && has("junk_mail")) || (status !== "APPROVED" && has("new_sender"))
+}
+
+/** Bills held because a new sender sent them, among these numbers. */
+export async function loadHeldBySender(accountId: string, invoiceNumbers: Array<string | null | undefined>) {
+  const numbers = [...new Set(invoiceNumbers.filter((n): n is string => !!n?.trim()))]
+  if (numbers.length === 0) return []
+  return prisma.invoice.findMany({
+    where: { accountId, invoiceNumber: { in: numbers }, status: "REVIEW", reviewReasons: { array_contains: [{ kind: "new_sender" }] } },
+    select: { id: true, vendorName: true, invoiceNumber: true, totalAmount: true, isReturn: true, storeId: true, invoiceDate: true },
+  })
 }
 
 export type BillWithLines = Parameters<typeof invoiceIdentityKey>[0] & {
@@ -106,10 +119,12 @@ export async function loadBillsByNumber(
 ): Promise<StoredBill[]> {
   const numbers = [...new Set(invoiceNumbers.filter((n): n is string => !!n?.trim()))]
   if (numbers.length === 0) return []
-  return prisma.invoice.findMany({
+  const rows = await prisma.invoice.findMany({
     where: { accountId, invoiceNumber: { in: numbers }, status: { not: "REJECTED" } },
     select: {
       id: true,
+      status: true,
+      reviewReasons: true,
       vendorName: true,
       invoiceNumber: true,
       totalAmount: true,
@@ -119,6 +134,7 @@ export async function loadBillsByNumber(
       lineItems: { select: { extendedPrice: true } },
     },
   })
+  return rows.filter((r) => !isUnproven(r.status, r.reviewReasons))
 }
 
 /**

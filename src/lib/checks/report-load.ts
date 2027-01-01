@@ -1,3 +1,5 @@
+import { isPrepOfPaused } from "./paused-tasks"
+import { loadNotBuying } from "@/lib/inventory/not-buying"
 import { getAccountStores } from "@/lib/account-stores"
 import { prisma } from "@/lib/prisma"
 import { AUTO_CLOSE_LOOKBACK_MS } from "./close"
@@ -75,9 +77,9 @@ async function read(opts: Parameters<typeof loadReport>[0]): Promise<{ loaded: L
   const scope = { storeId: { in: storeIds }, store: { accountId: opts.accountId } }
   const recent = { gte: dayToDb(from), lte: dayToDb(opts.to) }
 
-  const [templates, records, prior, marks, starts, closures, pauses, crew] =
+  const [listedTemplates, records, prior, marks, starts, closures, pauses, crew, notBuying] =
     storeIds.length === 0
-      ? [[], [], [], [], [], [], [], []]
+      ? [[], [], [], [], [], [], [], [], null]
       : await Promise.all([
           prisma.checkTemplate.findMany({
             where: scope,
@@ -130,7 +132,22 @@ async function read(opts: Parameters<typeof loadReport>[0]): Promise<{ loaded: L
             where: scope,
             select: { id: true, storeId: true, harriUserId: true, firstName: true, lastName: true },
           }),
+          loadNotBuying({ storeIds }),
         ])
+  // As crew see it: the prep of an item the store is not buying for now is off the list.
+  const hidden = new Set<string>()
+  const templates = listedTemplates.map((t) => ({
+    ...t,
+    sections: t.sections.map((sec) => ({
+      ...sec,
+      items: sec.items.filter((i) => {
+        if (!isPrepOfPaused(i.textEn, notBuying?.names(t.storeId) ?? [])) return true
+        hidden.add(i.id)
+        return false
+      }),
+    })),
+  }))
+
 
   const cellKey = (r: { storeId: string; kind: string; businessDate: Date }) => `${r.storeId}~${r.kind}~${dbToDay(r.businessDate)}`
   const recordAt = new Map(records.map((r) => [cellKey(r), r]))
@@ -190,7 +207,7 @@ async function read(opts: Parameters<typeof loadReport>[0]): Promise<{ loaded: L
           if (d < opts.days) off.push([s, k, d, OFF_INDEX[status] ?? 2])
           continue
         }
-        const done = counts ? counts.done : [...standing.values()].filter((m) => m.done).length
+        const done = counts ? counts.done : [...standing.values()].filter((m) => m.done && !hidden.has(m.itemId)).length
         const of = counts ? counts.total : items.length
         if (d >= opts.days) {
           const row = before.get(`${s}~${d}`) ?? [s, d, 0, 0]

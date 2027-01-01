@@ -88,10 +88,11 @@ export function item(kind: "one" | "blank" | "all" | "gone" | "untold"): ItemVie
 
 export function setup(withItems: boolean): SetupData {
   return {
+    stores: [HW, GL],
     items: withItems
       ? [
-          { id: "ci1", ingredientId: "i_beef", name: "ground beef fine grnd 73/27 creekstone", rawName: "ground beef fine grnd 73/27 creekstone", hasPhoto: false, place: "fridge", places: ["freezer", "fridge", "dry", "drinks"], area: "fridge", unit: "lb", unitWord: "lb", units: ["lb", "oz"], said: "bottles", layers: [{ label: "Cases", qty: 80, of: "lb", per: 80 }, { label: "Chubs", qty: 0, of: "lb", per: 0, unsized: true }] },
-          { id: "ci2", ingredientId: "i_rolls", name: "martins bread potato roll", rawName: "martins bread potato roll", hasPhoto: false, place: "freezer", places: ["freezer", "fridge", "dry", "drinks"], area: "frozen", unit: "each", unitWord: "each", units: ["each"], said: "bottles", layers: [{ label: "Cases", qty: 9, of: "Bags", per: 72 }, { label: "Bags", qty: 8, of: "each", per: 8 }] },
+          { id: "ci1", ingredientId: "i_beef", name: "ground beef fine grnd 73/27 creekstone", rawName: "ground beef fine grnd 73/27 creekstone", hasPhoto: false, place: "fridge", places: ["freezer", "fridge", "dry", "drinks"], area: "fridge", unit: "lb", unitWord: "lb", units: ["lb", "oz"], said: "bottles", notBuying: [], layers: [{ label: "Cases", qty: 80, of: "lb", per: 80 }, { label: "Chubs", qty: 0, of: "lb", per: 0, unsized: true }] },
+          { id: "ci2", ingredientId: "i_rolls", name: "martins bread potato roll", rawName: "martins bread potato roll", hasPhoto: false, place: "freezer", places: ["freezer", "fridge", "dry", "drinks"], area: "frozen", unit: "each", unitWord: "each", units: ["each"], said: "bottles", notBuying: [], layers: [{ label: "Cases", qty: 9, of: "Bags", per: 72 }, { label: "Bags", qty: 8, of: "each", per: 8 }] },
         ]
       : [],
     options: [{ id: "i_fries", name: "lamb potato fry ss 1/4 stealth", fullName: "lamb potato fry ss 1/4 stealth", spend: 4200, inRecipes: true, places: ["freezer", "fridge", "dry", "drinks"] }, { id: "i_oil", name: "sysco reliable shortening fry", fullName: "sysco reliable shortening fry", spend: 900, inRecipes: false, places: ["freezer", "fridge", "dry", "drinks"] }],

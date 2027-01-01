@@ -333,6 +333,8 @@ export interface ReviewReason {
     | "replaced_bill"
     /** It was in the mailbox's junk folder. Set aside, never counted by itself. */
     | "junk_mail"
+    /** Its address has not sent this vendor's bills before. Held until the owner approves it. */
+    | "new_sender"
     | "unreadable_pdf"
     /** Not a reason: what the owner said about goods at no charge (`counter/no-charge.ts`). */
     | "no_charge"

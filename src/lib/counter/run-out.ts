@@ -256,7 +256,7 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
       // An ingredient nobody has ever counted has no anchored on-hand, and a
       // cover figure taken from a zero base is a stockout this page would
       // announce every week for something sitting on the shelf.
-      if (!read || read.onHand === null) continue
+      if (!read || read.onHand === null || read.notBuying) continue
       // Below zero is out only where To order says so; anywhere else the
       // inventory is old or part done and the amount can't be told.
       if (read.onHand < 0 && !outNow.has(ing.id)) continue

@@ -11,10 +11,12 @@ vi.mock("next-auth", () => ({ getServerSession: vi.fn() }))
 vi.mock("@/lib/auth", () => ({ authOptions: {}, hasOwnerAccess: () => true }))
 vi.mock("@/lib/auth-scope", () => ({ requireOwnerStore: vi.fn() }))
 vi.mock("@/lib/checks/email", () => ({ sendPinEmail: vi.fn() }))
+const paused = vi.hoisted(() => ({ rows: [] as unknown[] }))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     $transaction: vi.fn(),
     checkMessage: { findMany: vi.fn(async () => []) },
+    notBuying: { findMany: async () => paused.rows },
     checkRepeat: { findMany: vi.fn(async () => []) },
     checkTemplate: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn(), create: vi.fn() },
     checkSection: { deleteMany: vi.fn(), update: vi.fn(), create: vi.fn() },
@@ -91,6 +93,17 @@ describe("crew's list", () => {
     await loadSections("st_1", "EVENING", "2026-12-24")
     const q = asMock(prisma.checkTemplate.findUnique).mock.calls[0][0]
     expect(q.select.sections.where).toEqual({ enabled: true })
+  })
+  it("leaves off the prep of an item the store is not buying, and a section left empty by it (#582)", async () => {
+    const item = (id: string, textEn: string) => ({ id, textEn, textEs: null, photoRequired: false, helpEn: null, helpEs: null, helpPhotos: [], helpTicks: false })
+    asMock(prisma.checkTemplate.findUnique).mockResolvedValue({ sections: [
+      { id: "a", nameEn: "Kitchen", nameEs: null, items: [item("t", "Prep tomato to bring it to 1.5 trays"), item("l", "Prep lettuce")] },
+      { id: "b", nameEn: "Extra", nameEs: null, items: [item("t2", "Slice tomatoes")] },
+    ] })
+    paused.rows = [{ storeId: "st_1", canonicalIngredientId: "tom", canonicalIngredient: { name: "imported fresh tomato bulk 5x6 fresh" } }]
+    const got = await loadSections("st_1", "MORNING", "2026-12-24")
+    paused.rows = []
+    expect(got.map((s) => [s.id, s.items.map((i) => i.id)])).toEqual([["a", ["l"]]])
   })
 })
 

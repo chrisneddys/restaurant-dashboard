@@ -35,6 +35,7 @@ vi.mock("@/lib/prisma", () => {
       updateMany: vi.fn(),
     },
     ingredientMatchDecision: { updateMany: vi.fn() },
+    notBuying: { findMany: vi.fn(), createMany: vi.fn() },
     stockTransfer: { updateMany: vi.fn() },
     stockTransferDismissal: { findMany: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn() },
   }
@@ -93,6 +94,7 @@ beforeEach(() => {
   )
   vi.mocked(prisma.stockTransfer.updateMany).mockResolvedValue({ count: 0 } as never)
   vi.mocked(prisma.stockTransferDismissal.findMany).mockResolvedValue([] as never)
+  vi.mocked(prisma.notBuying.findMany).mockResolvedValue([] as never)
   vi.mocked(prisma.stockTransferDismissal.updateMany).mockResolvedValue({ count: 0 } as never)
 })
 
@@ -134,6 +136,13 @@ describe("mergeCanonicalIngredients", () => {
     expect(vi.mocked(prisma.stockTransfer.updateMany).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(prisma.canonicalIngredient.delete).mock.invocationCallOrder[0]
     )
+  })
+
+  it("keeps an item paused when it is merged into another: a store not buying one is not buying the other", async () => {
+    const since = new Date("2027-01-01")
+    vi.mocked(prisma.notBuying.findMany).mockResolvedValue([{ storeId: "s1", since }] as never)
+    await mergeCanonicalIngredients({ sourceId: "source", targetId: "target" })
+    expect(prisma.notBuying.createMany).toHaveBeenCalledWith({ data: [{ storeId: "s1", since, canonicalIngredientId: "target" }], skipDuplicates: true })
   })
 
   it("moves the Did this move? No answers too, deleting the source's copy where the target already has the same one", async () => {

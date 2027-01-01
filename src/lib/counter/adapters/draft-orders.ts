@@ -22,6 +22,7 @@ import { plural, qtyWords, type DisplayUnit } from "@/lib/counter/inventory-plai
 import { unitWord } from "@/lib/counter/bill-units"
 import { weekdayDay } from "@/lib/counter/when"
 import { loadPacks, type PackOf } from "./shown-units"
+import { loadNotBuying } from "@/lib/inventory/not-buying"
 import { classify, guardSection, type StreamedSections } from "./types"
 import { loadItemFlows, type LoadedItemFlow } from "./item-flow"
 import { newestFinishedCounts, withFlowAt, type FinishedCount } from "./inventory-home-counts"
@@ -167,6 +168,8 @@ export type DraftRead = {
   vendor: string | null
   /** Recipe units a day from what sold, add-ons and trim in. Null when the flow can't rate it. */
   perDay: number | null
+  /** The store is not buying it for now, so running out of it asks for nothing. */
+  notBuying?: true
 }
 
 /** One store's draft, plus the per-ingredient reading the shelf views are built on. */
@@ -391,7 +394,7 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
   // Awaited by the forecast below; this only keeps a failure while the rest load from being reported as unhandled.
   forecastRows.catch(() => {})
 
-  const [ingredients, leadRows, packOf, liveCtx, vendorLines, olderCounts, flow] = await Promise.all([
+  const [ingredients, leadRows, packOf, liveCtx, vendorLines, olderCounts, flow, notBuying] = await Promise.all([
     loadAccountIngredients(accountId),
     loadLeadTimes(accountId),
     loadPacks(accountId),
@@ -417,6 +420,7 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
         })
       : Promise.resolve(null),
     flowRead,
+    loadNotBuying({ accountId, storeIds: [storeId] }),
   ])
   const flowOf = flowReader(flow)
   // Skipping swaps only the starting count. Invoices, sales and waste after it
@@ -476,12 +480,16 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
       f ? { baseAt: f.at, onHand: f.onHand, partial: false }
       : tailRate > 0 || ctx.lastCountByIngredient.has(ing.id) ? runningOnHandFromContext(ctx, ing)
       : null
+    const paused = notBuying(storeId, ing.id)
     reads.set(ing.id, {
       onHand: oh && oh.baseAt !== null ? oh.onHand : null,
       countedAt: oh?.baseAt ?? null,
       vendor: vendorRaw,
       perDay: f?.ratePerDay ?? null,
+      ...(paused ? { notBuying: true as const } : {}),
     })
+    // Not buying it for now: what is on hand is still read, nothing is drafted.
+    if (paused) continue
     rows.push({
       ing,
       rateFrom,

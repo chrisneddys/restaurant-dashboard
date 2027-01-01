@@ -250,6 +250,7 @@ model Store {
   jobRuns               JobRun[]
   stockCounts           StockCount[]
   inventoryAdjustments  InventoryAdjustment[]
+  notBuying NotBuying[]
   stockTransfersOut     StockTransfer[]          @relation("StockTransfersOut")
   stockTransfersIn      StockTransfer[]          @relation("StockTransfersIn")
   sentOrders            SentOrder[]
@@ -525,6 +526,8 @@ model Invoice {
   emailAttachmentIndex Int       @default(0)
   emailSubject         String?
   emailReceivedAt      DateTime?
+  /// The address the email came from, in lower case. Null before 2026-12-28.
+  senderEmail          String?
   attachmentName       String?
 
   // Extracted header
@@ -762,6 +765,7 @@ model CanonicalIngredient {
   skuMatches           IngredientSkuMatch[]
   stockCountLines      StockCountLine[]
   inventoryAdjustments InventoryAdjustment[]
+  notBuying NotBuying[]
   stockTransfers       StockTransfer[]
   transferDismissals   StockTransferDismissal[]
   modelStates          IngredientModelState[]
@@ -1595,6 +1599,21 @@ model CountItem {
 
   @@unique([accountId, canonicalIngredientId, area])
   @@index([accountId, active])
+}
+
+/// "Not buying for now" on Items & sizes (#582): while the row is there this
+/// store does not buy the item, so nothing asks for its bill, its order, its
+/// prep or its crew alerts. Turning it off deletes the row.
+model NotBuying {
+  id                    String   @id @default(cuid())
+  storeId               String
+  canonicalIngredientId String
+  since                 DateTime @default(now())
+
+  store               Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  canonicalIngredient CanonicalIngredient @relation(fields: [canonicalIngredientId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, canonicalIngredientId])
 }
 
 /// Manual adjustment to running on-hand. Logged for major events only —

@@ -228,7 +228,7 @@ function ReviewDecision({
             : error === "no-store"
               ? `This bill has no store yet. ${quiet.to === "REVIEW" ? `Tap "${quiet.label}", then pick` : "Pick"} one under Needs you on Invoices, with all stores showing.`
               : error === "already-counted"
-                ? "This bill is already counted from another email, so it stays set aside."
+                ? "This bill is already counted from another email, so this copy can't be counted too."
                 : "That didn't save. Try again."}
         </Note>
       ) : blocked ? (

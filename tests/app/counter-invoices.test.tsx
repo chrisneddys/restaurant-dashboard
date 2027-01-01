@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(""),
 }))
 vi.mock("@/lib/prisma", () => ({
-  prisma: { canonicalIngredient: { findMany: vi.fn(async (): Promise<unknown[]> => []) }, checkClosure: { findMany: vi.fn(async () => []) }, countItem: { findMany: vi.fn(async () => []) }, invoice: { findMany: vi.fn(), findFirst: vi.fn() } },
+  prisma: { canonicalIngredient: { findMany: vi.fn(async (): Promise<unknown[]> => []) }, checkClosure: { findMany: vi.fn(async () => []) }, notBuying: { findMany: vi.fn(async (): Promise<unknown[]> => []) }, countItem: { findMany: vi.fn(async () => []) }, invoice: { findMany: vi.fn(), findFirst: vi.fn() } },
 }))
 vi.mock("@/lib/account-stores", () => ({ getScopedStores: vi.fn() }))
 vi.mock("@/lib/counter/adapters/bought-vs-sold", () => ({
@@ -199,6 +199,12 @@ describe("Invoices · This week", () => {
     expect(screen.getByRole("link", { name: "Open Sysco" }).getAttribute("href")).toContain("/dashboard/operations/vendors/Sysco")
     expect(asMock(prisma.canonicalIngredient.findMany).mock.calls[0][0].where).toEqual({ accountId: "acct_ours" })
     expect(asMock(prisma.checkClosure.findMany).mock.calls[0][0].where.store).toEqual({ accountId: "acct_ours" })
+
+    // Not buying it for now, on Items & sizes: nothing to chase either (#582).
+    asMock(prisma.notBuying.findMany).mockResolvedValueOnce([{ storeId: "store_a", canonicalIngredientId: "ing_1", canonicalIngredient: { name: "Ground Beef" } }])
+    const quiet = await load()
+    expect(JSON.stringify(quiet.week)).not.toContain("looks missing")
+    expect(asMock(prisma.notBuying.findMany).mock.calls[0][0].where).toEqual({ store: { accountId: "acct_ours" } })
 
     // The store stopped selling it six days ago: not a bill to chase (#582).
     const book = buildUseBook(
