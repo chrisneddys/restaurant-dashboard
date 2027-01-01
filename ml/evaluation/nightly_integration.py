@@ -93,6 +93,7 @@ def _fetch_reconciled_revenue(conn, store_id: str, today: dt.date) -> list[tuple
         FROM "ForecastDailyRevenue" f
         WHERE f."storeId" = %s
           AND f."hourBucket" = 0
+          AND f."forecastSource" = 'native'
           AND f."actualRevenue" IS NOT NULL
           AND f."forecastDate" BETWEEN %s AND %s
           AND {_FULL_DAY_ONLY}
@@ -129,6 +130,7 @@ def _fetch_revenue_by_horizon(conn, store_id: str, today: dt.date) -> list[tuple
         FROM "ForecastDailyRevenue" f
         WHERE f."storeId" = %s
           AND f."hourBucket" = 0
+          AND f."forecastSource" = 'native'
           AND f."actualRevenue" IS NOT NULL
           AND f."forecastDate" BETWEEN %s AND %s
           AND {_FULL_DAY_ONLY}

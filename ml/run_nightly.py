@@ -806,6 +806,41 @@ def run_growth_opportunities_for_store(store_id: str) -> dict:
     return {"store_id": store_id, "total_written": total_written, "generators": generator_results}
 
 
+def _score_past_forecasts(store_id: str) -> int:
+    """Fill in what past days really did, then score the forecasts against it.
+
+    Runs for `ready` and `warming_up` stores alike: the warming_up -> ready
+    check reads these scores, so without them a store could never be promoted.
+    Returns the count of failures.
+    """
+    failures = 0
+    try:
+        reconcile_result = reconcile_past_forecasts(store_id)
+        print({"phase": "RECONCILE", **reconcile_result})
+    except Exception as exc:  # pylint: disable=broad-except
+        print({"phase": "RECONCILE", "store_id": store_id, "ok": False, "reason": str(exc)})
+        failures += 1
+
+    try:
+        with connect() as conn:
+            eval_rows = run_evaluation_pass(conn, store_id, dt.date.today())
+            run_consistency_check(conn, store_id, dt.date.today())
+        # Report the row count so a pass that silently wrote nothing is visible
+        # rather than showing a bare ok:True. Zero is legitimate for warming-up
+        # stores (no reconciled history yet), so we warn instead of failing.
+        print({"phase": "EVALUATE", "store_id": store_id, "ok": True, "rows": eval_rows})
+        if eval_rows == 0:
+            print({
+                "phase": "EVALUATE",
+                "store_id": store_id,
+                "warning": "no MlForecastEvaluation rows written",
+            })
+    except Exception as exc:  # pylint: disable=broad-except
+        print({"phase": "EVALUATE", "store_id": store_id, "ok": False, "reason": str(exc)})
+        failures += 1
+    return failures
+
+
 def _run_full_pipeline_for_store(store_id: str, model_version: str) -> int:
     """Run the post-W1-4 pipeline for one `ready` store.
 
@@ -842,30 +877,7 @@ def _run_full_pipeline_for_store(store_id: str, model_version: str) -> int:
     if not elasticity_result.get("ok"):
         failures += 1
 
-    try:
-        reconcile_result = reconcile_past_forecasts(store_id)
-        print({"phase": "RECONCILE", **reconcile_result})
-    except Exception as exc:  # pylint: disable=broad-except
-        print({"phase": "RECONCILE", "store_id": store_id, "ok": False, "reason": str(exc)})
-        failures += 1
-
-    try:
-        with connect() as conn:
-            eval_rows = run_evaluation_pass(conn, store_id, dt.date.today())
-            run_consistency_check(conn, store_id, dt.date.today())
-        # Report the row count so a pass that silently wrote nothing is visible
-        # rather than showing a bare ok:True. Zero is legitimate for warming-up
-        # stores (no reconciled history yet), so we warn instead of failing.
-        print({"phase": "EVALUATE", "store_id": store_id, "ok": True, "rows": eval_rows})
-        if eval_rows == 0:
-            print({
-                "phase": "EVALUATE",
-                "store_id": store_id,
-                "warning": "no MlForecastEvaluation rows written",
-            })
-    except Exception as exc:  # pylint: disable=broad-except
-        print({"phase": "EVALUATE", "store_id": store_id, "ok": False, "reason": str(exc)})
-        failures += 1
+    failures += _score_past_forecasts(store_id)
 
     # W9-10: growth opportunity generators. Fail-soft per generator.
     growth = run_growth_opportunities_for_store(store_id)
@@ -900,6 +912,7 @@ def main() -> int:
         # Also train native so the lifecycle gate has data to evaluate.
         revenue_result = run_revenue_for_store(store_id, model_version)
         print({"target": "REVENUE", **revenue_result})
+        failures += _score_past_forecasts(store_id)
         if revenue_result.get("ok"):
             promo = maybe_promote_to_ready(store_id, revenue_result)
             print({"phase": "LIFECYCLE", **promo})
