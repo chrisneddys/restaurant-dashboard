@@ -20,6 +20,7 @@ const REASON: Record<string, { label: string; ask: string }> = {
   corrected_bill: { label: "A corrected copy of a bill already here", ask: "The total changed. Only the first copy is counted until you pick this one." },
   replaced_bill: { label: "Replaced by a corrected copy", ask: "The corrected copy is counted instead." },
   junk_mail: { label: "Found in the junk mail folder", ask: "Nothing from it is counted. Check who sent it, and approve it only if it is a real bill." },
+  new_sender: { label: "Sent from a new address", ask: "This address has not sent this vendor's bills before. Check with the vendor before you approve or pay it." },
   unreadable_pdf: { label: "The PDF could not be read", ask: "Nothing from it was counted. Open the PDF and enter the bill by hand if it is one." },
   unknown: { label: "Needs a look", ask: "Check it against the PDF." },
 }
@@ -31,8 +32,8 @@ export function reasonLabel(kind: string): string {
 /**
  * One stored reason as a sentence and what to do. Built from the kind and the
  * line numbers, never the stored message, which is written for a log. The one
- * exception is a store question that names two stores: only the message knows
- * which two.
+ * exceptions are a store question that names two stores and the address a bill
+ * came from: only the message knows which.
  */
 export function reasonWords(
   r: { kind: string; message: string; lines: readonly number[] },
@@ -43,6 +44,7 @@ export function reasonWords(
     const named = r.message !== "" && !r.message.includes("%")
     return { title: store ? `Is this ${store}?` : reasonLabel(r.kind), body: named ? r.message : REASON[r.kind].ask }
   }
+  if (r.kind === "new_sender") return { title: reasonLabel(r.kind), body: r.message || REASON[r.kind].ask }
   const title =
     one && r.kind === "pack_shape"
       ? `The case size on ${one} looks misread`

@@ -428,6 +428,7 @@ const INVENTORY_MODELS: ReadonlySet<string> = new Set([
   "StockTransfer",
   "StockTransferDismissal",
   "SentOrder",
+  "NotBuying",
   // A day marked closed takes its sales out of To order and run-out.
   "CheckClosure",
 ])

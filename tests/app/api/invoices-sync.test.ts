@@ -11,7 +11,8 @@ import { NextRequest } from "next/server"
 
 const db = vi.hoisted(() => ({
   jobRun: { findFirst: vi.fn(), update: vi.fn() },
-  invoice: { findMany: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
+  invoice: { findMany: vi.fn(), create: vi.fn(), updateMany: vi.fn(), groupBy: vi.fn() },
+  user: { findMany: vi.fn() },
   store: { findMany: vi.fn() },
   invoiceLineItem: { findMany: vi.fn() },
 }))
@@ -21,7 +22,7 @@ const graph = vi.hoisted(() => ({
   countEmailPdfAttachments: vi.fn(),
 }))
 const extract = vi.hoisted(() => vi.fn())
-const identities = vi.hoisted(() => ({ seen: new Set<string>(), bills: [] as unknown[] }))
+const identities = vi.hoisted(() => ({ seen: new Set<string>(), bills: [] as unknown[], held: [] as unknown[] }))
 const matchNew = vi.hoisted(() => vi.fn())
 const session = vi.hoisted(() => vi.fn())
 const mailbox = vi.hoisted(() => vi.fn())
@@ -44,6 +45,7 @@ vi.mock("@/lib/invoice-pack-prior-load", () => ({ loadPackHistory: vi.fn(async (
 vi.mock("@/lib/invoice-identity", async (original) => ({
   correctedOriginal: (await original<typeof import("@/lib/invoice-identity")>()).correctedOriginal,
   loadBillsByNumber: vi.fn(async () => [...identities.bills]),
+  loadHeldBySender: vi.fn(async () => [...identities.held]),
   invoiceIdentityKey: (inv: { invoiceNumber: string }) => inv.invoiceNumber || null,
   anyVendorIdentityKey: (inv: { invoiceNumber: string }) => (inv.invoiceNumber ? `any:${inv.invoiceNumber}` : null),
   loadInvoiceIdentities: vi.fn(async () => new Set(identities.seen)),
@@ -58,6 +60,7 @@ vi.mock("@/lib/monitoring/job-run", () => ({
 }))
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
+import { isNewSender, loadSenderHistory } from "@/lib/invoice-sender"
 import { POST } from "@/app/api/invoices/sync/route"
 
 const now = new Date().toISOString()
@@ -86,12 +89,15 @@ beforeEach(() => {
   cron.isCron = false
   identities.seen = new Set()
   identities.bills = []
+  identities.held = []
   mailbox.mockResolvedValue({ ok: true, accountId: "acct_mail", userId: "u_owner" })
   session.mockResolvedValue({ user: { id: "u_owner", role: "OWNER", accountId: "acct_mail" } })
   db.jobRun.findFirst.mockResolvedValue({ startedAt: new Date(), metadata: {} })
   db.store.findMany.mockResolvedValue([])
   db.invoiceLineItem.findMany.mockResolvedValue([])
   db.invoice.updateMany.mockResolvedValue({ count: 0 })
+  db.invoice.groupBy.mockResolvedValue([])
+  db.user.findMany.mockResolvedValue([])
   let n = 0
   db.invoice.create.mockImplementation(async () => ({ id: `inv_${++n}` }))
   // findMany: [0] dedupe, then approved addresses / known vendors / retry.
@@ -456,6 +462,48 @@ describe("POST /api/invoices/sync — junk mail", () => {
     expect(row.reviewReasons[0].kind).toBe("junk_mail")
     expect(row.lineItems.create).toHaveLength(1)
     expect(matchNew).not.toHaveBeenCalled()
-    expect(JSON.stringify(row.rawExtractionJson)).toContain("bills@vendor.example")
+    expect(row.senderEmail).toBe("bills@vendor.example")
+  })
+})
+
+describe("POST /api/invoices/sync — who sent it", () => {
+  const from = (address: string) => ({ ...msg("m1"), from: { emailAddress: { name: "X", address } } })
+  const run = async (address: string, bills = 8) => {
+    db.store.findMany.mockResolvedValue([{ id: "s1", name: "Van Nuys", address: "1 Main St", isActive: true }])
+    db.invoice.groupBy.mockResolvedValue([{ vendorName: "Sysco", senderEmail: "bills@la.sysco.example", _count: { _all: bills } }])
+    db.user.findMany.mockResolvedValue([{ email: "Owner@Shop.example" }])
+    graph.fetchInvoiceEmails.mockResolvedValue([from(address)])
+    graph.getEmailAttachments.mockResolvedValue([pdf("a.pdf")])
+    extract.mockResolvedValue({ extraction: { ...bill("A-1"), deliveryAddress: "1 Main St" }, model: "gpt" })
+    await post()
+    const row = db.invoice.create.mock.calls[0][0].data
+    return { status: row.status, sender: row.senderEmail, held: (row.reviewReasons ?? []).some((r: { kind: string }) => r.kind === "new_sender") }
+  }
+  it("holds a bill from an address that never sent this vendor's bills", async () => {
+    expect(await run("x@other.example")).toEqual({ status: "REVIEW", sender: "x@other.example", held: true })
+  })
+  it("lets through the vendor's company, the owner's own forward, and a vendor with few bills on file", async () => {
+    for (const [address, bills] of [["ar@sysco.example", 8], ["owner@shop.example", 8], ["manager@shop.example", 8], ["x@other.example", 7]] as const) {
+      db.invoice.create.mockClear()
+      expect((await run(address, bills)).held).toBe(false)
+    }
+  })
+  it("lets through a personal address already forwarding three vendors' bills", async () => {
+    const from = (vendorName: string) => ({ vendorName, senderEmail: "manager@gmail.com", _count: { _all: 1 } })
+    const groups = [{ vendorName: "Sysco", senderEmail: "bills@la.sysco.example", _count: { _all: 8 } }, from("Vitco"), from("Premier"), from("Kevidko")]
+    db.invoice.groupBy.mockResolvedValue(groups)
+    const own = async () => isNewSender(await loadSenderHistory("acct_mail", undefined), "Sysco", "manager@gmail.com")
+    expect(await own()).toBe(false)
+    db.invoice.groupBy.mockResolvedValue(groups.slice(0, 3))
+    expect(await own()).toBe(true)
+  })
+  it("never counts a bill twice: the real one takes a held one's place, and a second held one is its copy", async () => {
+    identities.held = [{ id: "inv_held", invoiceNumber: "A-1" }]
+    expect((await run("ar@sysco.example")).status).toBe("MATCHED")
+    expect(db.invoice.updateMany.mock.calls.map(([a]) => a).find((a) => a.data.status === "REJECTED")).toMatchObject({ where: { accountId: "acct_mail", id: { in: ["inv_held"] }, status: "REVIEW" } })
+    db.invoice.create.mockClear()
+    db.invoice.updateMany.mockClear()
+    expect((await run("x@other.example")).status).toBe("REJECTED")
+    expect(db.invoice.updateMany.mock.calls.some(([a]) => a.data.status === "REJECTED")).toBe(false)
   })
 })

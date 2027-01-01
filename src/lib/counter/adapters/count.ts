@@ -30,6 +30,7 @@ import type { SectionData } from "@/lib/counter/section-data"
 import { weekCounts, weekDoneView, weekTargetOf } from "@/lib/inventory/count-core"
 import type { CountWeekView } from "@/lib/inventory/count-week"
 import { byWalk } from "@/lib/inventory/walk-order"
+import { loadNotBuying } from "@/lib/inventory/not-buying"
 import { placeOf, placesFor, type Place, type StoredPlace } from "@/lib/inventory/places"
 
 /**
@@ -945,6 +946,8 @@ export type SetupItem = {
   layers: Layer[]
   /** What the app says this item in when no box is picked: "sleeves". */
   said: string
+  /** The stores not buying it for now, by id. */
+  notBuying: string[]
 }
 export type SetupOption = {
   id: string
@@ -958,6 +961,7 @@ export type SetupOption = {
 export type SetupData = {
   /** In the order the crew walk. */
   items: SetupItem[]
+  stores: StoreOption[]
   /** Ingredients that can be added, biggest 60-day spend first. */
   options: SetupOption[]
 }
@@ -968,7 +972,7 @@ export function getCountSetupSectionPromises(opts: { accountId: string }): Strea
     setup: guardSection(
       classify(async (): Promise<SetupData> => {
         const since = new Date(Date.now() - 60 * DAY_MS)
-        const [items, ings, spend] = await Promise.all([
+        const [items, ings, spend, stores, notBuying] = await Promise.all([
           countItems(opts.accountId),
           prisma.canonicalIngredient.findMany({
             where: { accountId: opts.accountId, recipeUnit: { not: null } },
@@ -980,9 +984,12 @@ export function getCountSetupSectionPromises(opts: { accountId: string }): Strea
             where: { canonicalIngredientId: { not: null }, invoice: { accountId: opts.accountId, invoiceDate: { gte: since }, status: { not: "REJECTED" } } },
             _sum: { extendedPrice: true },
           }),
+          accountStores(opts.accountId),
+          loadNotBuying({ accountId: opts.accountId }),
         ])
         const spendBy = new Map(spend.map((s) => [s.canonicalIngredientId, s._sum.extendedPrice ?? 0]))
         return {
+          stores,
           items: items.flatMap((it) => {
             const unit = it.canonicalIngredient.recipeUnit
             if (!unit) return []
@@ -1001,6 +1008,7 @@ export function getCountSetupSectionPromises(opts: { accountId: string }): Strea
               units: unitChoices(unit),
               layers: layersFor(it.layers, unit),
               said: shownUnit({ name: it.canonicalIngredient.name, recipeUnit: unit, layers: [layersFor(it.layers, unit).map((l) => ({ ...l, say: false }))] }).noun,
+              notBuying: stores.filter((s) => notBuying(s.id, it.canonicalIngredientId)).map((s) => s.id),
             }]
           }),
           options: ings

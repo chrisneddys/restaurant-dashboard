@@ -6,6 +6,7 @@ import { DEFAULT_TEMPLATES } from "./defaults"
 import { isDue } from "./repeats"
 import { loadRepeats, type RepeatTask } from "./repeats-read"
 import { ensureCheckSetup } from "./setup"
+import { skippedTasks } from "./paused-tasks"
 import { AUTO_CLOSE_LOOKBACK_MS, autoCloseChecks, type AutoCloseCandidate } from "./close"
 import { isStepMark } from "./help"
 
@@ -187,7 +188,7 @@ export async function loadCheckGrid(opts: {
 
   const storeIds = stores.map((s) => s.id)
   const range = { gte: dayToDb(opts.fromDay), lte: dayToDb(opts.toDay) }
-  let [templates, submissions, closures, starts, marks, pauses, extras, repeats] = await Promise.all([
+  let [templates, submissions, closures, starts, marks, pauses, extras, repeats, skipped] = await Promise.all([
     prisma.checkTemplate.findMany({
       where: { storeId: { in: storeIds }, store: { accountId: opts.accountId } },
       select: {
@@ -241,6 +242,7 @@ export async function loadCheckGrid(opts: {
     }),
     // And the repeating ones, on the days they fall on.
     loadRepeats({ accountId: opts.accountId, storeIds, fromDay: opts.fromDay, toDay: opts.toDay }),
+    skippedTasks(storeIds),
   ])
 
   // Setup runs after the reads, and only for a store still short of its code or
@@ -286,7 +288,7 @@ export async function loadCheckGrid(opts: {
         enabled: t.enabled,
         createdAt: t.createdAt,
         activeSince: t.activeSince,
-        itemCount: t.sections.reduce((n, s) => n + s._count.items, 0),
+        itemCount: t.sections.reduce((n, s) => n + s._count.items, 0) - (skipped.get(t.id)?.size ?? 0),
       }))
     const preOpen = store.lifecycleStage === "pre_open"
     const storePauses: PauseSpan[] = pauses
@@ -322,7 +324,7 @@ export async function loadCheckGrid(opts: {
           }))
         const log = all.filter((m) => !isStepMark(m.itemId))
         const stepMarks = all.filter((m) => isStepMark(m.itemId))
-        const done = [...currentMarks(log).values()].filter((m) => m.done).length
+        const done = [...currentMarks(log).values()].filter((m) => m.done && !skipped.get(t.id)?.has(m.itemId)).length
         const rec = sub ? recordCounts(sub.content) : null
         // An auto-closed record names everyone who ticked; it is not a person.
         const people = [...new Set([...all.filter((m) => m.done).map((m) => m.crewName), ...(sub && !sub.autoClosed && sub.crewName ? [sub.crewName] : [])])]

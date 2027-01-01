@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const h = vi.hoisted(() => ({
-  reads: new Map<string, { onHand: number | null; countedAt: Date | null; vendor: string | null; perDay: number | null }>(),
+  reads: new Map<string, { onHand: number | null; countedAt: Date | null; vendor: string | null; perDay: number | null; notBuying?: true }>(),
   out: [] as string[],
   over: [] as string[],
   way: [] as string[],
@@ -54,6 +54,11 @@ describe("loadRunOut", () => {
     const r = await run()
     expect(r.rows.map((x) => [x.name, x.forecastCoverDays])).toEqual([["Tomatoes", 2], ["Beef", 10]])
     expect(h.findMany.mock.calls[0][0].where).toEqual({ accountId: "acct" })
+  })
+
+  it("leaves out an item the store is not buying for now (#582)", async () => {
+    h.reads.set("tomato", { ...read(0, 10), notBuying: true })
+    expect((await run()).rows.map((x) => x.name)).toEqual(["Beef"])
   })
 
   it("does not read the days past the forecast's last one as closed", async () => {

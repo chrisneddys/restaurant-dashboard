@@ -8,6 +8,7 @@ import { addTopSpendItems } from "@/lib/counter/actions/count"
 import { orderCountItems } from "@/lib/counter/actions/count-list"
 import type { SetupData, SetupItem } from "@/lib/counter/adapters/count"
 import { boxName, isChanged, needsSize, rowsOf, sizesKey, type SizeRow } from "@/lib/counter/item-sizes"
+import { listWords } from "@/lib/counter/bought-vs-sold-words"
 import { nameMatch } from "@/lib/checks/count-words"
 import { PLACES, type Place } from "@/lib/inventory/places"
 import { Acts, Btn, Empty, ListHead, Middle, Row, Search, useSay } from "../kit/bits"
@@ -109,6 +110,7 @@ export function ItemsBoard({ data, phone }: { data: SetupData; phone: boolean })
                     sub={
                       draftOf(it) ? <span className="warn ini-need">Changed, not saved yet</span>
                       : needsSize(it) ? <span className="warn ini-need">Needs a size</span>
+                      : it.notBuying.length > 0 ? `Not buying for now${it.notBuying.length < data.stores.length ? ` at ${listWords(data.stores.filter((s) => it.notBuying.includes(s.id)).map((s) => s.name))}` : ""}`
                       : [...new Set(it.layers.map((l) => boxName(l.label, it)))].join(", ")
                     }
                     chevron
@@ -156,6 +158,7 @@ export function ItemsBoard({ data, phone }: { data: SetupData; phone: boolean })
             <ItemCard
               key={picked.id}
               item={picked}
+              stores={data.stores}
               twins={items.filter((i) => i.ingredientId === picked.ingredientId && i.id !== picked.id)}
               placeIds={inPlace(picked.place).map((i) => i.id)}
               rows={drafts[sizesKey(picked)] ?? rowsOf(picked)}

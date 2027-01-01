@@ -1,7 +1,9 @@
 import { prisma } from "@/lib/prisma"
+import { loadNotBuying } from "@/lib/inventory/not-buying"
 import type { CrewSection } from "./crew"
 import { crewHelp } from "./help"
 import { extraSectionName } from "./message-types"
+import { isPrepOfPaused } from "./paused-tasks"
 import { isDue } from "./repeats"
 import { loadRepeats } from "./repeats-read"
 import { dayToDb, type CheckKindName } from "./time"
@@ -11,21 +13,24 @@ export const EXTRA_SECTION_ID = "extra"
 
 /**
  * A check's list as it stands now: sections in order, each with its tasks,
- * empty and switched-off sections left out. Tasks the owner added for `day`
+ * empty and switched-off sections left out, and so is the prep of an item the
+ * store is not buying for now. Tasks the owner added for `day`
  * in the conversation, and repeating tasks that fall on it, come first, in a
  * section of their own; from there they are ticked, counted, missed and emailed like any other task.
  */
 export async function loadSections(storeId: string, kind: CheckKindName, day: string): Promise<CrewSection[]> {
-  const [tpl, once, repeats] = await Promise.all([
+  const [tpl, once, repeats, notBuying] = await Promise.all([
     loadTemplate(storeId, kind),
     loadExtras(storeId, kind, day),
     loadRepeats({ storeIds: [storeId], kind, fromDay: day, toDay: day }),
+    loadNotBuying({ storeIds: [storeId] }),
   ])
   const extras = [
     ...once,
     ...repeats.filter((r) => isDue(r, day)).map((r) => ({ id: r.id, en: r.en, es: r.es, photoRequired: r.photoRequired, help: null })),
   ]
   const sections = (tpl?.sections ?? [])
+    .map((s) => ({ ...s, items: s.items.filter((i) => !isPrepOfPaused(i.textEn, notBuying.names(storeId))) }))
     .filter((s) => s.items.length > 0)
     .map((s) => ({
       id: s.id,

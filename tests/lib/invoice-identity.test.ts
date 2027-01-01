@@ -144,6 +144,17 @@ describe("junk mail", () => {
   })
 })
 
+describe("a bill held for its sender", () => {
+  it("is no original either, until the owner approves it", async () => {
+    const row = { id: "x", vendorName: "Sysco", invoiceNumber: "900100", totalAmount: 50, isReturn: false, storeId: "s", invoiceDate: new Date("2026-12-01T00:00:00Z"), lineItems: [], reviewReasons: [{ kind: "new_sender", message: "" }] }
+    for (const [status, n] of [["REVIEW", 0], ["APPROVED", 1]] as const) {
+      findMany.mockResolvedValue([{ ...row, status }])
+      expect((await loadInvoiceIdentities("acc_1", ["900100"])).size > 0).toBe(n === 1)
+      expect(await loadBillsByNumber("acc_1", ["900100"])).toHaveLength(n)
+    }
+  })
+})
+
 describe("correctedOriginal (#555)", () => {
   const lines = (...n: Array<number | null>) => n.map((extendedPrice) => ({ extendedPrice }))
   const first = {
