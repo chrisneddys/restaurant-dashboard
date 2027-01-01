@@ -151,7 +151,7 @@ async function main() {
         if (a.deliveryAddress && a.storeId) confirmed.set(addressKey(a.deliveryAddress), a.storeId)
       }
       const skus = [...new Set(held.flatMap((i) => i.lineItems.map((l) => l.sku)).filter((s): s is string => !!s))]
-      const { priors, history } = await loadPackHistory(accountId, skus)
+      const { priors, history, saved } = await loadPackHistory(accountId, skus)
 
       console.log(`\nAccount ${accountId}: ${held.length} held invoice(s)`)
       for (const inv of held) {
@@ -183,7 +183,7 @@ async function main() {
           dateSuspect,
           match,
           isPackConfirmed: (li) => lineMatchesPrior(inv.vendorName, li, priors),
-          packDoubt: (li) => packDoubt(inv.vendorName, li, history),
+          packDoubt: (li) => packDoubt(inv.vendorName, li, history, saved),
         })
 
         const label =

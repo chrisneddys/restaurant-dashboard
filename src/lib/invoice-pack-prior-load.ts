@@ -1,5 +1,14 @@
 import { prisma } from "@/lib/prisma"
-import { buildPackShapePriors, groupPackHistory, type PackShapePrior, type PriorShapeRow } from "@/lib/invoice-pack-prior"
+import {
+  buildPackShapePriors,
+  groupPackHistory,
+  priorKey,
+  withoutMisreads,
+  type PackShapePrior,
+  type PriorShapeRow,
+  type SavedCase,
+} from "@/lib/invoice-pack-prior"
+import { caseOf } from "@/lib/counter/shown-unit"
 import { disputedLineNumbers, isLinePriceable, PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
 
 export interface PackHistory {
@@ -7,6 +16,46 @@ export interface PackHistory {
   priors: Map<string, PackShapePrior>
   /** The bills behind them, and the ones too few to be sure, for `packDoubt`. */
   history: Map<string, PriorShapeRow[]>
+  /** What the owner saved a case of each item as, for `packDoubt`. */
+  saved: Map<string, SavedCase>
+}
+
+/**
+ * The case size saved for the item behind each vendor code: the biggest box on
+ * Sizes & list, or the item's own case size when it is not on that list. A
+ * list with no size on its case says nothing, and neither does a code whose
+ * links point at items with different cases.
+ */
+async function loadSavedCases(accountId: string, skus: string[]): Promise<Map<string, SavedCase>> {
+  const links = await prisma.ingredientSkuMatch.findMany({
+    where: { accountId, sku: { in: skus } },
+    select: {
+      vendorName: true,
+      sku: true,
+      canonicalIngredient: {
+        select: {
+          recipeUnit: true,
+          recipeUnitsPerCase: true,
+          countItems: { where: { active: true }, select: { layers: true } },
+        },
+      },
+    },
+  })
+  const saved = new Map<string, SavedCase>()
+  const unsure = new Set<string>()
+  for (const { vendorName, sku, canonicalIngredient: item } of links) {
+    const key = priorKey(vendorName, sku)
+    if (!key || !item.recipeUnit) continue
+    const amount = item.countItems.length > 0
+      ? (caseOf({ recipeUnit: item.recipeUnit, layers: item.countItems.map((c) => c.layers) as never })?.per ?? null)
+      : item.recipeUnitsPerCase
+    if (amount === null || !(amount > 0)) continue
+    const had = saved.get(key)
+    if (had && (had.amount !== amount || had.unit !== item.recipeUnit)) unsure.add(key)
+    saved.set(key, { amount, unit: item.recipeUnit })
+  }
+  for (const key of unsure) saved.delete(key)
+  return saved
 }
 
 /**
@@ -22,7 +71,9 @@ export interface PackHistory {
  * two judge an invoice against the same history.
  */
 export async function loadPackHistory(accountId: string, skus: string[]): Promise<PackHistory> {
-  if (skus.length === 0) return { priors: new Map(), history: new Map() }
+  if (skus.length === 0) return { priors: new Map(), history: new Map(), saved: new Map() }
+  const savedCases = loadSavedCases(accountId, skus)
+  savedCases.catch(() => {})
   const rows = await prisma.invoiceLineItem.findMany({
     where: {
       sku: { in: skus },
@@ -41,7 +92,8 @@ export async function loadPackHistory(accountId: string, skus: string[]): Promis
       invoice: { select: { vendorName: true, status: true, reviewReasons: true } },
     },
   })
-  const history: PriorShapeRow[] = rows.flatMap((r) => {
+  const saved = await savedCases
+  const history = withoutMisreads(rows.flatMap((r): PriorShapeRow[] => {
     const priceable = isLinePriceable(r.invoice, r.lineNumber)
     if (!priceable && !disputedLineNumbers(r.invoice.reviewReasons).has(r.lineNumber)) return []
     return [
@@ -59,6 +111,6 @@ export async function loadPackHistory(accountId: string, skus: string[]): Promis
         ...(priceable ? {} : { disputed: true }),
       },
     ]
-  })
-  return { priors: buildPackShapePriors(history), history: groupPackHistory(history) }
+  }), saved)
+  return { priors: buildPackShapePriors(history), history: groupPackHistory(history), saved }
 }

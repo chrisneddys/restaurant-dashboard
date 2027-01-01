@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest"
 import type { InvoiceExtraction, InvoiceExtractionLineItem } from "@/types/invoice"
 import { normalizeCountPackLines } from "@/lib/invoice-sanity"
-import { buildPackShapePriors, groupPackHistory, packDoubt, type PriorShapeRow } from "@/lib/invoice-pack-prior"
+import { buildPackShapePriors, groupPackHistory, packDoubt, withoutMisreads, type PriorShapeRow } from "@/lib/invoice-pack-prior"
 import { disputedLineNumbers, isLinePriceable, verifyInvoice } from "@/lib/invoice-verify"
 
 const line = (o: Partial<InvoiceExtractionLineItem>): InvoiceExtractionLineItem => ({
@@ -87,4 +87,34 @@ it("reads 1M to the pack as a thousand, on paper goods only", () => {
   expect(buildPackShapePriors([stored, stored]).size).toBe(0)
   expect(doubt({ ...patty, packSize: 1, unitSize: 1000 }, [stored])).toBeNull()
   expect(normal({ productName: "Item", category: null, packSize: 1_000_000, unitSize: 1 }).packSize).toBe(1_000_000)
+})
+
+describe("the case size saved for the item", () => {
+  const packets = { sku: "8747859", productName: "KETCHUP PACKET", category: "Condiments", unitSizeUom: "GM" }
+  const saved = new Map([["sysco|8747859", { amount: 9000, unit: "g" }], ["sysco|7419954", { amount: 1000, unit: "each" }]])
+  const ask = (l: Partial<InvoiceExtractionLineItem>, bills: PriorShapeRow[]) => packDoubt("Sysco", line(l), groupPackHistory(bills), saved)
+
+  it("holds the first bill that disagrees, and clears one that agrees whatever an earlier bill read", () => {
+    expect(ask({ packSize: 1, unitSize: 425 }, [])).toContain("1000 each a case, this bill reads 1 × 425 CT")
+    expect(ask({}, [bill({ packSize: 1, unitSize: 425 })])).toBeNull()
+  })
+  it("lets a case that really holds another amount settle by repetition, or by the owner's approval", () => {
+    const other = bill({ packSize: 1, unitSize: 720, disputed: true })
+    expect(ask({ packSize: 1, unitSize: 720 }, [other])).not.toBeNull()
+    expect(ask({ packSize: 1, unitSize: 720 }, [other, other])).toBeNull()
+    expect(ask({ packSize: 1, unitSize: 720 }, [bill({ packSize: 1, unitSize: 720, approved: true })])).toBeNull()
+  })
+  it("never settles a size five times off, nor lets such reads correct a good bill", () => {
+    const misread = bill({ ...packets, packSize: 10, unitSize: 9 })
+    const three = [misread, misread, misread]
+    expect(ask({ ...packets, packSize: 10, unitSize: 9 }, three)).not.toBeNull()
+    expect(ask({ ...packets, packSize: 1000, unitSize: 9 }, three)).toBeNull()
+    expect(buildPackShapePriors(three).size).toBe(1)
+    expect(withoutMisreads(three, saved)).toEqual([])
+    expect(withoutMisreads([{ ...misread, approved: true }], saved)).toHaveLength(1)
+  })
+  it("says nothing when the two can't be compared", () => {
+    expect(ask({ packSize: 2, unitSize: 9, unitSizeUom: "IN" }, [])).toBeNull()
+    expect(ask({ unit: "EA", packSize: 1, unitSize: 50 }, [])).toBeNull()
+  })
 })
