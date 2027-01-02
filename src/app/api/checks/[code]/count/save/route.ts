@@ -6,6 +6,7 @@ import { findStoreByCode } from "@/lib/checks/crew"
 import { countCrewFromPass } from "@/lib/checks/count"
 import { COUNT_CLOSED, COUNT_MOVED, WEEK_DONE, openCount, saveCountStop } from "@/lib/inventory/count-core"
 import { REFUSALS } from "@/lib/inventory/count-refusals"
+import { MAX_LAYERS } from "@/lib/counter/count-layers"
 
 /**
  * One item of the crew count, saved the moment it is entered. A phone's first
@@ -19,7 +20,7 @@ export const maxDuration = 30
 
 const SAVE_LIMIT = { limit: 120, windowMs: 60_000, identifyBy: "ip" as const }
 
-const Values = z.array(z.number().min(0).max(1_000_000)).max(4)
+const Values = z.array(z.number().min(0).max(1_000_000)).max(MAX_LAYERS)
 
 const Body = z.object({
   pass: z.string().min(1),

@@ -464,8 +464,8 @@ function billsSince(from: Date): number {
  * (`boughtIn`, `billsOnFile`), so bills outside its window are never counted.
  * `use` is `loadUseInputs`' own result, the same object all request long.
  */
-const loadAccountBills = cache((accountId: string, sinceMs: number, use: Pick<UseInputs, "items" | "packs">) =>
-  loadBills({ accountId, items: use.items, packs: use.packs, from: new Date(sinceMs), to: null }),
+const loadAccountBills = cache((accountId: string, sinceMs: number, use: Pick<UseInputs, "items" | "packs" | "boughtAs">) =>
+  loadBills({ accountId, items: use.items, packs: use.packs, boughtAs: use.boughtAs, from: new Date(sinceMs), to: null }),
 )
 
 /**

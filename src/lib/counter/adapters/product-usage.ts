@@ -357,7 +357,7 @@ async function readUsageFigures(
     return new Map(named.map((n) => [n.id, n.name]))
   })
 
-  const [costs, sold, purchasedByIngredient, dailyTheoretical, dailyPurchased, namesById, addOns] =
+  const [costs, sold, purchasedByIngredient, dailyTheoretical, dailyPurchased, namesById, addOns, { boughtAs }] =
     await Promise.all([
       batchRecipeCosts(accountId),
       storeIds.length === 0
@@ -384,6 +384,7 @@ async function readUsageFigures(
       purchaseTextByDay(purchases),
       namesP,
       loadAddOnDollars(accountId, storeIds, startDate, endDate),
+      loadUseInputs(accountId),
     ])
 
   const memo = new Map<string, Map<string, { name: string; dollars: number }>>()
@@ -407,7 +408,12 @@ async function readUsageFigures(
     theoreticalBy.set(id, entry)
   }
 
-  const purchasedBy = new Map(purchasedByIngredient.map((p) => [p.cid, Number(p.spend)]))
+  // Ready-filled sauce cups are bought as their own item and used as house sauce (`ready-cups.ts`).
+  const purchasedBy = new Map<string, number>()
+  for (const p of purchasedByIngredient) {
+    const id = boughtAs.get(p.cid)?.ingredientId ?? p.cid
+    purchasedBy.set(id, (purchasedBy.get(id) ?? 0) + Number(p.spend))
+  }
   const ids = new Set([...theoreticalBy.keys(), ...purchasedBy.keys()])
 
   const rows: VarianceRow[] = [...ids]

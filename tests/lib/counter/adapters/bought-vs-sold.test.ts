@@ -370,11 +370,32 @@ describe("what is not known", () => {
   })
 })
 
+describe("filled sauce cups, taken off the list", () => {
+  const listed = (cupsOn: boolean) => [
+    { active: true, layers: [], canonicalIngredient: ing("sauce", "chris & eddy's house sauce", "oz", 0.225, 256) },
+    { active: cupsOn, layers: [], canonicalIngredient: ing("cups", "chris & eddy's house sauce cup 1.5 oz", "each", 0.67, 180) },
+  ]
+  it("a case of them came in as house sauce, and they have no row", async () => {
+    asMock(prisma.countItem.findMany).mockResolvedValue(listed(false))
+    bills = [bill(HW, "sauce", "2026-11-24", 2), bill(HW, "cups", "2026-11-25", 1)]
+    const v = await load()
+    expect(rowOf(v.stores[1].rows, "sauce").bought?.qty).toBe(2 * 256 + 180 * 1.5)
+    expect(v.stores[1].rows.map((r) => r.ingredientId)).not.toContain("cups")
+  })
+  it("while they are on the list, each keeps its own bills", async () => {
+    asMock(prisma.countItem.findMany).mockResolvedValue(listed(true))
+    bills = [bill(HW, "sauce", "2026-11-24", 2), bill(HW, "cups", "2026-11-25", 1)]
+    const v = await load()
+    expect(rowOf(v.stores[1].rows, "sauce").bought?.qty).toBe(512)
+    expect(rowOf(v.stores[1].rows, "cups").bought?.qty).toBe(180)
+  })
+})
+
 describe("tenancy and empties", () => {
   it("every read carries the account", async () => {
     await load()
     expect(asMock(prisma.store.findMany).mock.calls[0][0].where).toMatchObject({ accountId: ACCOUNT })
-    expect(asMock(prisma.countItem.findMany).mock.calls[0][0].where).toMatchObject({ accountId: ACCOUNT, active: true, canonicalIngredient: { accountId: ACCOUNT } })
+    expect(asMock(prisma.countItem.findMany).mock.calls[0][0].where).toMatchObject({ accountId: ACCOUNT, canonicalIngredient: { accountId: ACCOUNT } })
     expect(asMock(prisma.stockCount.findMany).mock.calls[0][0].where).toMatchObject({ store: { accountId: ACCOUNT }, status: "COMPLETED" })
     expect(asMock(prisma.recipe.findMany).mock.calls[0][0].where).toEqual({ accountId: ACCOUNT })
     expect(asMock(prisma.otterItemMapping.findMany).mock.calls[0][0].where).toEqual({ store: { accountId: ACCOUNT } })

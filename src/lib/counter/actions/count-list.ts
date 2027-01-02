@@ -5,7 +5,7 @@ import { z } from "zod"
 import { Prisma } from "@/generated/prisma/client"
 import { hasOwnerAccess } from "@/lib/auth"
 import { getSession } from "@/lib/auth-scope"
-import { COUNT_AREAS, layersFor, normalizeArea, type Layer } from "@/lib/counter/count-layers"
+import { MAX_LAYERS, COUNT_AREAS, layersFor, normalizeArea, type Layer } from "@/lib/counter/count-layers"
 import type { ActionResult } from "@/lib/counter/actions/count"
 import { OWNER_SIGNED_OUT } from "@/lib/inventory/count-closed"
 import { REFUSALS } from "@/lib/inventory/count-refusals"
@@ -82,7 +82,7 @@ const Details = z.object({
   id: z.string().min(1),
   area: z.preprocess((v) => (typeof v === "string" ? normalizeArea(v) : v), z.enum(COUNT_AREAS.map((a) => a.id) as [string, ...string[]], { message: "Pick a place" })).optional(),
   /** Whether part of one can be entered, a box each, in the order they are kept. */
-  quarters: z.array(z.boolean()).max(4).optional(),
+  quarters: z.array(z.boolean()).max(MAX_LAYERS).optional(),
   /** The box the app says it in, by name; null lets the app pick. */
   say: z.string().max(40).nullable().optional(),
 })

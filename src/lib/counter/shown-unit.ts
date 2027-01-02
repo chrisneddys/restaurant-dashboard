@@ -48,14 +48,19 @@ export function recipeUnitWords(item: { name: string; recipeUnit: string }): Dis
   return { noun, one, per: 1, whole: false }
 }
 
+/** "Cases of bought cups": a box of the item bought ready-made. */
+export const isBoughtReady = (label: string) => /\bbought\b/i.test(label)
+
 /**
  * How the item comes in: the biggest sized box on its list ("1 case = 6
- * sleeves"). This is what is bought and ordered. Null when no box has a size.
+ * sleeves"). This is what is bought and ordered. A box of something bought
+ * ready-made ("Cases of bought cups" of house sauce) is not how the item
+ * itself comes, though it can hold more. Null when no box has a size.
  */
 export function caseOf(item: { recipeUnit: string; layers: StoredLayers }): DisplayUnit | null {
   const sized = item.layers
     .flatMap((raw) => (Array.isArray(raw) && raw.length > 0 ? layersFor(raw, item.recipeUnit) : []))
-    .filter((l) => !l.unsized && l.per > 0 && /\b(?:case|box|bucket|carton)(?:e?s)?\b/i.test(l.label) && !/^loose|^opened/i.test(l.label.trim()))
+    .filter((l) => !l.unsized && l.per > 0 && /\b(?:case|box|bucket|carton)(?:e?s)?\b/i.test(l.label) && !/^loose|^opened/i.test(l.label.trim()) && !isBoughtReady(l.label))
   if (sized.length === 0) return null
   const top = sized.reduce((a, b) => (b.per > a.per ? b : a))
   // Lists say "Case" and "Cases" both; ten of them are always "10 cases".

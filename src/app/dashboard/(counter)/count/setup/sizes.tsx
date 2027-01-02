@@ -6,6 +6,7 @@ import type { SetupItem } from "@/lib/counter/adapters/count"
 import { addRow, boxName, choicesFor, dropRow, holdsWords, insideWord, isSingle, oneBox, renameRow, setQty, stepQty, type SizeRow } from "@/lib/counter/item-sizes"
 import { Acts, Btn, ListHead } from "../kit/bits"
 import { Icon } from "../kit/icons"
+import { MAX_LAYERS } from "@/lib/counter/count-layers"
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -62,7 +63,7 @@ export function Sizes({ item, rows, onRows }: { item: SetupItem; rows: SizeRow[]
         })}
       </div>
       <Acts>
-        {rows.length < 4 ? <Btn icon="plus" onClick={() => { onRows(addRow(rows, item)); setEditing(true) }}>Add a bigger box</Btn> : null}
+        {rows.length < MAX_LAYERS ? <Btn icon="plus" onClick={() => { onRows(addRow(rows, item)); setEditing(true) }}>Add a bigger box</Btn> : null}
         <Btn aria-pressed={editing} onClick={() => setEditing((v) => !v)}>{editing ? "Done changing" : "Change the boxes"}</Btn>
       </Acts>
       <p className="mut ini-note">Recipes use {item.unitWord}. If you don&rsquo;t know a size, leave it empty.</p>

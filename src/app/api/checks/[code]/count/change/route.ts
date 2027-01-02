@@ -6,6 +6,7 @@ import { findStoreByCode } from "@/lib/checks/crew"
 import { countCrewFromPass } from "@/lib/checks/count"
 import { CHANGE_CLOSED, COUNT_MOVED, changeSentCount } from "@/lib/inventory/count-core"
 import { REFUSALS } from "@/lib/inventory/count-refusals"
+import { MAX_LAYERS } from "@/lib/counter/count-layers"
 
 /**
  * Changes one item on this week's count after it was sent: someone found two
@@ -20,7 +21,7 @@ export const maxDuration = 30
 
 const CHANGE_LIMIT = { limit: 60, windowMs: 60_000, identifyBy: "ip" as const }
 
-const Values = z.array(z.number().min(0).max(1_000_000)).max(4)
+const Values = z.array(z.number().min(0).max(1_000_000)).max(MAX_LAYERS)
 const Body = z.object({
   pass: z.string().min(1),
   countId: z.string().min(1),

@@ -29,6 +29,7 @@ it("counts what add-ons used of an ingredient, once per use, with its trim in th
   const recipes = new Map([["add", { name: "Mod: Add Tomato", servingSize: 1, yieldUnit: null, lines: [{ quantity: 1, unit: "each", canonicalIngredientId: "tomato", componentRecipeId: null }] }]])
   h.use.mockResolvedValue({
     items: [item],
+    boughtAs: new Map(),
     book: buildUseBook(recipes as never, [item] as never),
     itemRecipe: () => undefined,
     addOnRecipe: (_s: string, sku: string) => (sku === "sku" ? "add" : undefined),

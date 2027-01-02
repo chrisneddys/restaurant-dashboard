@@ -9,6 +9,7 @@ import { businessDay, businessWallClock } from "@/lib/counter/business-date"
 import { PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
 import { layersFor } from "@/lib/counter/count-layers"
 import { plainName } from "@/lib/counter/plain-names"
+import { boughtAsOf, type BoughtAs } from "@/lib/counter/ready-cups"
 import { shortStoreName } from "@/lib/checks/names"
 import {
   CANCELED_STATUS, FLOW_WEEKS, bucketKey, buildSpan, buildUseBook, expectedUse,
@@ -149,6 +150,8 @@ export type UseInputs = {
   items: ItemInfo[]
   /** Each item's box sizes, for turning a bill's unit into the item's. */
   packs: Packs
+  /** Items bought ready-filled whose bills count toward a listed item (`ready-cups.ts`). */
+  boughtAs: ReadonlyMap<string, BoughtAs>
   book: UseBook
   itemRecipe: (storeId: string, name: string) => string | undefined
   addOnRecipe: (storeId: string, skuId: string) => string | undefined
@@ -162,9 +165,11 @@ export type UseInputs = {
 export const loadUseInputs = cache(async (accountId: string): Promise<UseInputs> => {
   const [countItems, recipes, itemLinks, addOnLinks] = await Promise.all([
     prisma.countItem.findMany({
-      where: { accountId, active: true, canonicalIngredient: { accountId } },
+      // Items taken off the list are read too: filled sauce cups were one, and their bills still count (`boughtAs`).
+      where: { accountId, canonicalIngredient: { accountId } },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
       select: {
+        active: true,
         layers: true,
         canonicalIngredient: {
           select: {
@@ -201,7 +206,7 @@ export const loadUseInputs = cache(async (accountId: string): Promise<UseInputs>
   const items: ItemInfo[] = []
   for (const ci of countItems) {
     const ing = ci.canonicalIngredient
-    if (!ing.recipeUnit || seen.has(ing.id)) continue
+    if (ci.active === false || !ing.recipeUnit || seen.has(ing.id)) continue
     seen.add(ing.id)
     packs.set(ing.id, ing)
     items.push({
@@ -229,6 +234,7 @@ export const loadUseInputs = cache(async (accountId: string): Promise<UseInputs>
   return {
     items,
     packs,
+    boughtAs: boughtAsOf(items, countItems.map((ci) => ci.canonicalIngredient)),
     book: buildUseBook(book, items),
     itemRecipe: (storeId, name) => byItemLink.get(`${storeId}|${name}`) ?? byRecipeName.get(name.trim().toLowerCase()) ?? undefined,
     addOnRecipe: (storeId, skuId) => byAddOnLink.get(`${storeId}|${skuId}`),
@@ -461,12 +467,15 @@ function readBillRows(accountId: string, ingredientIds: string[], from: Date, to
  * (`to` null: no end), each in the item's recipe unit. Every status is read:
  * which bills are bought is `boughtIn`'s rule: a rejected one is said by name,
  * a waiting one is bought and makes the figure rough. One read.
+ *
+ * `boughtAs`: lines of these ingredients are read too, and count as the item
+ * they fill (a case of filled sauce cups is house sauce that came in).
  */
-export async function loadBills(opts: { accountId: string; items: ReadonlyArray<Pick<ItemInfo, "ingredientId" | "unit">>; packs: Packs; from: Date; to: Date | null }): Promise<BillLine[]> {
-  const { accountId, items, packs } = opts
+export async function loadBills(opts: { accountId: string; items: ReadonlyArray<Pick<ItemInfo, "ingredientId" | "unit">>; packs: Packs; boughtAs?: ReadonlyMap<string, BoughtAs>; from: Date; to: Date | null }): Promise<BillLine[]> {
+  const { accountId, items, packs, boughtAs } = opts
   if (items.length === 0) return []
   const units = new Map(items.map((i) => [i.ingredientId, i.unit]))
-  const billRows = await readBillRows(accountId, items.map((i) => i.ingredientId), opts.from, opts.to)
+  const billRows = await readBillRows(accountId, [...items.map((i) => i.ingredientId), ...(boughtAs?.keys() ?? [])], opts.from, opts.to)
 
   const bills: BillLine[] = []
   for (const l of billRows) {
@@ -482,15 +491,17 @@ export async function loadBills(opts: { accountId: string; items: ReadonlyArray<
     // the bill's own arithmetic disproves (`deliveryMisread`).
     const free = l.extendedPrice === 0
     const misread = (free && l.unitPrice > 0 && l.quantity === l.unitPrice) || deliveryMisread(l, l.invoice.status)
-    const unit = units.get(id)!
+    const as = boughtAs?.get(id)
+    const unit = as?.unit ?? units.get(id)!
+    const qty = misread ? null : convertDelivered(l.quantity, l.unit ?? unit, unit, as?.pack ?? packs.get(id))
     bills.push({
       invoiceId: l.invoice.id,
       status: billStatus(l.invoice.status),
       label: `${normalizeVendorName(l.invoice.vendorName)}, ${shortDay(l.invoice.invoiceDate.toISOString())}`,
       storeId: l.invoice.storeId,
-      ingredientId: id,
+      ingredientId: as?.ingredientId ?? id,
       day: l.invoice.invoiceDate.toISOString().slice(0, 10),
-      qty: misread ? null : convertDelivered(l.quantity, l.unit ?? unit, unit, packs.get(id)),
+      qty: qty === null || !as ? qty : qty * as.per,
       free,
       spend: l.extendedPrice,
     })
@@ -523,7 +534,7 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
 
   const [stores, use, countRows] = await Promise.all([getAccountStores(accountId), loadUseInputs(accountId), countsRead])
   if (stores.length === 0) return null
-  const { items, packs, book: useBook, itemRecipe, addOnRecipe } = use
+  const { items, packs, boughtAs, book: useBook, itemRecipe, addOnRecipe } = use
   const storeIds = stores.map((s) => s.id)
 
   // Where each count's stretch is cut (`flowMarks`), store by store, from its lines already read here.
@@ -562,7 +573,7 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
 
   const [sold, bills, firstOrders] = await Promise.all([
     loadSoldRows({ accountId, storeIds, marks: markDates }),
-    loadBills({ accountId, items, packs, from: new Date(starts[1].getTime() - (BILLS_BEFORE_DAYS + 1) * DAY_MS), to: null }),
+    loadBills({ accountId, items, packs, boughtAs, from: new Date(starts[1].getTime() - (BILLS_BEFORE_DAYS + 1) * DAY_MS), to: null }),
     // Each store's first order near the span, to say when its orders start
     // inside it. Bounded: a store with older orders has one in the week before.
     prisma.otterOrder.groupBy({

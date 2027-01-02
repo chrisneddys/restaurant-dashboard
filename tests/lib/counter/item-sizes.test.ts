@@ -65,11 +65,11 @@ describe("changing them", () => {
     const r = checkRows(dropRow(rowsOf(cheese), 1), cheese)
     expect(r.ok && r.layers.map((l) => l.per)).toEqual([960, 1])
   })
-  it("refuses a unit the item cannot be measured in, and a fifth box", () => {
+  it("refuses a unit the item cannot be measured in, and a sixth box", () => {
     const rows = rowsOf(cheese).map((r, i) => (i === 1 ? { ...r, of: "ml" } : r))
     expect(checkRows(rows, cheese)).toEqual({ ok: false, error: `"Sleeve": can't turn ml into each` })
-    const five = [0, 1].reduce((r) => setQty(addRow(r, cheese), 0, "2"), rowsOf(cheese))
-    expect(checkRows(five, cheese).ok).toBe(false)
+    const six = [0, 1, 2].reduce((r) => setQty(addRow(r, cheese), 0, "2"), rowsOf(cheese))
+    expect(checkRows(six, cheese).ok).toBe(false)
     expect(choicesFor(rowsOf(cheese), 0, ["each"])).toEqual(["Sleeve", "Loose (each)", "each"])
   })
   it("names the saved sizes, not the word or the parts, so tapping those keeps a change being made", () => {
