@@ -20,6 +20,8 @@ import { loadPacks } from "@/lib/counter/adapters/shown-units"
 import { unitWord } from "@/lib/counter/bill-units"
 import { plainName } from "@/lib/counter/plain-names"
 import { askWords, chargedKeys, heldReasons, isAsked, isFreeLine, noChargeAnswers, type NoChargeAnswer } from "@/lib/counter/no-charge"
+import { isPastDueHandled, noticeWords, pastDueKey, type PastDueNotice } from "@/lib/counter/past-due"
+import { loadPastDue } from "@/lib/counter/adapters/past-due"
 import { invoiceStanding } from "@/lib/counter/page-words"
 import { clock, weekdayDay } from "@/lib/counter/when"
 import { shortStoreName } from "@/lib/checks/names"
@@ -125,6 +127,8 @@ export interface InvoiceCheck {
   body: string
   /** Goods at no charge: the line to answer for, and what was answered. Null until someone does. */
   free?: { lineId: string; arrived: boolean | null }
+  /** The vendor's past due email: when the newest came (ISO), and whether it is handled. */
+  pastDue?: { noticeAt: string; handled: boolean }
 }
 
 export interface InvoiceReasons {
@@ -236,6 +240,8 @@ interface Loaded {
   /** Lines at no charge nobody has answered for. */
   free: Set<string>
   freeAnswers: Map<string, NoChargeAnswer>
+  /** What the vendor emailed about this bill being past due. */
+  pastDue: (PastDueNotice & { handled: boolean }) | null
   matchConfidence: number | null
   storeName: string | null
   email: { from: string | null; subject: string | null; at: Date | null; attachment: string | null }
@@ -452,11 +458,17 @@ async function loadInvoice(input: InvoiceInput): Promise<Loaded | null> {
   const doubted = new Set(reasons.flatMap((r) => r.lineNumbers ?? []))
 
   const freeAnswers = noChargeAnswers(inv.reviewReasons)
-  const free = new Set(
+  const billKey = pastDueKey(inv.vendorName, inv.invoiceNumber)
+  // A return or a bill set aside is neither stock nor a bill to pay.
+  const [asked, notices] =
     inv.status === "REJECTED" || inv.isReturn
-      ? []
-      : await askedLines(accountId, inv.vendorName, inv.lineItems.filter((l) => !freeAnswers.has(l.id) && isFreeLine(l))),
-  )
+      ? [[], new Map<string, PastDueNotice>()]
+      : await Promise.all([
+          askedLines(accountId, inv.vendorName, inv.lineItems.filter((l) => !freeAnswers.has(l.id) && isFreeLine(l))),
+          billKey ? loadPastDue(accountId, inv.invoiceNumber) : new Map<string, PastDueNotice>(),
+        ])
+  const free = new Set(asked)
+  const notice = billKey ? notices.get(billKey) : undefined
 
   return {
     id: inv.id,
@@ -501,6 +513,7 @@ async function loadInvoice(input: InvoiceInput): Promise<Loaded | null> {
     free,
     // A return or a bill set aside is not stock, so there is nothing to change there.
     freeAnswers: inv.status === "REJECTED" || inv.isReturn ? new Map() : freeAnswers,
+    pastDue: notice ? { ...notice, handled: isPastDueHandled(inv.reviewReasons, notice) } : null,
     matchConfidence: inv.matchConfidence,
     storeName: inv.store?.name ? shortStoreName(inv.store.name) : null,
     email: {
@@ -869,6 +882,17 @@ function checksOf(d: Loaded, high: HighLines): InvoiceCheck[] {
         },
   ]
 
+  if (d.pastDue) {
+    const { handled, at } = d.pastDue
+    checks.push({
+      key: "past-due",
+      tone: handled ? "good" : "warn",
+      title: handled ? `You handled ${d.vendor}'s past due notice` : `${d.vendor} says this bill is past due`,
+      body: `${noticeWords(d.pastDue)} ${handled ? "If they send another, this comes back." : "Payments aren't tracked here, so check if it was paid."}`,
+      pastDue: { noticeAt: at.toISOString(), handled },
+    })
+  }
+
   for (const l of d.lines) {
     const answer = d.freeAnswers.get(l.id)
     const name = l.matchedTo ?? plainName(l.productName)
@@ -932,7 +956,9 @@ function reasonsOf(d: Loaded, high: HighLines): InvoiceReasons {
         ? `${count(d.reasons.length)} to check`
         : d.free.size > 0
           ? "a free line to confirm"
-          : high.size > 0
+          : d.pastDue && !d.pastDue.handled
+            ? "a past due notice"
+            : high.size > 0
             ? "a price is higher than usual"
             : "nothing to check",
     note:

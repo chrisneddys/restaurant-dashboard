@@ -252,6 +252,7 @@ function InvoiceTable({ list, initialView }: { list: InvoiceList; initialView: V
                   {" · "}
                   {/* The date the VENDOR printed. Nothing here records a payment; the note under the list says so. */}
                   <span data-tone={r.dueTone ?? undefined}>{r.due === "not printed" ? "no due date" : `due ${r.due}`}</span>
+                  {r.pastDue ? <> · <span data-tone="bad">{r.pastDue}</span></> : null}
                 </>
               ),
               status: <Status plain tone={s.tone}>{s.word}</Status>,

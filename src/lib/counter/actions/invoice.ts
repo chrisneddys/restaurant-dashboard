@@ -7,6 +7,7 @@ import {
   setInvoiceReviewDecision,
   setInvoiceStore,
   setNoChargeAnswer,
+  setPastDueHandled,
 } from "@/app/actions/invoice-actions"
 
 /**
@@ -91,6 +92,17 @@ export async function answerNoCharge(
   arrived: boolean | null,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const result = await setNoChargeAnswer(invoiceId, lineId, arrived)
+  if (!result.ok) return { ok: false, error: result.reason }
+  revalidateInvoices()
+  return { ok: true }
+}
+
+/** "It's handled" on a vendor's past due notice; null is Undo. See `setPastDueHandled`. */
+export async function handlePastDue(
+  invoiceId: string,
+  noticeAt: string | null,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const result = await setPastDueHandled(invoiceId, noticeAt)
   if (!result.ok) return { ok: false, error: result.reason }
   revalidateInvoices()
   return { ok: true }

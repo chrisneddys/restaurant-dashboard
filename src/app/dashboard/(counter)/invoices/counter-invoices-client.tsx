@@ -17,9 +17,10 @@ import type {
   FreeRow,
   InvoiceWeek,
   InvoicesSections,
+  PastDueRow,
 } from "@/lib/counter/adapters/invoices";
 import type { PriceSections } from "@/lib/counter/adapters/prices";
-import { answerNoCharge, confirmInvoiceStore, resolveInvoiceReview, undoInvoiceStore } from "@/lib/counter/actions/invoice";
+import { answerNoCharge, confirmInvoiceStore, handlePastDue, resolveInvoiceReview, undoInvoiceStore } from "@/lib/counter/actions/invoice";
 import {
   Answer,
   type ActResult,
@@ -224,6 +225,7 @@ export function CounterInvoicesClient({
 function needsMeta(w: InvoiceWeek): string {
   const parts: string[] = []
   if (w.needs.length > 0) parts.push(`${plural(w.needs.length, "invoice")} · ${w.needsTotal}`)
+  if (w.pastDue.length > 0) parts.push(plural(w.pastDue.length, "past due notice"))
   if (w.free.length > 0) parts.push(`${plural(w.free.length, "free line")} to confirm`)
   if (w.missing.length > 0) parts.push(`${plural(w.missing.length, "bill")} may be missing`)
   if (w.unlinked) parts.push(`${plural(w.unlinked.lines, "line")} to link`)
@@ -302,8 +304,10 @@ function Needs({ week, onNote }: { week: InvoiceWeek; onNote: (n: Note) => void 
   const scoped = useScoped();
   const leaving = useLeaving();
   const [allMissing, setAllMissing] = useState(false);
+  const [allPastDue, setAllPastDue] = useState(false);
+  const pastDue = allPastDue ? week.pastDue : week.pastDue.slice(0, MISSING_ROWS);
   const missing = allMissing ? week.missing : week.missing.slice(0, MISSING_ROWS);
-  if (week.needs.length === 0 && !week.unlinked && week.missing.length === 0 && week.free.length === 0) {
+  if (week.needs.length === 0 && !week.unlinked && week.missing.length === 0 && week.free.length === 0 && week.pastDue.length === 0) {
     return (
       <p className="sh-empty">
         Nothing needs you. Every invoice is checked and every line is linked.
@@ -346,6 +350,9 @@ function Needs({ week, onNote }: { week: InvoiceWeek; onNote: (n: Note) => void 
             </ButtonRow>
           </NeedsYouItem>
         ) : null}
+        {pastDue.map((p) => (
+          <PastDue key={`due-${p.key}`} row={p} onNote={onNote} leaving={leaving} />
+        ))}
         {week.free.map((f) => (
           <Free key={f.key} row={f} onNote={onNote} leaving={leaving} />
         ))}
@@ -359,6 +366,11 @@ function Needs({ week, onNote }: { week: InvoiceWeek; onNote: (n: Note) => void 
           </NeedsYouItem>
         ))}
       </NeedsYouList>
+      {week.pastDue.length > MISSING_ROWS ? (
+        <Button variant="quiet" aria-expanded={allPastDue} onClick={() => setAllPastDue(!allPastDue)}>
+          {allPastDue ? "Show fewer" : `Show all ${week.pastDue.length} past due notices`}
+        </Button>
+      ) : null}
       {week.missing.length > MISSING_ROWS ? (
         <Button variant="quiet" aria-expanded={allMissing} onClick={() => setAllMissing(!allMissing)}>
           {allMissing ? "Show fewer" : `Show all ${week.missing.length} bills that may be missing`}
@@ -376,6 +388,43 @@ const SAVE_ERRORS: Record<string, string> = {
 };
 
 type Note = { tone: "good" | "bad"; text: string; undo?: () => void };
+
+/** The vendor emailed to say a bill is past due. The app can't know if it was paid, so the owner says. */
+function PastDue({ row, onNote, leaving }: { row: PastDueRow; onNote: (note: Note) => void; leaving: ReturnType<typeof useLeaving> }) {
+  const surface = useSurfaceHref();
+  const { act, stateOf, doneOf, busy, error } = useAct();
+  // The same bill can also be on the list for another reason, which stays.
+  const key = `due-${row.key}`;
+  const handled = () =>
+    act<ActResult>("handled", () => handlePastDue(row.key, row.noticeAt), {
+      done: "Saved",
+      onDone: () => {
+        leaving.keep(key);
+        onNote({
+          tone: "good",
+          text: "Saved. It comes back only if they send another notice.",
+          undo: () =>
+            act<ActResult>("undo", () => handlePastDue(row.key, null), {
+              onDone: () => leaving.restore(key),
+              onFailed: () => onNote({ tone: "bad", text: "That could not be changed back. Open the invoice to change it." }),
+            }),
+        });
+      },
+    });
+  return (
+    <NeedsYouItem leaving={leaving.isLeaving(key)} what={row.title} why={row.body}>
+      <ButtonRow>
+        <Button variant="primary" state={stateOf("handled")} doneLabel={doneOf("handled")} disabled={busy} onClick={handled}>
+          {"It's handled"}
+        </Button>
+        <ButtonLink variant="quiet" href={surface(row.href)}>
+          Open invoice
+        </ButtonLink>
+      </ButtonRow>
+      {error ? <Notice tone="bad">{"That didn't save. Try again, or open the invoice."}</Notice> : null}
+    </NeedsYouItem>
+  );
+}
 
 /** Goods at no charge: did they come, or did the vendor run out? */
 function Free({ row, onNote, leaving }: { row: FreeRow; onNote: (note: Note) => void; leaving: ReturnType<typeof useLeaving> }) {

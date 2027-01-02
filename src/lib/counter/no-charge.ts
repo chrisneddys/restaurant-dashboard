@@ -1,6 +1,7 @@
 import { isFeeRow } from "@/lib/invoice-charges"
 import { lowerName } from "@/lib/counter/inventory-home"
 import { priorKey } from "@/lib/invoice-pack-prior"
+import { PAST_DUE_HANDLED } from "@/lib/counter/past-due"
 
 /**
  * Goods on a bill at no charge (#572). Six cases of ice cream mix at $0 are
@@ -23,9 +24,9 @@ export interface NoChargeAnswer {
 
 const kindOf = (r: unknown) => (r && typeof r === "object" && "kind" in r ? r.kind : null)
 
-/** What a bill was held or marked for, without the owner's answers about free lines. */
+/** What a bill was held or marked for, without what the owner has answered: free lines, and past due notices. */
 export function heldReasons(reviewReasons: unknown): unknown[] {
-  return Array.isArray(reviewReasons) ? reviewReasons.filter((r) => kindOf(r) !== NO_CHARGE) : []
+  return Array.isArray(reviewReasons) ? reviewReasons.filter((r) => kindOf(r) !== NO_CHARGE && kindOf(r) !== PAST_DUE_HANDLED) : []
 }
 
 export function noChargeAnswers(reviewReasons: unknown): Map<string, NoChargeAnswer> {

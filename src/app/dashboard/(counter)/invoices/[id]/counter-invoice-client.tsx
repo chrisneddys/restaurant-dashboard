@@ -19,7 +19,7 @@ import {
 } from "@/components/counter"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { InvoiceCheck, InvoiceHead, InvoiceLines, InvoiceSections } from "@/lib/counter/adapters/invoice"
-import { answerNoCharge, markInvoiceReturn, resolveInvoiceReview } from "@/lib/counter/actions/invoice"
+import { answerNoCharge, handlePastDue, markInvoiceReturn, resolveInvoiceReview } from "@/lib/counter/actions/invoice"
 import { Answer, BigNumber, BigNumbers, PageTabs, Button, ButtonLink, ButtonRow, Status, useAct } from "@/components/counter/ui"
 import { InvoiceGlyph, type InvoiceGlyphKind } from "../invoices-ui"
 import { itemHref, vendorHref } from "@/lib/counter/links"
@@ -132,6 +132,26 @@ function FreeAnswer({ invoiceId, lineId, arrived }: { invoiceId: string; lineId:
             {arrived === null ? "No, not delivered" : "It did not arrive"}
           </Button>
         ) : null}
+      </ButtonRow>
+      {error ? <Note tight>{error === "forbidden" ? "This account can't change an invoice." : "That didn't save. Try again."}</Note> : null}
+    </>
+  )
+}
+
+/** The vendor says this bill is past due. Handled, or taken back. */
+function PastDueAnswer({ invoiceId, noticeAt, handled }: { invoiceId: string; noticeAt: string; handled: boolean }) {
+  const { act, stateOf, doneOf, busy, error } = useAct()
+  return (
+    <>
+      <ButtonRow>
+        <Button
+          state={stateOf("handled")}
+          doneLabel={doneOf("handled")}
+          disabled={busy}
+          onClick={() => act("handled", () => handlePastDue(invoiceId, handled ? null : noticeAt), { done: "Saved" })}
+        >
+          {handled ? "Not handled yet" : "It's handled"}
+        </Button>
       </ButtonRow>
       {error ? <Note tight>{error === "forbidden" ? "This account can't change an invoice." : "That didn't save. Try again."}</Note> : null}
     </>
@@ -322,6 +342,7 @@ export function CounterInvoiceClient({
                                 <b>{c.title}</b>
                                 <span className="ck-meta">{c.body}</span>
                                 {c.free ? <FreeAnswer invoiceId={r.invoiceId} {...c.free} /> : null}
+                                {c.pastDue ? <PastDueAnswer invoiceId={r.invoiceId} {...c.pastDue} /> : null}
                               </span>
                             </li>
                           ))}
