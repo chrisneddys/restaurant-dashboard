@@ -25,12 +25,13 @@ vi.mock("@/lib/counter/actions/invoice", () => ({
   resolveInvoiceReview: vi.fn(),
   confirmInvoiceStore: vi.fn(),
   answerNoCharge: vi.fn(),
+  handlePastDue: vi.fn(),
 }))
 
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
 import { loadSoldRows, loadUseInputs } from "@/lib/counter/adapters/bought-vs-sold"
-import { answerNoCharge, confirmInvoiceStore } from "@/lib/counter/actions/invoice"
+import { answerNoCharge, confirmInvoiceStore, handlePastDue } from "@/lib/counter/actions/invoice"
 import { getInvoicesSectionPromises } from "@/lib/counter/adapters/invoices"
 import { getInvoiceSectionPromises } from "@/lib/counter/adapters/invoice"
 import { ready } from "@/lib/counter/section-data"
@@ -273,6 +274,55 @@ describe("Invoices · This week", () => {
     expect(answered.data.free).toEqual([])
     // An answer is not something to check.
     expect(answered.data.needs).toEqual([])
+  })
+
+  it("says a vendor emailed that a bill is past due, until it is handled (#586)", async () => {
+    const mail = (over: object = {}) => ({ vendorName: "KEVIDKO", invoiceNumber: "381969", emailSubject: "Past Due - Invoice from KEVIDKO: 381969", emailReceivedAt: new Date("2026-10-18T17:00:00.000Z"), ...over })
+    const bill = (reviewReasons: unknown = null, over: object = {}) => ({ ...inv("kev", "MATCHED", [100], 100), vendorName: "KEVIDKO", invoiceNumber: "381969", dueDate: new Date("2026-10-10T00:00:00.000Z"), reviewReasons, ...over })
+    asMock(getScopedStores).mockResolvedValue([{ id: "store_a", name: "Chris N Eddys - Van Nuys" }])
+    const load = async (mails: unknown[], ...bills: unknown[]) => {
+      asMock(prisma.invoice.findMany).mockImplementation(async (q: { where: { emailSubject?: unknown } }) => (q.where.emailSubject ? mails : bills))
+      const s = await resolved(getInvoicesSectionPromises({
+        range: { start: new Date("2026-10-14T00:00:00.000Z"), end: new Date("2026-10-20T00:00:00.000Z") },
+        presetId: "d7", storeId: null, accountId: "acct_ours", today: TODAY,
+      }))
+      if (s.week.status !== "ready" || s.list.status !== "ready") throw new Error(s.week.status)
+      return { week: s.week, due: s.week.data.pastDue, list: s.list.data.rows }
+    }
+    const older = mail({ emailReceivedAt: new Date("2026-10-11T17:00:00.000Z") })
+    const first = await load([older, mail()], bill())
+    expect(first.list[0].pastDue).toBe("past due notice Oct 18")
+    // It is no reason to check the bill, and no figure moves.
+    expect(first.week.data.needs).toEqual([])
+    const mailQuery = asMock(prisma.invoice.findMany).mock.calls.map((c) => c[0]).find((q) => q.where.emailSubject)
+    expect(mailQuery.where.accountId).toBe("acct_ours")
+
+    asMock(handlePastDue).mockResolvedValue({ ok: true })
+    render(<CounterInvoicesClient sub="All stores" sections={{ week: first.week }} prices={{ movers }} />)
+    expect(screen.getByText("KEVIDKO says bill #381969 is past due")).toBeTruthy()
+    expect(screen.getByText(/Van Nuys, \$100.00, due Oct 10. They have sent 2 notices, the newest on Oct 18./)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "It's handled" }))
+    expect(handlePastDue).toHaveBeenCalledWith("kev", "2026-10-18T17:00:00.000Z")
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }))
+    expect(handlePastDue).toHaveBeenLastCalledWith("kev", null)
+
+    const handled = [{ kind: "past_due_handled", message: "", noticeAt: "2026-10-18T17:00:00.000Z" }]
+    const quiet = await load([older, mail()], bill(handled))
+    expect([quiet.due, quiet.week.data.needs, quiet.list[0].pastDue]).toEqual([[], [], null])
+    // A later notice asks again.
+    expect((await load([mail(), mail({ emailReceivedAt: new Date("2026-10-19T17:00:00.000Z") })], bill(handled))).due).toHaveLength(1)
+    // Another vendor's bill with that number, a copy set aside, a credit, and a subject that only mentions it.
+    expect((await load([mail()], bill(null, { vendorName: "Sysco" }), bill(null, { status: "REJECTED" }), bill(null, { isReturn: true }))).due).toEqual([])
+    expect((await load([mail({ emailSubject: "Your past due balance is cleared" })], bill())).due).toEqual([])
+    // Junk mail and an unknown sender do not speak for the vendor; a number too thin to name one bill matches nothing.
+    expect((await load([mail({ status: "REJECTED", reviewReasons: [{ kind: "junk_mail" }] }), mail({ status: "REVIEW", reviewReasons: [{ kind: "new_sender" }] })], bill())).due).toEqual([])
+    expect((await load([mail({ invoiceNumber: "N/A" })], bill(null, { invoiceNumber: "N/A" }))).due).toEqual([])
+    // The same vendor spelled another way is the same vendor.
+    expect((await load([mail({ vendorName: "Kevidko." })], bill())).due).toHaveLength(1)
+    // Over a month old: off the list of things to do, still on the bill.
+    const stale = await load([mail({ emailReceivedAt: new Date("2026-08-30T17:00:00.000Z") })], bill())
+    expect([stale.due, stale.list[0].pastDue]).toEqual([[], "past due notice Aug 30"])
+    asMock(prisma.invoice.findMany).mockReset()
   })
 
   it("answers a store-only hold in one tap, and counts lines with no ingredient", async () => {

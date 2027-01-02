@@ -18,6 +18,9 @@ import { loadPacks, type PackOf } from "@/lib/counter/adapters/shown-units"
 import { unitWord } from "@/lib/counter/bill-units"
 import { plainName } from "@/lib/counter/plain-names"
 import { askWords, chargedKeys, heldReasons, isAsked, noChargeAnswers } from "@/lib/counter/no-charge"
+import { isPastDueHandled, noticeWords, pastDueKey, type PastDueNotice } from "@/lib/counter/past-due"
+import { loadPastDue } from "@/lib/counter/adapters/past-due"
+import { shortDay } from "@/lib/counter/when"
 import { boughtWords, priceWords } from "@/lib/counter/shown-unit"
 import { invoiceStanding } from "@/lib/counter/page-words"
 import { PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
@@ -124,6 +127,8 @@ export interface InvoiceListRow {
    * not unpaid. `dueNote` says so on the page.
    */
   dueTone: "bad" | "warn" | null
+  /** "past due notice Jan 1" when the vendor emailed one nobody has handled. */
+  pastDue: string | null
   /** Lower-cased haystack the client's search box matches against. */
   search: string
   /** The store the invoice was matched to, by name. Null when the store has none on file. */
@@ -298,6 +303,18 @@ export interface FreeRow {
   href: string
 }
 
+/** A bill the vendor has emailed to say is past due, until someone says it is handled. */
+export interface PastDueRow {
+  key: string
+  /** When the newest notice came, ISO: what "It's handled" answers. */
+  noticeAt: string
+  /** "KEVIDKO says bill #382812 is past due". */
+  title: string
+  body: string
+  /** The bill. */
+  href: string
+}
+
 /** One vendor whose bills to one store look missing. */
 export interface MissingRow {
   key: string
@@ -333,6 +350,8 @@ export interface InvoiceWeek {
   missing: MissingRow[]
   /** Goods at no charge, newest bill first (#572). */
   free: FreeRow[]
+  /** Past due notices from the last 30 days, newest first (#586). */
+  pastDue: PastDueRow[]
   stores: Array<{ id: string; name: string }>
 }
 
@@ -395,6 +414,8 @@ interface LoadedInvoice {
   reviewReasons: ReviewReason[]
   /** Lines at no charge that someone has answered for. */
   freeAnswered: ReadonlySet<string>
+  /** The vendor's newest past due email about this bill, unless it is handled. */
+  pastDue: PastDueNotice | null
   lines: LoadedLine[]
   storeId: string | null
   storeName: string | null
@@ -465,9 +486,9 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
 
   const habitsP = loadHabits(accountId, today, storeId !== null)
 
-  const rows = storeIds.length === 0
+  const rowsP = storeIds.length === 0
     ? []
-    : await prisma.invoice.findMany({
+    : prisma.invoice.findMany({
         where: {
           accountId,
           // A held bill no store matched belongs to no store's view, so it is
@@ -512,6 +533,13 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
         },
         orderBy: { invoiceDate: "desc" },
       })
+  const [rows, notices] = await Promise.all([rowsP, storeIds.length === 0 ? new Map<string, PastDueNotice>() : loadPastDue(accountId)])
+
+  /** A copy set aside or a credit is not a bill to pay. */
+  const pastDueOf = (r: { status: string; isReturn: boolean | null; vendorName: string; invoiceNumber: string; reviewReasons: unknown }) => {
+    const notice = r.status === "REJECTED" || r.isReturn ? undefined : notices.get(pastDueKey(r.vendorName, r.invoiceNumber) ?? "")
+    return notice && !isPastDueHandled(r.reviewReasons, notice) ? notice : null
+  }
 
   const storeNames = new Map(stores.map((s) => [s.id, s.name ? shortStoreName(s.name) : null]))
 
@@ -537,6 +565,7 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
     hasPdf: r.pdfBlobPathname !== null,
     reviewReasons: reasonsOf(r.reviewReasons),
     freeAnswered: new Set(noChargeAnswers(r.reviewReasons).keys()),
+    pastDue: pastDueOf(r),
     lines: r.lineItems.map((l) => ({
       id: l.id,
       lineNumber: l.lineNumber,
@@ -905,6 +934,7 @@ function listOf(d: InvoiceData): InvoiceList {
           : `${money(Math.abs(gap), { cents: true })} ${gap < 0 ? "short" : "over"}`,
       due: i.dueDate ? D(i.dueDate) : "not printed",
       dueTone: dueToneOf(i.dueDate, d.today),
+      pastDue: i.pastDue ? `past due notice ${shortDay(i.pastDue.at)}` : null,
       search: `${i.number} ${i.vendor} ${i.storeName ?? ""} ${i.lines.map((l) => l.productName).join(" ")}`.toLowerCase(),
       store: i.storeName,
       isReturn: i.isReturn,
@@ -991,7 +1021,8 @@ function dueNoteOf(d: InvoiceData): string {
     `${count(past)} ${pluralWord(past, "is", "are")} past it, ` +
     `${count(soon)} ${pluralWord(soon, "is", "are")} due in the next ${DUE_SOON_DAYS} days ` +
     `and ${count(none)} ${pluralWord(none, "has", "have")} none. ` +
-    `Payments aren't tracked here, so past due does not mean unpaid.`
+    `Payments aren't tracked here, so past due does not mean unpaid. ` +
+    `A past due notice is the vendor's own email saying they are still waiting.`
   )
 }
 
@@ -1381,6 +1412,23 @@ function freeOf(d: InvoiceData): FreeRow[] {
     )
 }
 
+/** Bills the vendor says are past due. An older notice has most likely been settled since; it stays on the bill. */
+function pastDueRowsOf(d: InvoiceData): PastDueRow[] {
+  const since = d.today.getTime() - RECEIVED_DAYS * 86_400_000
+  return d.all
+    .flatMap((i) => (i.pastDue && i.pastDue.at.getTime() >= since ? [{ i, notice: i.pastDue }] : []))
+    .toSorted((a, b) => b.notice.at.getTime() - a.notice.at.getTime())
+    .map(({ i, notice }) => ({
+      key: i.id,
+      noticeAt: notice.at.toISOString(),
+      title: `${i.vendor} says bill #${i.number} is past due`,
+      body:
+        `${i.storeName ?? "No store"}, ${money(i.totalAmount, { cents: true })}${i.dueDate ? `, due ${D(i.dueDate)}` : ""}. ` +
+        `${noticeWords(notice)} Payments aren't tracked here, so check if it was paid.`,
+      href: `/dashboard/invoices/${i.id}`,
+    }))
+}
+
 /** One line as a person says it, unless the sync doubted that line's figures. */
 function wordsOf(l: LoadedLine, i: LoadedInvoice, packOf: PackOf) {
   return billLineWords(l, readingOf(l, i), packFor(l, packOf))
@@ -1467,6 +1515,8 @@ function weekOf(d: InvoiceData): InvoiceWeek {
     .map(([n, v]) => `${titleCase(n.toLowerCase())} ${money(v, { cents: true })}`)
     .join(", ")
 
+  const pastDue = pastDueRowsOf(d)
+
   const lede: InvoiceWeek["lede"] = []
   if (live.length === 0) {
     lede.push({ text: "No invoices came in this week." })
@@ -1515,6 +1565,9 @@ function weekOf(d: InvoiceData): InvoiceWeek {
       label: `${count(desk.items.length)} need you · ${money(needTotal, { cents: true })}`,
       href: "/dashboard/invoices#iv-needs",
     })
+  }
+  if (pastDue.length > 0) {
+    pills.push({ tone: "warn", label: plural(pastDue.length, "past due notice"), href: "/dashboard/invoices#iv-needs" })
   }
   if (unlinkedLines.length > 0) {
     pills.push({
@@ -1593,6 +1646,7 @@ function weekOf(d: InvoiceData): InvoiceWeek {
     needs: desk.items,
     missing: d.missing,
     free: freeOf(d),
+    pastDue,
     needsTotal: money(needTotal, { cents: true }),
     stores: desk.stores,
   }

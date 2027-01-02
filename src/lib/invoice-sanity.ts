@@ -338,6 +338,8 @@ export interface ReviewReason {
     | "unreadable_pdf"
     /** Not a reason: what the owner said about goods at no charge (`counter/no-charge.ts`). */
     | "no_charge"
+    /** Not a reason: the owner handled the vendor's past due notice (`counter/past-due.ts`). */
+    | "past_due_handled"
     | "unknown"
   /** Owner-facing sentence. Amounts pre-formatted; no jargon. */
   message: string
@@ -353,6 +355,8 @@ export interface ReviewReason {
   lineId?: string
   arrived?: boolean
   quantity?: number
+  /** `past_due_handled`: when the notice it answers was emailed, ISO. */
+  noticeAt?: string
 }
 
 const fmt = (n: number) =>

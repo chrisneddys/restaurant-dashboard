@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { countItem: { findMany: vi.fn(async () => []) }, invoice: { findFirst: vi.fn() } },
+  prisma: { countItem: { findMany: vi.fn(async () => []) }, invoice: { findFirst: vi.fn(), findMany: vi.fn(async (): Promise<unknown[]> => []) } },
 }))
 
 import { prisma } from "@/lib/prisma"
@@ -66,6 +66,19 @@ async function checksOf(r: unknown) {
 
 describe("invoice adapter · what we checked", () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it("says the vendor emailed that it is past due, and whether that is handled (#586)", async () => {
+    const at = new Date("2026-10-30T17:00:00.000Z")
+    asMock(prisma.invoice.findMany).mockResolvedValue([{ vendorName: "SYSCO", invoiceNumber: "448812", emailSubject: "Past Due - 448812", emailReceivedAt: at }])
+    const lines = [stored(1, "Beef", 100)]
+    const open = (await checksOf(row(lines, 100))).find((c) => c.key === "past-due")
+    expect(open).toMatchObject({ tone: "warn", title: "Sysco says this bill is past due", pastDue: { noticeAt: at.toISOString(), handled: false } })
+    expect(asMock(prisma.invoice.findMany).mock.calls[0][0].where).toMatchObject({ accountId: "acct_ours", invoiceNumber: { equals: "448812" } })
+    const done = await checksOf(row(lines, 100, [{ kind: "past_due_handled", message: "", noticeAt: at.toISOString() }]))
+    expect(done.map((c) => [c.key, c.tone])).toEqual([["ties", "good"], ["matched", "good"], ["past-due", "good"]])
+    expect((await checksOf({ ...row(lines, 100), status: "REJECTED" })).some((c) => c.key === "past-due")).toBe(false)
+    asMock(prisma.invoice.findMany).mockResolvedValue([])
+  })
 
   it("passes both rows when the lines tie out and every line is matched", async () => {
     const checks = await checksOf(row([stored(1, "Beef", 100), stored(2, "Buns", 50)], 150))

@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { heldReasons, isFreeLine, noChargeAnswers, NO_CHARGE } from "@/lib/counter/no-charge"
+import { PAST_DUE_HANDLED } from "@/lib/counter/past-due"
 import { bustTags, cached, stableKey } from "@/lib/cache/cached"
 import { matchNewLineItems } from "@/lib/ingredient-matching"
 import { recostInvoiceItems } from "@/lib/withdraw-auto-link"
@@ -581,5 +582,41 @@ export async function setNoChargeAnswer(
   if (refused) return { ok: false, reason: refused }
   await bustTags(["invoices", `account:${accountId}`])
   refreshBriefsAfterSync({ accountId })
+  return { ok: true }
+}
+
+/**
+ * The owner has dealt with a vendor's past due email (#586). `noticeAt` is the
+ * notice they were looking at, so one that arrives later still asks; `null`
+ * takes it back. No figure reads this.
+ */
+export async function setPastDueHandled(
+  invoiceId: string,
+  noticeAt: string | null,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const session = await getSession()
+  if (!session?.user) return { ok: false, reason: "unauthenticated" }
+  if (!hasOwnerAccess(session.user.role)) return { ok: false, reason: "forbidden" }
+  const at = noticeAt === null ? null : typeof noticeAt === "string" ? new Date(noticeAt) : new Date(NaN)
+  if (at && Number.isNaN(at.getTime())) return { ok: false, reason: "bad-answer" }
+  const accountId = session.user.accountId
+
+  const found = await prisma.$transaction(async (tx) => {
+    // Held for the read and the write, as in `setNoChargeAnswer`: both keep their answer in one column.
+    await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${invoiceId} AND "accountId" = ${accountId} FOR UPDATE`
+    const invoice = await tx.invoice.findFirst({
+      where: { id: invoiceId, accountId, isReturn: false, status: { not: "REJECTED" } },
+      select: { id: true, reviewReasons: true },
+    })
+    if (!invoice) return false
+    const others = storedReasons(invoice.reviewReasons).filter((r) => r.kind !== PAST_DUE_HANDLED)
+    const handled: ReviewReason[] = at
+      ? [{ kind: PAST_DUE_HANDLED, message: "The owner handled the vendor's past due notice.", noticeAt: at.toISOString() }]
+      : []
+    await tx.invoice.update({ where: { id: invoice.id }, data: { reviewReasons: [...others, ...handled] as unknown as Prisma.InputJsonValue } })
+    return true
+  })
+  if (!found) return { ok: false, reason: "not-found" }
+  await bustTags(["invoices", `account:${accountId}`])
   return { ok: true }
 }
