@@ -314,6 +314,11 @@ describe("Invoices · This week", () => {
     // Another vendor's bill with that number, a copy set aside, a credit, and a subject that only mentions it.
     expect((await load([mail()], bill(null, { vendorName: "Sysco" }), bill(null, { status: "REJECTED" }), bill(null, { isReturn: true }))).due).toEqual([])
     expect((await load([mail({ emailSubject: "Your past due balance is cleared" })], bill())).due).toEqual([])
+    // Junk mail and an unknown sender do not speak for the vendor; a number too thin to name one bill matches nothing.
+    expect((await load([mail({ status: "REJECTED", reviewReasons: [{ kind: "junk_mail" }] }), mail({ status: "REVIEW", reviewReasons: [{ kind: "new_sender" }] })], bill())).due).toEqual([])
+    expect((await load([mail({ invoiceNumber: "N/A" })], bill(null, { invoiceNumber: "N/A" }))).due).toEqual([])
+    // The same vendor spelled another way is the same vendor.
+    expect((await load([mail({ vendorName: "Kevidko." })], bill())).due).toHaveLength(1)
     // Over a month old: off the list of things to do, still on the bill.
     const stale = await load([mail({ emailReceivedAt: new Date("2026-08-30T17:00:00.000Z") })], bill())
     expect([stale.due, stale.list[0].pastDue]).toEqual([[], "past due notice Aug 30"])

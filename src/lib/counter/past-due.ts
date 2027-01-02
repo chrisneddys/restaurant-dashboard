@@ -1,6 +1,6 @@
 import { plural } from "@/lib/counter/format"
 import { shortDay } from "@/lib/counter/when"
-import { normalizeVendorName } from "@/lib/vendor-normalize"
+import { vendorMatchKey } from "@/lib/vendor-normalize"
 
 /**
  * "Past Due" emails (#586). A vendor that is still waiting to be paid sends the
@@ -24,10 +24,10 @@ export interface PastDueNotice {
   count: number
 }
 
-/** Vendor and number together, so a notice never lands on another vendor's bill. Null with no number to match on. */
+/** Vendor and number together, so a notice never lands on another vendor's bill. Null for a number too thin to name one bill, as in `invoiceIdentityKey`. */
 export function pastDueKey(vendorName: string, invoiceNumber: string | null): string | null {
   const number = invoiceNumber?.trim().toLowerCase()
-  return number ? `${normalizeVendorName(vendorName).toLowerCase()}|${number}` : null
+  return number && number.length >= 4 && /\d/.test(number) ? `${vendorMatchKey(vendorName)}|${number}` : null
 }
 
 export function pastDueNotices(

@@ -92,7 +92,7 @@ export async function loadInvoiceIdentities(
 }
 
 /** Set aside as junk, or not approved since a new sender sent it: nothing another bill can be a copy of. */
-function isUnproven(status: string, reasons: unknown): boolean {
+export function isUnproven(status: string, reasons: unknown): boolean {
   const has = (kind: string) => Array.isArray(reasons) && reasons.some((r) => typeof r === "object" && r !== null && "kind" in r && r.kind === kind)
   return (status === "REJECTED" && has("junk_mail")) || (status !== "APPROVED" && has("new_sender"))
 }
